@@ -182,6 +182,7 @@ How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for te
 | Start a pool in a short program | [Make imports lazy that the tasks don't use](techniques/concurrency/start-workers/README.md), and reuse the pool | Starting four workers took 102 ms, 71.1 ms with lazy imports, and 13.9 ms with `fork` | The pool lives for minutes. Don't `fork` a program that has threads |
 | Send large data to a worker | [`SharedMemory`, or a `memoryview` to an interpreter](techniques/concurrency/large-arguments/README.md) | 2.19× and 203× for 16 MiB | The worker can read it itself |
 | Start tasks that often finish at once | [The eager task factory](techniques/concurrency/eager-tasks/README.md) (3.12), or `eager_start=True` for one task (3.14) | 1.91× with the factory. A plain `await` without a task was 19.9× | Every task waits |
+| Run an `asyncio` server with many small messages | [uvloop](techniques/concurrency/uvloop/README.md) | 1.25× to 1.29× less CPU time for an echo server | The handler does more than a few microseconds of work: then it was within noise |
 | Pass many items through `queue.Queue` | [`queue.SimpleQueue`](techniques/concurrency/simple-queue/README.md) | 8.23× | You need `maxsize` or `join()` |
 | Let threads share one generator | [`threading.serialize_iterator`](techniques/concurrency/shared-iterators/README.md) (3.15) with batches | 2.41×, FT 4.65× | You can split a list |
 | Leave out a subprocess timeout for speed | [`run(..., timeout=60)`](techniques/concurrency/subprocess-wait/README.md) | No delay any more since 3.15 | |
@@ -227,6 +228,7 @@ These tips are common, and were wrong or not worth it when measured on 3.15.
 | `try` is always cheaper than testing first | [Only when failures are rare](techniques/collections/missing-keys/README.md) |
 | Use generators for speed | [They save memory](techniques/collections/generators/README.md), not time |
 | Always use `translate` for escaping | [Chained `.replace()` won](techniques/strings/replace-characters/README.md) where many characters needed it |
+| uvloop makes `asyncio` 2 to 4 times faster | [1.25× to 1.58×](techniques/concurrency/uvloop/README.md) here, and nothing once the handlers do some work |
 | Use `mmap` to read lines faster | [A plain loop over the file](techniques/io/read-lines/README.md) in binary mode was faster |
 | `PRAGMA synchronous=OFF` is the fastest way to write to SQLite | [Slower than a write-ahead log](techniques/io/sqlite-wal/README.md) with `NORMAL` for small commits, and it can corrupt the file |
 | Run with `-O` or `-OO` | [Removes asserts and docstrings](techniques/startup/interpreter-options/README.md), and nothing else |

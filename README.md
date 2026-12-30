@@ -74,6 +74,7 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Concurrency | [Starting workers](techniques/concurrency/start-workers/README.md) | A short program starts processes or interpreters |
 | Concurrency | [Large arguments](techniques/concurrency/large-arguments/README.md) | Workers receive megabytes of data |
 | Concurrency | [Eager tasks](techniques/concurrency/eager-tasks/README.md) | Many asyncio tasks finish without waiting |
+| Concurrency | [uvloop](techniques/concurrency/uvloop/README.md) | An `asyncio` server handles many small messages |
 | Concurrency | [`SimpleQueue`](techniques/concurrency/simple-queue/README.md) | Threads pass many items to each other |
 | Concurrency | [Shared iterators](techniques/concurrency/shared-iterators/README.md) | Threads take work from one generator |
 | Concurrency | [Child process timeouts](techniques/concurrency/subprocess-wait/README.md) | You run many short commands with a timeout |
