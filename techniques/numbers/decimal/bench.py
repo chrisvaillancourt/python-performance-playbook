@@ -54,7 +54,25 @@ def total_float() -> str:
     return f"{total:,.2f}"
 
 
+def read_and_total_decimal() -> str:
+    total = Decimal(0)
+    for text, quantity in zip(TEXTS, QUANTITIES, strict=True):
+        total += Decimal(text) * quantity
+    return f"{total:,.2f}"
+
+
+def read_and_total_cents() -> str:
+    total = 0
+    for text, quantity in zip(TEXTS, QUANTITIES, strict=True):
+        total += round(float(text) * 100) * quantity
+    return format_cents(total)
+
+
 CASES = {
+    "read, multiply, add, write the total": {
+        "Decimal": read_and_total_decimal,
+        "integer cents": read_and_total_cents,
+    },
     "multiply and add": {
         "Decimal": total_decimal,
         "integer cents": total_cents,
@@ -63,6 +81,7 @@ CASES = {
     "read a price": {
         "Decimal(text)": lambda: len([Decimal(text) for text in TEXTS]),
         "text to integer cents": lambda: len([parse_cents(text) for text in TEXTS]),
+        "round(float(text) * 100)": lambda: len([round(float(text) * 100) for text in TEXTS]),
         "float(text)": lambda: len([float(text) for text in TEXTS]),
     },
     "write a price": {

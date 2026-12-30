@@ -1,6 +1,6 @@
 # Measure the JIT on your own program, and for longer than a second
 
-`PYTHON_JIT=1` is no safe way to make a program faster. In fifteen jobs with fourteen pure Python libraries, six ran slower with the JIT, five of them by 1.10× to 1.26×. The sixth is networkx, whose time varied a lot: 1.32× in the table, and about 1.2× in three other runs. Five jobs ran faster, by 1.03× to 1.27×, and four were within noise. Small benchmarks don't show this, because one hot loop is the JIT's best case.
+`PYTHON_JIT=1` is no safe way to make a program faster. In fifteen jobs with fourteen pure Python libraries, six ran slower with the JIT, five of them by 1.10× to 1.26×. The sixth is networkx, whose time varied a lot: 1.32× in the table, and about 1.2× in three other runs. Five jobs ran faster, by 1.03× to 1.27×, and four were within noise. That is after a warm-up of five seconds. Measured from the start of the program and for ten seconds, eight jobs ended up slower and seven faster. Small benchmarks don't show this, because one hot loop is the JIT's best case.
 
 ```sh
 PYTHON_JIT=1 python -c "import sys; print(sys._jit.is_enabled())"    # False: this Python has no JIT
@@ -8,7 +8,7 @@ PYTHON_JIT=0 python app.py    # compare these two on the real work,
 PYTHON_JIT=1 python app.py    # and let each run for at least ten seconds
 ```
 
-A short test shows too little of a loss. In its first two seconds, sqlglot reached 0.91× of the default speed, and 0.81× at the end of ten seconds. html5lib was level at first and ended at 0.90×. None of the slow ones caught up within ten seconds, because the JIT goes on compiling: for sqlglot, its memory grew from 2.5 to 5.5 MiB in that time. `pyperf` with its defaults starts a fresh process for every few timings, and showed about half of the slowdown of sqlglot in one check: 0.90×.
+A short test often shows too little, of a loss as well as of a gain. In its first two seconds, sqlglot reached 0.91× of the default speed, and 0.81× at the end of ten seconds. html5lib was level at first and ended at 0.90×. None of the slow ones caught up within ten seconds. The JIT goes on compiling for that long: for sqlglot, its memory grew from 2.5 to 5.5 MiB. `pyperf` with its defaults starts a fresh process for every few timings, and showed about half of the slowdown of sqlglot in one check: 0.90×.
 
 Three signs tell you what to expect. They were found by looking at these fifteen jobs afterwards, and each has exceptions:
 

@@ -2,7 +2,7 @@
 
 [report.py](report.py) turns a day of web server logs, a customer list and orders into a Markdown report. It has 300 lines and nothing obviously wrong with it: dataclasses, one regular expression, `Decimal` for money, small functions with tests. For 200,000 log lines and 30,000 orders it took 1.58 s.
 
-Following [the guide](../../GUIDE.md) step by step brought it to 0.71 s, or 2.24× faster, with the same output. No single step gave more than 1.24×. A coding agent that had only the guide, the program and its tests got to 4.13×. Another agent without the guide got to 5.98×. So in this one comparison the guide didn't help. What it lacked was an order of attack, which it has now.
+Following [the guide](../../GUIDE.md) step by step brought it to 0.71 s, or 2.24× faster, with the same output. No single step gave more than 1.24×. A coding agent that had only the guide, the program and its tests got to 4.13×. Another agent without the guide got to 5.98×. So in this one comparison the guide didn't help. What it lacked was an order of attack. It has one now, but whether that helps wasn't tested again.
 
 ## The steps
 
@@ -28,7 +28,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 
 - **Garbage collection was the largest item in the first profile**, at 17%. The program creates hundreds of thousands of objects and keeps them all.
 - **`heapq.nsmallest` gave the most**, but 1.24× is far from the 8.44× in the guide. It made one step several times faster, and that step was a fifth of the time.
-- **Caching made it slower**, although 56% of the calls found their result in the cache. The function it saves takes less than half a microsecond, and each of the 79,000 different paths adds an entry that has to be made and kept.
+- **Caching didn't help**, although 56% of the calls found their result in the cache. The function it saves takes less than half a microsecond, and each of the 79,000 different paths adds an entry that has to be made and kept.
 - **Three steps did nothing**: `csv.reader`, one sort for all percentiles, and the small loops. Each is right by itself, and none of them was in the hot part.
 - **The last step had no row in the guide.** After ten steps, the hottest line was `users[request.user].append(request)`. It does very little, but it touches 178,000 objects all over the memory. Adding up while reading removed them. It also saved some work, such as parsing the time of requests without a user, so not all of the gain comes from [memory](../../techniques/collections/memory-order/README.md).
 - **A worker process for the orders** gave another 1.17×. It isn't in the final version, because it saves 0.1 s, needs a second process and slows down small inputs.
@@ -44,9 +44,9 @@ Two fresh agents got [report.py](report.py), its tests and the data, with nearly
 | [with the guide](agents/with_guide.py) | 0.41 s | 4.13× |
 | [without the guide](agents/without_guide.py) | 0.28 s | 5.98× |
 
-That is one run of each, so it says nothing about the average. But it doesn't support the claim that the guide makes an agent better at this.
+`measure_steps.py` times them too. That is one run of each agent, so it says nothing about the average. But it doesn't support the claim that the guide makes an agent better at this.
 
-Both found the same first steps, with or without being told: the garbage collector, one JSON decoder, counting by hour, `slots`, `csv.reader`, `heapq`. Both tried the JIT and lazy imports and dropped them. The difference came from the order:
+Both found the same first steps, with or without being told: the garbage collector, one JSON decoder, counting by hour, `slots`, `csv.reader`, `heapq`. Both tried the JIT and lazy imports and dropped them. The difference may have come from the order:
 
 - **Without the guide**, the agent changed the shape of the program in its sixth step. It read the log in blocks of 1 MB and worked on whole columns, without an object for each line: 1.31 s became 0.73 s. In the ninth step it moved the log to three processes. Most of the other steps made sure that no process waits for another: plain processes in place of a pool, which start faster, and counting the sessions in the workers.
 - **With the guide**, the agent went through rows of its tables first, among them a set for four paths and a cache, which gained nothing. It came to columns in its ninth step, but for a quarter of the log at a time and not in blocks, and to processes in its thirteenth.

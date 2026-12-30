@@ -39,6 +39,8 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 
 The times are the CPU time of the server process, so they say how many messages one core can handle. A message has 100 bytes. Two other processes on other CPUs create the load ([clients.py](clients.py)), over the loopback interface of the same machine. A real network, larger messages and TLS aren't measured. uvloop 0.24.0 kept the GIL off on the free-threaded build.
 
+A shorter second run on a busier machine gave smaller gains: 1.29× for the tasks, 1.47× for the timers, 1.31× for the `Protocol` and 1.15× for streams, where the last two were within noise.
+
 ## Sources
 
 - [uvloop](https://github.com/MagicStack/uvloop), whose README says that it "makes asyncio 2-4x faster". Its own chart shows echo servers, but doesn't say which Python version

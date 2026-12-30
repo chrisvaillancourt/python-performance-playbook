@@ -1,11 +1,14 @@
 """Look up 1,000 prices by country and product, with different types of keys."""
 
+import json
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from typing import NamedTuple
 
 COUNTRIES = ["CA", "DE", "FR", "GB", "JP", "US"]
 PAIRS = [(COUNTRIES[i % 6], f"SKU-{i * 7}") for i in range(1000)]
+# What a file would give: equal strings, but other objects, so they have to be compared.
+WANTED: list[tuple[str, str]] = [(country, sku) for country, sku in json.loads(json.dumps(PAIRS))]
 
 
 @dataclass(frozen=True)
@@ -22,19 +25,19 @@ class Named(NamedTuple):
 def existing_keys(make: Callable[[str, str], Hashable]) -> Callable[[], int]:
     """Use the same key objects again and again. A tuple then remembers its hash."""
     table = {make(*pair): i for i, pair in enumerate(PAIRS)}
-    keys = [make(*pair) for pair in PAIRS]
+    keys = [make(*pair) for pair in WANTED]
     return lambda: sum([table[key] for key in keys])
 
 
 CASES = {
     "make a key, look it up": {
-        "(country, sku), a tuple": lambda: sum([TUPLES[country, sku] for country, sku in PAIRS]),
-        "NamedTuple": lambda: sum([NAMED[Named(country, sku)] for country, sku in PAIRS]),
+        "(country, sku), a tuple": lambda: sum([TUPLES[country, sku] for country, sku in WANTED]),
+        "NamedTuple": lambda: sum([NAMED[Named(country, sku)] for country, sku in WANTED]),
         "@dataclass(frozen=True)": lambda: sum(
-            [FROZEN[Frozen(country, sku)] for country, sku in PAIRS]
+            [FROZEN[Frozen(country, sku)] for country, sku in WANTED]
         ),
         "PRICES[country][sku], nested dicts": lambda: sum(
-            [NESTED[country][sku] for country, sku in PAIRS]
+            [NESTED[country][sku] for country, sku in WANTED]
         ),
     },
     "look up with a key that exists": {

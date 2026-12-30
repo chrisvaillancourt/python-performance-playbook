@@ -72,6 +72,16 @@ def zlib_compress() -> list[bytes]:
     return packed
 
 
+def zlib_copies() -> list[bytes]:
+    """Prepare the dictionary once, and copy the compressor for each message."""
+    prepared = zlib.compressobj(zdict=ZLIB_DICTIONARY)
+    packed = []
+    for item in MESSAGES:
+        compressor = prepared.copy()
+        packed.append(compressor.compress(item) + compressor.flush())
+    return packed
+
+
 ZLIB_PACKED = zlib_compress()
 
 
@@ -126,6 +136,7 @@ CASES: dict[str, dict[str, Callable[[], int]]] = {
             MESSAGES,
         ),
         **sized("zlib with zdict, 32 KiB", zlib_compress, MESSAGES),
+        **sized("zlib with zdict, copies of one compressor", zlib_copies, MESSAGES),
         f"all in one frame, no dictionary: {share(one_frame(), MESSAGES)}": lambda: (
             len(one_frame()) * 2000
         ),

@@ -73,14 +73,20 @@ def compare_values() -> int:
     return paid
 
 
-def flags(both: Callable[[], object]) -> Callable[[], bool]:
-    def run() -> bool:
-        result: object = False
-        for _ in STEPS:
-            result = both()
-        return bool(result)
-
-    return run
+def loop(expression: str) -> Callable[[], bool]:
+    """Evaluate an expression with flags 1,000 times, without a function call for each."""
+    names = {
+        "READ": READ,
+        "WRITE": WRITE,
+        "BOTH": BOTH,
+        "Access": Access,
+        "IntAccess": IntAccess,
+        "READ_WRITE": READ_WRITE,
+        "STEPS": STEPS,
+    }
+    source = f"def run():\n    for _ in STEPS:\n        result = {expression}\n"
+    exec(source + "    return bool(result)\n", names)
+    return names["run"]  # ty: ignore[invalid-explicit-return]
 
 
 CASES = {
@@ -100,14 +106,14 @@ CASES = {
         "status._value_": lambda: [status._value_ for status in MEMBERS] == TEXTS,
     },
     "test a flag": {
-        "BOTH & WRITE, integers": flags(lambda: BOTH & WRITE),
-        "READ_WRITE & Access.WRITE": flags(lambda: READ_WRITE & Access.WRITE),
-        "Access.WRITE in READ_WRITE": flags(lambda: Access.WRITE in READ_WRITE),
+        "BOTH & WRITE, integers": loop("BOTH & WRITE"),
+        "READ_WRITE & Access.WRITE": loop("READ_WRITE & Access.WRITE"),
+        "Access.WRITE in READ_WRITE": loop("Access.WRITE in READ_WRITE"),
     },
     "combine two flags and test one": {
-        "READ | WRITE, integers": flags(lambda: (READ | WRITE) & WRITE),
-        "Access.READ | Access.WRITE": flags(lambda: (Access.READ | Access.WRITE) & Access.WRITE),
-        "IntFlag": flags(lambda: (IntAccess.READ | IntAccess.WRITE) & IntAccess.WRITE),
+        "READ | WRITE, integers": loop("(READ | WRITE) & WRITE"),
+        "Access.READ | Access.WRITE": loop("(Access.READ | Access.WRITE) & Access.WRITE"),
+        "IntFlag": loop("(IntAccess.READ | IntAccess.WRITE) & IntAccess.WRITE"),
     },
 }
 NAMES = [text.upper() for text in TEXTS]

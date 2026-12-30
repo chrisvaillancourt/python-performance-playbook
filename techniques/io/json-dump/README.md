@@ -13,7 +13,7 @@ decode = json.JSONDecoder(parse_float=Decimal).decode  # once
 records = [decode(line) for line in file]
 ```
 
-The second part matters when you pass options. `json.dumps(record, separators=...)` builds a new encoder on every call. Keeping one encoder was 1.58× faster. The same holds for reading: `json.loads(line, parse_float=...)` builds a new decoder for every line, and keeping one was 1.90× faster.
+The second part matters when you pass options. `json.dumps(record, separators=...)` builds a new encoder on every call. Keeping one encoder was 1.58× faster. The same holds for reading: `json.loads(line, parse_float=...)` builds a new decoder for every line, and keeping one was 1.90× faster. A decoder accepts only `str`, while `json.loads` also takes `bytes`.
 
 ## Use it when
 
@@ -39,7 +39,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | read one line at a time | `json.loads(line, parse_float=Decimal)` | 4.35 ms ±12%, baseline | 4.17 ms ±7%, baseline | 4.66 ms ±2%, baseline |
 | read one line at a time | `one JSONDecoder(parse_float=Decimal)` | 2.29 ms ±11%, 1.90× faster | 2.55 ms ±21%, 1.64× faster | 2.27 ms ±18%, 2.05× faster |
 
-Two other runs gave 5.78× and 6.33× for the first case, and 2.02× for reading.
+The file is an `io.StringIO`, so the time to write to a disk comes on top. Two other runs gave 5.78× and 6.33× for the first case, and one of them 2.02× for reading.
 
 ## Sources
 

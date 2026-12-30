@@ -3,6 +3,7 @@
 import atexit
 import mmap
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -42,13 +43,28 @@ def line_around(data: bytes | mmap.mmap, position: int) -> bytes:
 
 def by_line(needles: list[bytes]) -> list[bytes]:
     found: dict[bytes, bytes] = {}
+    missing = needles
     with open(PATH, "rb") as file:
         for line in file:
-            for needle in needles:
+            for needle in missing:
                 if needle in line:
                     found[needle] = line
-                    if len(found) == len(needles):
+                    missing = [other for other in needles if other not in found]
+                    if not missing:
                         return [found[needle] for needle in needles]
+    return [found.get(needle, b"") for needle in needles]
+
+
+def by_line_with_pattern(needles: list[bytes]) -> list[bytes]:
+    """Look for all texts at once, with one regular expression."""
+    search = re.compile(b"|".join([re.escape(needle) for needle in needles])).search
+    found: dict[bytes, bytes] = {}
+    with open(PATH, "rb") as file:
+        for line in file:
+            if match := search(line):
+                found.setdefault(match[0], line)
+                if len(found) == len(needles):
+                    break
     return [found.get(needle, b"") for needle in needles]
 
 
@@ -61,6 +77,24 @@ def by_mmap(needles: list[bytes]) -> list[bytes]:
     with open(PATH, "rb") as file:
         with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
             return [line_around(data, data.find(needle)) for needle in needles]
+
+
+def first_lines(pattern: re.Pattern[bytes], data: mmap.mmap, count: int) -> dict[bytes, bytes]:
+    found: dict[bytes, bytes] = {}
+    for match in pattern.finditer(data):
+        found.setdefault(match[0], line_around(data, match.start()))
+        if len(found) == count:
+            break
+    return found
+
+
+def by_mmap_with_pattern(needles: list[bytes]) -> list[bytes]:
+    """Go through the file once, for all texts together."""
+    pattern = re.compile(b"|".join([re.escape(needle) for needle in needles]))
+    with open(PATH, "rb") as file:
+        with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            found = first_lines(pattern, data, len(needles))
+    return [found.get(needle, b"") for needle in needles]
 
 
 def by_chunk(needles: list[bytes]) -> list[bytes]:
@@ -90,7 +124,13 @@ SINGLE = {
     "read 1 MiB at a time, find": by_chunk,
     "grep -m 1 -F": by_grep,
 }
-SEVERAL = {name: SINGLE[name] for name in list(SINGLE)[:3]}
+SEVERAL = {
+    "for line in file": by_line,
+    "for line in file, one pattern for all": by_line_with_pattern,
+    "path.read_bytes().find": by_read,
+    "mmap.find": by_mmap,
+    "mmap, one pattern for all": by_mmap_with_pattern,
+}
 
 
 def search(function: Callable, needles: list[bytes], cached: bool = True) -> list[bytes]:
@@ -100,20 +140,23 @@ def search(function: Callable, needles: list[bytes], cached: bool = True) -> lis
     return function(needles)
 
 
-def make_variants(functions: dict, numbers: list[int], cached: bool = True) -> dict:
-    needles = [f"/items/{number:07} ".encode() for number in numbers]
+def make_variants(functions: dict, needles: list[bytes], cached: bool = True) -> dict:
     return {
         name: lambda function=function: search(function, needles, cached)
         for name, function in functions.items()
     }
 
 
+LAST = [f"/items/{LINES - 10:07} ".encode()]
+SAME_START = [f"path=/api/items/{LINES * i // 10 - 10:07} status".encode() for i in range(1, 11)]
+# The same lines, but the texts begin at different places: path=, ath=, th=, h=, =/, api and so on.
+OFFSETS = (0, 1, 2, 3, 4, 6, 7, 9, 10, 14)
+OTHER_STARTS = [text[skip:] for skip, text in zip(OFFSETS, SAME_START, strict=True)]
 CASES: dict[str, dict[str, Callable[[], list[bytes]]]] = {
-    "one line, near the end": make_variants(SINGLE, [LINES - 10]),
-    "ten lines, spread over the file": make_variants(
-        SEVERAL, [LINES * i // 10 - 10 for i in range(1, 11)]
-    ),
-    "one line, near the end, not in the cache": make_variants(SINGLE, [LINES - 10], cached=False),
+    "one line, near the end": make_variants(SINGLE, LAST),
+    "ten texts that start the same": make_variants(SEVERAL, SAME_START),
+    "ten texts that start differently": make_variants(SEVERAL, OTHER_STARTS),
+    "one line, near the end, not in the cache": make_variants(SINGLE, LAST, cached=False),
 }
 MEASURE_MEMORY = True
 

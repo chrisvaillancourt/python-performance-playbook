@@ -62,9 +62,9 @@ Five ways to fool yourself:
 
 ### In which order to work
 
-The tables below are long, and most of their rows won't matter for your program. In [a case study](case-studies/daily-report/README.md), going through them one by one made a report 2.2 times faster. An agent without this guide, which changed the structure early on, got to 6 times. So start with the structure:
+The tables below are long, and most of their rows won't matter for your program. In [a case study](case-studies/daily-report/README.md), going through them one by one made a report 2.2 times faster. An agent with an earlier version of this guide got to 4.1 times, and one without it to 6 times, both with several processes. The last one changed the structure early on. That was one run of each, so this order is advice and not a measurement:
 
-1. **Drop work.** Skip records you don't need before you parse them, for example with `b'"paid"' in line`. Compute things once. Don't parse or store fields that nobody reads.
+1. **Drop work.** Skip records you don't need before you parse them: test `b'"error"' in line`, parse only those lines, and check the field again afterwards. Compute things once. Don't parse or store fields that nobody reads.
 2. **Change the shape of the data.** Don't make an object for each of 100,000 rows. Add up while you read, or work on whole columns: `times, users = zip(*rows)`. Read large files in blocks of about a megabyte.
 3. **Split what is left over processes**, if it still takes longer than a few tenths of a second. Let each one read its own part and send back totals or arrays. Give the main process work too, and look at which process the others wait for.
 4. **Then profile again, and look up the lines at the top** in the tables below.
@@ -74,7 +74,7 @@ The tables below are long, and most of their rows won't matter for your program.
 | Your program | Run it with | What to expect |
 |---|---|---|
 | Waits for the network or disk | Default build, `asyncio` or threads | The interpreter's speed hardly matters |
-| Runs Python in one thread for minutes | Default build. Try `PYTHON_JIT=1`, and keep it only if your own measurement shows a gain | In [fifteen jobs with real libraries](techniques/interpreter/jit-real-programs/README.md), the JIT made five faster, by 1.27× at most, and six slower, most of them by 1.10× to 1.26×. It wins on a few small loops and loses on [much hot code](techniques/interpreter/jit-slowdowns/README.md). See [the JIT, in more detail](#when-the-jit-helps) |
+| Runs Python in one thread for minutes | Default build. Try `PYTHON_JIT=1`, and keep it only if your own measurement shows a gain | In [fifteen jobs with real libraries](techniques/interpreter/jit-real-programs/README.md), the JIT made five faster, by 1.03× to 1.27×, and six slower, most of them by 1.10× to 1.26×. It wins on a few small loops and loses on [much hot code](techniques/interpreter/jit-slowdowns/README.md). See [the JIT, in more detail](#when-the-jit-helps) |
 | Splits CPU work into threads | Free-threaded build (`3.15t`) | 3.38× with 4 threads when they [share nothing](techniques/concurrency/free-threaded-scaling/README.md). [Know what they can share](techniques/concurrency/sharing-objects/README.md). One thread is slower than on the default build |
 | Splits CPU work, but needs the default build | `ProcessPoolExecutor` or `InterpreterPoolExecutor` | 3.26× and 3.58× with 4 workers and [tasks of 4 ms](techniques/concurrency/worker-pools/README.md). Tasks under 0.25 ms must be grouped. Return totals or arrays, not thousands of objects, and let the main process work meanwhile. Interpreters can't return an instance of a class from the main script |
 | Calculates with large arrays | NumPy, on either build | See [NumPy](techniques/numbers/numpy/README.md) |
@@ -90,9 +90,10 @@ The JIT is still experimental in 3.15, and a [proposal](https://peps.python.org/
 |---|---|---|
 | A few functions take 80% of the time | More likely a gain | Of the eight jobs with five such functions or fewer, four got faster and two slower |
 | It takes ten functions or more to add up to 80% of the time | More likely a loss | Of the seven such jobs, one got faster and four slower |
-| The [JIT's memory](techniques/interpreter/jit-slowdowns/README.md) grows to more than 3 MiB | A loss that grows with time | All seven such jobs were slower after ten seconds. Seven of the eight others were faster |
+| The [JIT's memory](techniques/interpreter/jit-slowdowns/README.md) grows to more than 3 MiB | A loss, often one that grows with time | All seven such jobs were slower after ten seconds. Seven of the eight others were faster |
+| The hottest loop consists of `d[key]` | Often a loss | [1.23× slower to read, 1.29× to write](techniques/interpreter/jit-slowdowns/README.md). But a loop of `counts[word] = counts.get(word, 0) + 1` [got faster](techniques/interpreter/choose-a-build/README.md) |
 
-Each sign had exceptions among fifteen real jobs, so none of them replaces a test. How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for ten seconds or more each. A short test shows only part of a loss.
+Each sign had exceptions among fifteen real jobs, so none of them replaces a test. How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for ten seconds or more each. A short test often shows only part of the difference.
 
 ## What to do instead
 
@@ -118,9 +119,9 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Use `any(... for ...)` where nothing matches | [A loop](techniques/collections/aggregation/README.md) | `any` was 1.50× slower | It isn't hot, or the match comes early |
 | Pass a generator to `str.join` or `list` | [A list comprehension](techniques/collections/generators/README.md) | The generator was 1.14× and 1.31× slower | Memory matters for the consumer, as with `sum` |
 | Catch `KeyError` for keys that are often missing | [`data.get(key, default)`](techniques/collections/missing-keys/README.md) | 1.88× at 50% missing, level at 10% | Nearly every key exists: then `try` wins |
-| Use a frozen dataclass as a dict key in a hot loop | [A tuple or `NamedTuple`](techniques/collections/key-types/README.md) | The dataclass was 6.46× slower than a tuple, a `NamedTuple` 3.17× | The lookups aren't hot |
+| Use a frozen dataclass as a dict key in a hot loop | [A tuple or `NamedTuple`](techniques/collections/key-types/README.md) | The dataclass was 4.77× slower than a tuple, a `NamedTuple` 2.49× | The lookups aren't hot |
 | Turn a dict into a cache key | [`frozendict(d)`](techniques/collections/frozendict/README.md) (3.15) | 2.06×, and 18.6× if you keep it | Values can't be hashed |
-| Make an object for each of 100,000 rows, only to add them up | [Add up while you read](techniques/collections/memory-order/README.md) | 9.55× without parsing, 1.15× for a whole program. Visiting a million objects in random order took 7.03× as long as in the order they were made | Later steps need the records |
+| Make an object for each of 100,000 rows, only to add them up | [Add up while you read](techniques/collections/memory-order/README.md) | 7× to 9.6× without parsing, 1.15× for a whole program. Visiting a million objects in random order took 6.91× as long as in the order they were made | Later steps need the records |
 | Keep millions of numbers in a list | [`array("d")`](techniques/collections/compact-numbers/README.md) | 798 KiB instead of 3.05 MiB | You loop over them in Python |
 
 ### Functions and objects
@@ -134,8 +135,8 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Use `functools.singledispatch` in a hot loop | [A method on each class](techniques/functions/type-checks/README.md) | 6.91×, and 3.67× with `if isinstance(...)` | You can't change the classes |
 | Enter a `@contextmanager` in a hot loop | [A class with `__enter__` and `__exit__`](techniques/functions/context-managers/README.md) | 3.70× | The body does I/O |
 | Read a `@property` in a hot loop | [A plain attribute](techniques/objects/attribute-access/README.md) or `cached_property` | A property took 1.79× as long, 2.25× with the JIT | It computes something |
-| Turn text into an enum member with `Status(text)` | [A dict from value to member](techniques/objects/enums/README.md) | 5.94× | It runs a few times for each request |
-| Combine enum flags with `\|` in a hot loop | [Combine them once](techniques/objects/enums/README.md), and test with `in` | Combining and testing took 19.84× as long as with integers, `in` alone 2.93× | |
+| Turn text into an enum member with `Status(text)` | [A dict from value to member](techniques/objects/enums/README.md) | 5.66× | It runs a few times for each request |
+| Combine enum flags with `\|` in a hot loop | [Combine them once](techniques/objects/enums/README.md), and test with `in` | Combining and testing took 28.21× as long as with integers, `in` alone 4.45× | You test for any of several flags: that is `&`, while `in` means all |
 | Call `dataclasses.asdict` for many records | [Write out the dict](techniques/objects/to-dict/README.md) | 9×, and 6× with nested records | You convert a few |
 | Create many small records | [`@dataclass(slots=True)`](techniques/objects/construction/README.md) | 55.6 KiB instead of 94.7 KiB for 1,000 | You add attributes later |
 | Use `frozen=True` on records made in bulk | [Leave it out, or use a tuple](techniques/objects/construction/README.md) | Frozen was 2.33× slower to create | You create few |
@@ -173,12 +174,12 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 |---|---|---|---|
 | Write many short lines | [Join them and write once](techniques/io/write-lines/README.md) | 2.24× | Someone watches the output |
 | Read lines to filter them | [Open in binary mode](techniques/io/read-lines/README.md) | 1.57× | You need `str` for every line |
-| Search a large file line by line for a fixed text | [Search the bytes](techniques/io/search-large-file/README.md) with `mmap`, or in pieces of 1 MiB. Or run `grep` | 2.48×, and 5.37× for ten texts | You need to look at every line. Don't use `mmap` if the file can get truncated |
+| Search a large file line by line for a fixed text | [Search the bytes](techniques/io/search-large-file/README.md) with `mmap` and `find`, or in pieces of 1 MiB | 2.4× to 3.5×, and at least 2.07× for ten texts. One regular expression for all of them is faster only if they start the same | You need to look at every line. Don't use `mmap` if the file can get truncated |
 | Call `json.loads` or `json.dumps` with options in a loop | [One `JSONDecoder` or `JSONEncoder`](techniques/io/json-dump/README.md) | 1.90× and 1.58×. Each call with an option creates a new one | |
 | Call `json.dump(data, file)` | [`file.write(json.dumps(data))`](techniques/io/json-dump/README.md) | 5.46× | The text doesn't fit in memory |
 | Spend much of the time in `json` | [orjson or msgspec](techniques/io/json-encoders/README.md) | Writing 6.13× and 4.07×, reading 2.15× and 2.24×, or 2.58× into typed objects | Integers can have more than 64 bits: `orjson.loads` rounds them without an error |
 | Compress with gzip | [`compression.zstd`](techniques/io/zstandard/README.md) (3.14) | 2.14× to compress, 3.04× to decompress, and smaller | The reader needs gzip |
-| Compress many small, similar messages | [One `ZstdCompressor` with a trained dictionary](techniques/io/zstd-dictionaries/README.md) | 42% of the size, where zstd alone kept 99%. 19.61× faster than `zstd.compress` for each | You can put many messages into one frame, which was smaller and faster still |
+| Compress many small, similar messages | [One `ZstdCompressor` with a trained dictionary](techniques/io/zstd-dictionaries/README.md) | 42% of the size, where zstd alone kept 99%. 20.22× faster than `zstd.compress` for each | You can put many messages into one frame, which was smaller and faster still |
 | List a folder and test each path | [`os.scandir`](techniques/io/directories/README.md) | 6.32× | The folder is small |
 | Use `Path.rglob` on a large tree | [`os.walk` or `Path.walk`](techniques/io/directories/README.md) | 3.75× and 3.52× | |
 | Join paths in a hot loop | [Strings, not `Path`](techniques/io/path-strings/README.md) | 72.0× | You open each file |
@@ -196,8 +197,8 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 |---|---|---|---|
 | Share a counter, list or object between threads | [Local results, combined at the end](techniques/concurrency/shared-state/README.md) | FT: a lock for each step took 2.73× as long as one thread | The default build |
 | Read a float, string or large integer that was made at run time from a shared list, dict, object or global | [Copy it to a local variable before the loop](techniques/concurrency/sharing-objects/README.md), or give each thread its own | FT: four threads were 5.20× slower than one, and 1.90× faster with a local copy | It is a constant in the source code, or an integer up to 1,024 |
-| Let threads look up strings in one dict or set | [Intern its keys with `sys.intern`](techniques/concurrency/sharing-objects/README.md), or use a local `frozenset` | FT: 3.52× slower than one thread, and 2.50× faster with interned keys | Millions of keys come and go: interned strings are never freed on FT |
-| Keep handlers in a shared dict | [`if name == ...`, or a tuple of functions](techniques/concurrency/sharing-objects/README.md) | FT: 3.20× slower than one thread with a dict, 3.42× faster with the tuple | There are many names: then number them and use the tuple |
+| Let threads look up strings in one dict or set | [Intern its keys with `sys.intern`](techniques/concurrency/sharing-objects/README.md), or use a local `frozenset` | FT: 3.52× slower than one thread, and 2.50× faster with interned keys | The values are floats or strings made at run time: then copy the dict for each thread. Interned strings are never freed on FT |
+| Keep handlers in a shared dict | [`if name == ...`, or a tuple of functions](techniques/concurrency/sharing-objects/README.md) | FT: 3.20× slower than one thread with a dict, 3.42× faster with the tuple | There are many names: then number them and use the tuple, which works only for functions at the top level of a module |
 | Send tiny tasks to a process pool | [`map(..., chunksize=n)`](techniques/concurrency/worker-pools/README.md) | At 20 µs a task the pool was 6.11× slower than a loop without it, and 2.58× faster with it | Threads and interpreters ignore `chunksize`: use `batched` |
 | Start a pool in a short program | [Make imports lazy that the tasks don't use](techniques/concurrency/start-workers/README.md), and reuse the pool | Starting four workers took 102 ms, 71.1 ms with lazy imports, and 13.9 ms with `fork` | The pool lives for minutes. Don't `fork` a program that has threads |
 | Send large data to a worker | [`SharedMemory`, or a `memoryview` to an interpreter](techniques/concurrency/large-arguments/README.md) | 2.19× and 203× for 16 MiB | The worker can read it itself |
@@ -238,24 +239,25 @@ These tips are common, and were wrong or not worth it when measured on 3.15.
 
 | Old advice | Measured on 3.15 |
 |---|---|
-| Hoist methods: `append = out.append` | [Slower](techniques/old-advice/hoisted-methods/README.md): 1.23×, and 1.37× with the JIT |
+| Hoist methods: `append = out.append` | [Slower](techniques/old-advice/hoisted-methods/README.md) for `append`: 1.23×, and 1.37× with the JIT |
 | Copy globals and built-ins into locals | [No difference](techniques/old-advice/local-copies/README.md) worth having. The exception is a [number or string made at run time](techniques/concurrency/sharing-objects/README.md) that several threads read on FT |
 | `+=` on a string copies it every time | [Not for a local variable](techniques/strings/build/README.md). `join` is still faster, and an attribute is still a trap |
 | A comprehension is much faster than `append` | [1.29×](techniques/old-advice/append-loops/README.md) for a multiplication, 1.10× with a call. Still worth it on FT: 1.73× |
 | `map(lambda ...)` beats a comprehension | [The slowest choice](techniques/old-advice/append-loops/README.md) on every build |
 | `enumerate` is faster than indexing | [1.11× slower](techniques/old-advice/small-idioms/README.md), but still clearer |
 | `__slots__` makes attribute access faster | [Within noise](techniques/objects/attribute-access/README.md) for reading. It saves memory |
-| `match`, or a dict of handlers, is faster than `if`/`elif` | [`match` never was](techniques/functions/dispatch/README.md), and a dict only from many branches on |
+| `match`, or a dict of handlers, is faster than `if`/`elif` | [`match` never was](techniques/functions/dispatch/README.md). A dict won by 1.08× for an even mix of six names, lost when the first one matched, and lost everywhere with the JIT |
 | A list beats a set for a handful of items | [The set won](techniques/collections/membership/README.md) even with two |
 | `try` is always cheaper than testing first | [Only when failures are rare](techniques/collections/missing-keys/README.md) |
 | Use generators for speed | [They save memory](techniques/collections/generators/README.md), not time |
 | Always use `translate` for escaping | [Chained `.replace()` won](techniques/strings/replace-characters/README.md) where many characters needed it |
 | uvloop makes `asyncio` 2 to 4 times faster | [1.25× to 1.58×](techniques/concurrency/uvloop/README.md) here, and hardly noticeable once the handlers do some work |
 | Use `mmap` to read lines faster | [A plain loop over the file](techniques/io/read-lines/README.md) in binary mode was faster |
-| `PRAGMA synchronous=OFF` is the way to fast SQLite writes | [A write-ahead log with `NORMAL`](techniques/io/sqlite-wal/README.md) was faster for small commits, and can't corrupt the file in a power failure |
-| `Decimal` is too slow, so count money in integer cents | [Only for repeated calculations](techniques/numbers/decimal/README.md): cents were 5.33× faster to multiply and add, but 1.76× slower to read from text and 2.11× slower to write |
-| Run with `-O` or `-OO` | [Removes asserts and docstrings](techniques/startup/interpreter-options/README.md), and nothing else |
+| `PRAGMA synchronous=OFF` is the way to fast SQLite writes | [A write-ahead log with `NORMAL`](techniques/io/sqlite-wal/README.md) was faster than `OFF` alone for small commits, and can't corrupt the file in a power failure. `OFF` on top of it saves little time |
+| `Decimal` is too slow, so count money in integer cents | [Rarely worth it](techniques/numbers/decimal/README.md): cents were 2.20× faster to read and add up, which saves 0.13 s for a million prices, and 2.04× slower to write |
+| Run with `-O` or `-OO` | [Removes asserts and `if __debug__:` blocks](techniques/startup/interpreter-options/README.md), and with `-OO` docstrings. Nothing gets faster by itself |
 | `fromisoformat` can't parse real timestamps | [It can since 3.11](techniques/io/timestamps/README.md) |
+| Base 32 and base 85 are too slow in the standard library | [Not any more](techniques/bytes/text-encodings/README.md). They are written in C since 3.15. For base 64, a package is still much faster |
 | Threads never help CPU-bound Python | [They do on the free-threaded build](techniques/concurrency/free-threaded-scaling/README.md) |
 | The JIT doesn't help integer loops | [It does](techniques/interpreter/choose-a-build/README.md): 38 µs against 53.2 µs |
 | Turn the JIT on for any long-running program | [Six of fifteen jobs](techniques/interpreter/jit-real-programs/README.md) with real libraries got slower, most of them by 1.10× to 1.26× |

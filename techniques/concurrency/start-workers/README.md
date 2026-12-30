@@ -63,7 +63,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | second pool, import at the top | `InterpreterPoolExecutor` | 109 ms ±13%, 15.17× slower | 181 ms ±7%, 23.13× slower |
 | second pool, import at the top | `ThreadPoolExecutor` | 568 µs ±14%, 12.61× faster | 635 µs ±12%, 12.31× faster |
 
-Each measurement runs [app.py](app.py) in a new process. It times its own pool of four workers, from creating it to the end of the `with` block, without the start of the program. [heavy.py](heavy.py) stands for the imports of a real program. It loads 165 modules in about 57 ms. In a check by hand, each of the four processes or interpreters got one of the four tasks. Threads start so fast that one or two of them did all four.
+Each measurement runs [app.py](app.py) in a new process. It times its own pool of four workers, from creating it to the end of the `with` block, without the start of the program. [heavy.py](heavy.py) stands for the imports of a real program. It loads 165 modules in about 57 ms. A second run gave the same picture, with 106 ms for the default, 71.4 ms with a lazy import and 20.8 ms for the second pool. In a check by hand, each of the four processes or interpreters got one of the four tasks. Threads start so fast that one or two of them did all four.
 
 ## Sources
 

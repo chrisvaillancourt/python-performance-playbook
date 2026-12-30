@@ -44,12 +44,12 @@ def work(rows):
 In order of preference:
 
 1. **Copy the value to a local variable** before the loop. For the global float, that turned 5.20× slower than one thread into 1.90× faster.
-2. **Intern the keys** of a dict or set that threads share. Looking up names went from 3.52× slower to 2.50× faster, and even one thread was 1.16× faster. Data from `json.loads` or a file has no interned keys. On this build an interned string is never freed, so don't do this to millions of keys that come and go.
-3. **Replace a table of handlers** with `if`/`elif` on function names, or with a tuple of functions. Both were more than 3× faster than one thread that uses the dict. With many handlers, a chain of `if` gets slow, so use the tuple and number the commands.
+2. **Intern the keys** of a dict or set that threads share. Looking up names went from 3.52× slower to 2.50× faster, and even one thread was 1.16× faster. This is enough only if the values are small integers, `None` or constants from the source code. Floats and strings made at run time are counted when they come out of the dict, whatever its keys are. Data from `json.loads` or a file has no interned keys. On this build an interned string is never freed, so don't do this to millions of keys that come and go.
+3. **Replace a table of handlers** with `if`/`elif` on function names, or with a tuple of functions. Both were more than 3× faster than one thread that uses the dict. With many handlers, a chain of `if` gets slow, so use the tuple and number the commands. The tuple works only for functions that are defined at the top level of a module. Most decorators return a function made in a function, which is counted in a tuple too.
 4. **Let each thread make its own objects.** They are also cheaper to read: a thread that reads instances made by another one took 1.31× as long as the thread that made them, even with nobody else around.
-5. **`PyUnstable_SetImmortal`** (3.15) is a function of the C API that turns off counting for one object, which is then never freed. Through `ctypes` it made shared instances 1.75× faster to read than with one thread. It refuses functions, strings and anything that has more than one reference. Treat it as a last resort.
+5. **`PyUnstable_SetImmortal`** (3.15) is a function of the C API that turns off counting for one object, which is then never freed. Through `ctypes` it made shared instances 1.75× faster to read than with one thread. It refuses strings and anything that has more than one reference, and refused functions in a test here. Treat it as a last resort.
 
-`frozenset` instead of `set` also avoids counting the keys, as long as you reach it through a local variable. On the default build, four threads were 1.62× slower with it than one thread with a `set`.
+`frozenset` instead of `set` also avoids counting the keys, as long as you reach it through a local variable. It has a price on the default build, where four threads took 4.54 ms with it and 3.35 ms with a `set`.
 
 ## Use it when
 

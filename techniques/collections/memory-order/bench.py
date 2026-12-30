@@ -53,28 +53,29 @@ def compare_orders(count: int) -> dict[str, Callable[[], float]]:
 
 
 def total_by_user(count: int) -> dict[str, Callable[[], float]]:
-    """Read records, and find out how long each user waited."""
+    """Read records, add up how long each user waited, and return the longest time."""
     records = make_records(count)
 
-    def group_objects() -> int:
+    def group_objects() -> float:
         groups: dict[int, list[Request]] = defaultdict(list)
         for record in records:
             request = Request(*record)
             groups[request.user].append(request)
-        return len({user: sum([item.ms for item in group]) for user, group in groups.items()})
+        totals = {user: sum([item.ms for item in group]) for user, group in groups.items()}
+        return round(max(totals.values()), 6)
 
-    def group_without_gc() -> int:
+    def group_without_gc() -> float:
         gc.disable()
         try:
             return group_objects()
         finally:
             gc.enable()
 
-    def add_while_reading() -> int:
+    def add_while_reading() -> float:
         totals: dict[int, float] = defaultdict(float)
         for user, _, ms in records:
             totals[user] += ms
-        return len(totals)
+        return round(max(totals.values()), 6)
 
     return {
         "an object for each, grouped, then added up": group_objects,

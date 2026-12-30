@@ -64,6 +64,8 @@ Claims to test. They come from the 3.15 release notes and from earlier measureme
 - [ ] Thread scaling past four threads, on a machine with enough cores
 - [x] The JIT on real programs, and how long they must run before it pays off. About as many got slower as faster, and the slow ones get worse with time
 - [x] Cython, mypyc, Numba and C for one small loop
+- [x] Starting workers with `fork`, `forkserver`, `spawn` and interpreters
+- [x] asyncio against uvloop on 3.15, on both builds
 - [ ] uvloop with TLS, larger messages and a real network
 - [ ] The same tables on Apple silicon, where the release notes report larger JIT gains
 - [x] `PRAGMA journal_mode=WAL` for many small SQLite commits
@@ -80,4 +82,4 @@ Claims to test. They come from the 3.15 release notes and from earlier measureme
 - [ ] What SQLite loses in a real power failure, with `synchronous=NORMAL` and on a disk that is mounted with barriers
 - [ ] orjson and Numba on the free-threaded build, once they have wheels for it
 - [ ] Zstandard dictionaries on messages from a real service
-- [ ] Several agents with and without the guide on several programs. One run of each says little, and the one without it did better
+- [ ] Several agents with and without the guide on several programs. In one run of each on one program, the agent without it did better. The guide's section on the order of work was written after that and hasn't been tested
