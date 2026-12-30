@@ -1,18 +1,20 @@
 # Why the JIT slows some programs down
 
-The JIT wins on a small hot loop and loses on a large amount of hot code. One function ran 1.40× faster with it. The same work spread over 100 copies of that function ran 1.30× slower, and over 300 copies 2.06× slower. The default build took the same time for one copy or 300.
+The JIT is made for small hot loops, and loses on a large amount of hot code. The same 6,000 calls took 2.19× as long with the JIT as without it when they were spread over 300 copies of one function, and 1.63× as long with 100 copies. With a single copy, the JIT was faster in two of three runs.
 
-A second loss is smaller and more specific: `total += d[key]` was 1.33× slower with the JIT and `d[key] = value` 1.41× slower, while the same loop over a list was 1.46× faster.
+A second loss is smaller and more specific. Reading `d[key]` was 1.23× slower with the JIT, and writing it 1.29× slower.
 
-**Much hot code.** The copies in the first case are identical, each one has its own call site, and each one sees a single type. So this isn't about mixed types or bad specialization. The interpreter runs every function with the same machine code. The JIT writes new machine code for every hot loop and function, and the processor has to fetch all of it. The code for 300 copies takes about 3 MiB, and this machine has 32 KiB of instruction cache for each core.
+**Much hot code.** The calls are the same in every row of the first case. Each place in the program always calls the same copy, with the same type, so this isn't about mixed types or bad specialization. What differs is the number of places in memory that hold the hot code. The interpreter runs every function with its own machine code, once for all of them. The JIT writes a new piece for every hot loop and function.
 
-**`d[key]`.** Of about fifty operations in a first test, reading and writing `d[key]` were the only common ones that clearly got slower with the JIT. `d.get(key)`, `key in d` and `items[i]` got faster. In networkx's `betweenness_centrality`, which consists of such lookups, replacing the reads with `.get()` took the time with the JIT from 4.22 ms to 3.78 ms. The default build needed 3.51 ms. Why `d[key]` is slower isn't known here.
+A check by hand points to the cache for instructions. The JIT starts each piece at the beginning of a memory page, so the pieces compete for the same few lines of that cache. A preloaded library that spread the starts brought 100 copies from 325 ns to 250 ns a call, as fast as without the JIT, and 300 copies from 497 ns to 420 ns. Putting the code into huge pages changed nothing. In real programs the same trick gained 6% at most, so their loss has other causes as well, which aren't known here.
 
-You can see the first one from outside, because the JIT keeps its code in executable memory that belongs to no file. On Linux:
+**`d[key]`.** Of about fifty operations in a first test, reading and writing `d[key]` were the only common ones that clearly got slower with the JIT. `d.get(key)`, `key in d` and `items[i]` got faster. In networkx's `betweenness_centrality`, which has many such lookups, replacing the reads with `.get()` took the time with the JIT from 4.22 ms to 3.78 ms. The default build needed 3.51 ms. Why `d[key]` is slower isn't known either.
+
+You can see much hot code from outside, because the JIT keeps it in executable memory that belongs to no file. On Linux:
 
 ```python
-def jit_code_size(pid="self"):
-    """Return the bytes of machine code that the JIT holds in a process."""
+def jit_memory(pid="self"):
+    """Return the bytes of executable memory that the JIT holds in a process."""
     size = 0
     for line in open(f"/proc/{pid}/maps"):
         addresses, permissions, *_, last = line.split()
@@ -22,12 +24,12 @@ def jit_code_size(pid="self"):
     return size
 ```
 
-[Real programs](../jit-real-programs/README.md) shows this number next to the speed of fourteen libraries.
+It counts whole pages, and the JIT puts some data behind each piece of code. [Real programs](../jit-real-programs/README.md) shows this number next to the speed of fourteen libraries.
 
 ## Use it when
 
 - The JIT made your program slower, or helped less than you hoped, and you want to know why.
-- You decide whether the JIT is worth a test. A profile with one to five functions at the top is a good sign. If it takes ten or more to add up to 80% of the time, it is a bad one.
+- You decide whether the JIT is worth a test. A profile with a few functions at the top is a good sign, and a flat one a bad sign, with exceptions in both directions.
 
 ## Don't use it when
 
@@ -39,20 +41,20 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 
 | Case | Variant | default | default + JIT |
 |---|---|---|---|
-| the same work in more functions | `1 hot function` | 1.63 ms ±0%, baseline | 1.17 ms ±1%, 1.40× faster |
-| the same work in more functions | `10 hot functions` | 1.52 ms ±0%, baseline | 1.33 ms ±1%, 1.14× faster |
-| the same work in more functions | `30 hot functions` | 1.51 ms ±1%, baseline | 1.5 ms ±25%, within noise |
-| the same work in more functions | `100 hot functions` | 1.51 ms ±1%, baseline | 1.95 ms ±1%, 1.30× slower |
-| the same work in more functions | `300 hot functions` | 1.5 ms ±0%, baseline | 3.09 ms ±6%, 2.06× slower |
-| 2,000 dict and list operations | `total += d[key]` | 34.7 µs ±0%, baseline | 46.1 µs ±19%, 1.33× slower |
-| 2,000 dict and list operations | `total += d.get(key)` | 43.8 µs ±0%, baseline | 34 µs ±1%, 1.29× faster |
-| 2,000 dict and list operations | `if key in d` | 35 µs ±0%, baseline | 23.4 µs ±1%, 1.50× faster |
-| 2,000 dict and list operations | `d[key] = value` | 24.1 µs ±0%, baseline | 34 µs ±1%, 1.41× slower |
-| 2,000 dict and list operations | `total += list[i]` | 27.8 µs ±1%, baseline | 19.1 µs ±1%, 1.46× faster |
+| the same work in more functions | `1 hot function` | 1.57 ms ±13%, baseline | 1.44 ms ±27%, within noise |
+| the same work in more functions | `10 hot functions` | 1.76 ms ±29%, baseline | 1.92 ms ±18%, within noise |
+| the same work in more functions | `30 hot functions` | 1.51 ms ±2%, baseline | 1.86 ms ±21%, within noise |
+| the same work in more functions | `100 hot functions` | 1.53 ms ±2%, baseline | 2.49 ms ±21%, 1.63× slower |
+| the same work in more functions | `300 hot functions` | 1.55 ms ±5%, baseline | 3.38 ms ±20%, 2.19× slower |
+| 2,000 dict and list operations | `total += d[key]` | 35.9 µs ±6%, baseline | 44.2 µs ±10%, 1.23× slower |
+| 2,000 dict and list operations | `total += d.get(key)` | 50.1 µs ±11%, baseline | 33.9 µs ±3%, 1.48× faster |
+| 2,000 dict and list operations | `if key in d` | 39.5 µs ±10%, baseline | 25.5 µs ±24%, 1.55× faster |
+| 2,000 dict and list operations | `d[key] = value` | 26.5 µs ±6%, baseline | 34.2 µs ±4%, 1.29× slower |
+| 2,000 dict and list operations | `total += list[i]` | 35.9 µs ±15%, baseline | 19.3 µs ±3%, 1.86× faster |
 
-Every column is compared with the default build, after a warm-up. The rows of the first case do the same 6,000 calls.
+Every column is compared with the default build, after a warm-up. The rows of the first case do the same 6,000 calls, from 300 places in the program. The checks by hand mentioned above were single runs and aren't part of the benchmark.
 
-To check the explanation for the first case, a preloaded library changed where the JIT's code lies in memory. Huge pages made no difference, so the cost isn't the lookup of memory pages. Spreading the start of each piece over the lines of the cache brought 100 copies from 325 ns to 250 ns a call, but sqlglot, markdown-it-py and pycparser gained 6% at most. This fits a full instruction cache and doesn't prove it. These were single runs by hand and aren't part of the benchmark, like the numbers for networkx above.
+With the JIT, the first case varies a lot from run to run. Two other runs, one of them with an earlier version of this benchmark, gave 2.06× and 1.90× for 300 copies. For 100 copies they gave 1.30× and no clear difference, and for a single one the JIT was 1.40× and 1.51× faster. In those runs, reading `d[key]` was 1.33× slower, and once within noise.
 
 ## Sources
 

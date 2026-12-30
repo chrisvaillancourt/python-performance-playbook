@@ -1,14 +1,16 @@
 """Two reasons why the JIT can lose: much hot code, and dict[key].
 
-The first case calls 1 to 300 copies of one function. Every copy has its own call site and sees one
-type. The second does one operation for each of 2,000 keys.
+The first case has 300 places that call a function 20 times each. They call 1 to 300 different
+copies of it. Every place always calls the same copy, with the same type. The second case does one
+operation for each of 2,000 keys.
 """
 
 from collections.abc import Callable
 from functools import cache
 
 BUILDS = ["gil", "jit"]
-CALLS = 6000
+CALL_SITES = 300
+ROUNDS = 20
 NUMBERS = list(range(20))
 KEYS = [i % 200 for i in range(2000)]
 PRICES = {i: i for i in range(200)}
@@ -25,7 +27,8 @@ def total_{i}(numbers):
 @cache
 def make_caller(copies: int) -> Callable[[list[int]], None]:
     source = [COPY.format(i=i) for i in range(copies)]
-    source += ["def call_each(numbers):\n", *[f"    total_{i}(numbers)\n" for i in range(copies)]]
+    calls = [f"    total_{i % copies}(numbers)\n" for i in range(CALL_SITES)]
+    source += ["def call_each(numbers):\n", *calls]
     namespace: dict[str, Callable] = {}
     exec("".join(source), namespace)
     return namespace["call_each"]
@@ -33,9 +36,9 @@ def make_caller(copies: int) -> Callable[[list[int]], None]:
 
 def call_copies(copies: int) -> int:
     call_each = make_caller(copies)
-    for _ in range(CALLS // copies):
+    for _ in range(ROUNDS):
         call_each(NUMBERS)
-    return CALLS
+    return ROUNDS * CALL_SITES
 
 
 def read_dict() -> int:
@@ -91,7 +94,7 @@ CASES = {
 if __name__ == "__main__":
     import pyperf
 
-    runner = pyperf.Runner(processes=6, warmups=20)  # Lets the JIT finish compiling.
+    runner = pyperf.Runner(processes=5, warmups=100)  # Lets the JIT compile all 300 functions.
     for case, variants in CASES.items():
         for name, func in variants.items():
             runner.bench_func(f"{case}: {name}", func, metadata={"case": case, "variant": name})
