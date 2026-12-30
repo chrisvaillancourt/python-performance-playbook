@@ -64,6 +64,7 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Numbers | [NumPy](techniques/numbers/numpy/README.md) | You calculate with more than about a hundred numbers |
 | Concurrency | [Free-threaded scaling](techniques/concurrency/free-threaded-scaling/README.md) | CPU-bound Python work splits into parts |
 | Concurrency | [Shared state](techniques/concurrency/shared-state/README.md) | Threads are slower than one thread |
+| Concurrency | [Sharing objects](techniques/concurrency/sharing-objects/README.md) | Threads read the same data, and four are slower than one |
 | Concurrency | [Worker pools](techniques/concurrency/worker-pools/README.md) | You choose between threads, interpreters and processes |
 | Concurrency | [Large arguments](techniques/concurrency/large-arguments/README.md) | Workers receive megabytes of data |
 | Concurrency | [Eager tasks](techniques/concurrency/eager-tasks/README.md) | Many asyncio tasks finish without waiting |

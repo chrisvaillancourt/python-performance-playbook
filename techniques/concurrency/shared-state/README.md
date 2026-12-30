@@ -2,7 +2,7 @@
 
 On the free-threaded build, threads that touch the same objects can be slower than one thread. Four threads that took a lock for each step needed 2.73× as long as one thread, and four threads appending to one list 1.41×. Counting in a local variable and adding the result once was 11.4× faster than one thread.
 
-Even reading is not free. Reading attributes of the same ten objects from four threads took 5.33× as long as from one, because each read changes the reference count of the shared value. When each thread had its own copy, reading was 1.80× faster.
+Even reading is not free. Reading attributes of the same ten objects from four threads took 5.33× as long as from one, because each read changes the reference count of the shared value. When each thread had its own copy, reading was 1.80× faster. Which objects are affected, and what to do when they can't be copied, is in [sharing objects](../sharing-objects/README.md).
 
 ```python
 def count_words(lines):
@@ -24,7 +24,7 @@ with ThreadPoolExecutor(4) as pool:
 ## Don't use it when
 
 - The code runs only on the default build. Threads take turns there, so they don't fight over an object. A lock for each step still costs time.
-- Threads share functions, classes, modules, small integers or short strings from the source code. Those don't use normal reference counts on this build, so sharing them is cheap.
+- Threads only read, and the objects are safe to share. `None`, small integers and constants from the source code always are. Functions and classes are, unless they come out of a list or a dict. [Sharing objects](../sharing-objects/README.md) has the whole table.
 
 ## Results
 

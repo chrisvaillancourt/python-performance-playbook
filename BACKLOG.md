@@ -38,7 +38,7 @@ Claims to test. They come from the 3.15 release notes and from earlier measureme
 ## Threads and concurrency
 
 - [x] Free-threaded CPU scaling with per-thread state, up to 4 threads
-- [x] One shared object read by many threads destroys that scaling
+- [x] One shared object read by many threads destroys that scaling. Which objects, and how to avoid it, is in the note on sharing objects
 - [x] Threads, `InterpreterPoolExecutor` and processes for CPU work: the task size where each wins
 - [x] `asyncio.eager_task_factory` for many short tasks
 - [x] `queue.SimpleQueue` against `queue.Queue`

@@ -30,7 +30,7 @@ A good part of the old advice no longer holds. The interpreter specializes itsel
 4. **In the Python loops that remain, avoid hidden calls:** properties, small helper functions, `**kwargs` wrappers and `@contextmanager`.
 5. **Write plain code and let the interpreter specialize it.** Keep one type at each place. Don't hoist methods or copy globals.
 6. **Leave the JIT off unless you have measured your program with it.** `PYTHON_JIT=1` helps a few small hot loops, and slows down programs with much hot code. Let the test run for ten seconds or more.
-7. **Use threads for CPU work only on the free-threaded build**, and give each thread its own data. On the default build use processes or interpreters.
+7. **Use threads for CPU work only on the free-threaded build**, and give each thread its own data. Even reading shared floats, strings and handlers can make four threads slower than one. On the default build use processes or interpreters.
 8. **Defer imports** that a command doesn't always need, with `lazy import`.
 9. **Measure again, and keep the change only if it matters.** Within noise means no gain.
 
@@ -64,7 +64,7 @@ Four ways to fool yourself:
 |---|---|---|
 | Waits for the network or disk | Default build, `asyncio` or threads | The interpreter's speed hardly matters |
 | Runs Python in one thread for minutes | Default build. Try `PYTHON_JIT=1`, and keep it only if your own measurement shows a gain | In [fifteen jobs with real libraries](techniques/interpreter/jit-real-programs/README.md), the JIT made five faster, by 1.27× at most, and six slower, by up to 1.32×. It wins on a few small loops and loses on [much hot code](techniques/interpreter/jit-slowdowns/README.md). See [the JIT, in more detail](#when-the-jit-helps) |
-| Splits CPU work into threads | Free-threaded build (`3.15t`) | 3.38× with 4 threads when they [share nothing](techniques/concurrency/free-threaded-scaling/README.md). One thread is slower than on the default build |
+| Splits CPU work into threads | Free-threaded build (`3.15t`) | 3.38× with 4 threads when they [share nothing](techniques/concurrency/free-threaded-scaling/README.md). [Know what they can share](techniques/concurrency/sharing-objects/README.md). One thread is slower than on the default build |
 | Splits CPU work, but needs the default build | `ProcessPoolExecutor` or `InterpreterPoolExecutor` | 3.26× and 3.58× with 4 workers and [tasks of 4 ms](techniques/concurrency/worker-pools/README.md). Tasks under 0.25 ms must be grouped |
 | Calculates with large arrays | NumPy, on either build | See [NumPy](techniques/numbers/numpy/README.md) |
 | Starts, does little and exits | Default build without the JIT | [Lazy imports](techniques/startup/lazy-imports/README.md) matter most |
@@ -171,6 +171,9 @@ How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for te
 | When you | Do this | Gain | Unless |
 |---|---|---|---|
 | Share a counter, list or object between threads | [Local results, combined at the end](techniques/concurrency/shared-state/README.md) | FT: a lock for each step took 2.73× as long as one thread | The default build |
+| Read a float, string or large integer that was made at run time from a shared list, dict, object or global | [Copy it to a local variable before the loop](techniques/concurrency/sharing-objects/README.md), or give each thread its own | FT: four threads were 5.41× slower than one, and 2.47× faster with a local copy | It is a constant in the source code, or an integer up to 1,024 |
+| Let threads look up strings in one dict or set | [Intern its keys with `sys.intern`](techniques/concurrency/sharing-objects/README.md), or use a local `frozenset` | FT: 3.35× slower than one thread, and 2.95× faster with interned keys | Millions of keys come and go: interned strings are never freed on FT |
+| Keep handlers in a shared dict | [`if name == ...`, or a tuple of functions](techniques/concurrency/sharing-objects/README.md) | FT: 5.17× slower than one thread with a dict, 3.31× faster with `if` | |
 | Send tiny tasks to a process pool | [`map(..., chunksize=n)`](techniques/concurrency/worker-pools/README.md) | At 20 µs a task the pool was 6.11× slower than a loop without it, and 2.58× faster with it | Threads and interpreters ignore `chunksize`: use `batched` |
 | Send large data to a worker | [`SharedMemory`, or a `memoryview` to an interpreter](techniques/concurrency/large-arguments/README.md) | 2.19× and 203× for 16 MiB | The worker can read it itself |
 | Start tasks that often finish at once | [The eager task factory](techniques/concurrency/eager-tasks/README.md) (3.12), or `eager_start=True` for one task (3.14) | 1.91× with the factory. A plain `await` without a task was 19.9× | Every task waits |
@@ -194,7 +197,7 @@ These tips are common, and were wrong or not worth it when measured on 3.15.
 | Old advice | Measured on 3.15 |
 |---|---|
 | Hoist methods: `append = out.append` | [Slower](techniques/old-advice/hoisted-methods/README.md): 1.23×, and 1.37× with the JIT |
-| Copy globals and built-ins into locals | [No difference](techniques/old-advice/local-copies/README.md) worth having |
+| Copy globals and built-ins into locals | [No difference](techniques/old-advice/local-copies/README.md) worth having. The exception is a [number or string made at run time](techniques/concurrency/sharing-objects/README.md) that several threads read on FT |
 | `+=` on a string copies it every time | [Not for a local variable](techniques/strings/build/README.md). `join` is still faster, and an attribute is still a trap |
 | A comprehension is much faster than `append` | [1.29×](techniques/old-advice/append-loops/README.md) for a multiplication, 1.10× with a call. Still worth it on FT: 1.73× |
 | `map(lambda ...)` beats a comprehension | [The slowest choice](techniques/old-advice/append-loops/README.md) on every build |

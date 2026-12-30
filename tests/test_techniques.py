@@ -65,11 +65,16 @@ def test_note_is_complete_and_indexed(folder: Path) -> None:
     assert link in (ROOT / "GUIDE.md").read_text()
 
 
+def without_code(text: str) -> str:
+    """Remove code, in which `handlers[name](x)` looks like a link."""
+    return re.sub(r"```.*?```|`[^`\n]*`", "code", text, flags=re.DOTALL)
+
+
 def test_links_between_files_work() -> None:
     broken = [
         f"{page.relative_to(ROOT)}: {target}"
-        for page in [*ROOT.glob("*.md"), *ROOT.glob("techniques/*/*/README.md")]
-        for target in re.findall(r"\]\(([^)#:\s]+)(?:#[^)]*)?\)", page.read_text())
+        for page in [*ROOT.glob("*.md"), *ROOT.glob("*/**/README.md")]
+        for target in re.findall(r"\]\(([^)#:\s]+)(?:#[^)]*)?\)", without_code(page.read_text()))
         if not (page.parent / target).exists()
     ]
     assert broken == []
