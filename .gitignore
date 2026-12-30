@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+# pyperf JSON records the hostname, so results go into the notes as tables instead
+*.pyperf.json

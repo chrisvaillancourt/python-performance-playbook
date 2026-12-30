@@ -1,0 +1,30 @@
+[project]
+name = "python-performance-playbook"
+version = "0.1.0"
+description = "Measured techniques for writing fast Python on CPython 3.15"
+readme = "README.md"
+requires-python = ">=3.15"
+dependencies = []
+
+[dependency-groups]
+dev = ["pyperf>=2.11", "pytest>=9.2", "ruff>=0.17.8", "ty>=1.5"]
+
+[tool.uv]
+package = false
+# Older versions of uv don't know the current 3.15 builds. The cloud hook upgrades uv.
+required-version = ">=0.13.17"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py315"
+
+[tool.ruff.lint]
+# UP, PERF, SIM, C4 and FURB stay off: benchmarks keep slow and old spellings on
+# purpose as baselines, and an autofix would turn a baseline into the technique.
+select = ["E", "F", "I", "B"]
+
+[tool.ty.environment]
+python-version = "3.15"

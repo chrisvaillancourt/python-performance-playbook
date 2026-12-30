@@ -1,0 +1,50 @@
+# AGENTS.md
+
+A personal collection of techniques for writing fast Python on CPython 3.15. The reader is an experienced Python developer who wants to know what to do, how much it helps, and when it doesn't. Every performance claim here is measured by code in this repository or linked to a primary source.
+
+## Layout
+
+- `techniques/<topic>/<name>/README.md`: the note. `bench.py` beside it: the benchmark.
+- `README.md`: the index. Every technique has a row in it.
+- `BACKLOG.md`: claims waiting to be tested. They are leads, not facts.
+- `scripts/bench.py`: runs a benchmark on each build and prints the results table.
+- `tests/test_techniques.py`: checks that a technique's variants return the same value, and that its note is complete and indexed.
+
+## Add a technique
+
+1. Check the feature against the 3.15 docs, because training data may predate the release. If docs.python.org is blocked, the source is at `https://raw.githubusercontent.com/python/cpython/3.15/Doc/` (for example `whatsnew/3.15.rst`), and PEPs are at `https://raw.githubusercontent.com/python/peps/main/peps/pep-0810.rst`.
+2. Copy the closest existing technique folder. `bytes/take-bytes` times a function; `startup/lazy-imports` times a fresh interpreter.
+3. Write `bench.py`. `VARIANTS` maps a label to a function that takes no arguments, and the first entry is the baseline. Import pyperf only under `if __name__ == "__main__":`, so the tests can load the file without it.
+4. Run `uv run scripts/bench.py <folder>` and paste its whole output, including the line that names the machine, under `## Results`. Use `--fast` only while iterating.
+5. Write the note with the same headings as the existing ones. Say when not to use the technique.
+6. Add the row to `README.md` and check the item off in `BACKLOG.md`.
+
+A claim that turns out false or too small to matter is worth a note too, especially when it is common advice. Record it the same way and say so in the first sentence.
+
+## Measure honestly
+
+- The baseline is what a competent developer would write today, not a strawman. Include the best alternative that doesn't need the new feature.
+- Use realistic data sizes. If the winner changes with size, show the crossover.
+- Run one benchmark at a time, with nothing else running. Timings from parallel runs are worthless.
+- Report what the table shows. "Within noise" means no claim. Cloud VMs are shared and have 4 vCPUs, so rerun any difference under about 10% before stating it, and leave thread scaling past 4 threads unmeasured there.
+- Label numbers from release notes, PEPs or blog posts as theirs, with a link. Never present them as measured here.
+- `scripts/bench.py` checks that the JIT and the GIL are in the state each row claims. If you run pyperf directly, pass `--inherit-environ PYTHON_JIT`; without it the workers silently run with the JIT off.
+
+## Commands
+
+```sh
+uv run pytest -q
+uv run --no-project -p 3.15t --with pytest pytest -q    # same tests, free-threaded
+uv run ruff check . && uv run ruff format --check .
+uv run ty check
+```
+
+Run all of them before you commit. Run Python through `uv run`, and add packages with `uv add`, not pip.
+
+## Delivery
+
+- Work on a branch and open a pull request against `main`, one topic per PR. Don't push to `main` or merge.
+- In a cloud session `gh pr` and `gh issue` fail because the proxy blocks GraphQL. Use the built-in GitHub tools or `gh api repos/{owner}/{repo}/pulls`.
+- No AI attribution in commits or PR text. Commit subjects are imperative and sentence case, with no prefix.
+- Write in American English, in plain sentences. Don't change git remotes, auth or signing.
+- End with a message that stands alone: what you added, what the measurements showed, and what you couldn't verify.
