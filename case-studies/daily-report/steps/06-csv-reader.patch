@@ -1,0 +1,17 @@
+--- report.py
++++ report.py
+@@ -126,9 +126,12 @@
+ 
+ def read_customers(path: Path) -> dict[int, Customer]:
+     with path.open(encoding="utf-8", newline="") as file:
++        rows = csv.reader(file)
++        header = next(rows)
++        id, name, country, plan = map(header.index, ["id", "name", "country", "plan"])
+         return {
+-            int(row["id"]): Customer(int(row["id"]), row["name"], row["country"], row["plan"])
+-            for row in csv.DictReader(file)
++            int(row[id]): Customer(int(row[id]), row[name], row[country], row[plan])
++            for row in rows
+         }
+ 
+ 

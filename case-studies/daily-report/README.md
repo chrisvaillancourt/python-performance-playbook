@@ -1,0 +1,68 @@
+# Case study: does the guide make a real program faster?
+
+[report.py](report.py) turns a day of web server logs, a customer list and orders into a Markdown report. It has 300 lines and nothing obviously wrong with it: dataclasses, one regular expression, `Decimal` for money, small functions with tests. For 200,000 log lines and 30,000 orders it took 1.58 s.
+
+Following [the guide](../../GUIDE.md) step by step brought it to 0.71 s, or 2.24× faster, with the same output. No single step gave more than 1.24×. A coding agent that had only the guide, the program and its tests got further, to 4.2× faster, because it also split the log over four processes.
+
+## The steps
+
+Each row is a patch in [steps](steps), and builds on the ones before it.
+
+| Step | Time | This step | So far |
+|---|---|---|---|
+| original | 1.58 s ±2% | | |
+| 01 `gc.disable()`, because everything stays until the end | 1.39 s ±2% | 1.14× | 1.14× |
+| 02 Count by the hour, format each hour once | 1.22 s ±1% | 1.14× | 1.30× |
+| 03 `findall` on the whole text, not `match` on each line | 1.17 s ±2% | 1.04× | 1.35× |
+| 04 `@dataclass(slots=True)`, not `frozen=True` | 1.08 s ±2% | 1.09× | 1.47× |
+| 05 One `JSONDecoder`, not `json.loads(line, parse_float=Decimal)` | 1.03 s ±3% | 1.05× | 1.54× |
+| 06 `csv.reader`, not `DictReader` | 1.02 s ±2% | 1.01× | 1.54× |
+| 07 Three percentiles from one sort, not `statistics.quantiles` | 1.02 s ±2% | 1.00× | 1.54× |
+| 08 `functools.cache` for the endpoint of a path, dropped | 1.07 s ±1% | 0.95× | |
+| 09 `heapq.nsmallest` for the top ten | 0.83 s ±2% | 1.24× | 1.91× |
+| 10 `pairwise`, `deque`, `attrgetter`, no properties | 0.81 s ±2% | 1.02× | 1.95× |
+| 11 Add up while reading, without an object for each request | 0.71 s ±3% | 1.15× | 2.24× |
+| 12 Read the orders in a worker process, dropped | 0.61 s ±9% | 1.17× | |
+
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30. Medians of 7 runs of the whole program from [measure_steps.py](measure_steps.py), including the start of Python. "This step" compares a row with the last one that was kept.
+
+- **Garbage collection was the largest item in the first profile**, at 17%. The program creates hundreds of thousands of objects and keeps them all.
+- **`heapq.nsmallest` gave the most**, but 1.24× is far from the 8.44× in the guide. It made one step several times faster, and that step was a fifth of the time.
+- **Caching made it slower.** Of 198,000 requests, 79,000 had a path of their own, and 56,000 of those came only once. The guide's table says so in its last column: "or arguments rarely repeat".
+- **Three steps did nothing**: `csv.reader`, one sort for all percentiles, and the small loops. Each is right by itself, and none of them was in the hot part.
+- **The last step has no row in a benchmark table.** After ten steps, the hottest line was `users[request.user].append(request)`. It does very little, but it touches 178,000 objects all over the memory. Adding up while reading, without an object for each line, removed them.
+- **A worker process for the orders** gave another 1.17×. It isn't in the final version, because it saves 0.1 s, needs a second process and slows down small inputs.
+
+## What an agent made of it
+
+A fresh agent got [report.py](report.py), the tests, the data and `GUIDE.md`, but not the notes behind the links. It was asked to make the program as fast as possible and to log every change. After 28 attempts in 16 minutes the program took 0.39 s in place of 1.62 s, by its own measurement. A separate run confirmed 0.41 s against 1.71 s, and 0.73 s for the version above. The result is [report_parallel.py](report_parallel.py).
+
+- It took the same first steps in nearly the same order: garbage collection, `heapq`, counting by hour, one JSON decoder, `slots`. It also tried the cache, found that it didn't help, and dropped it.
+- **Processes made the difference.** Four of them read a quarter of the log each. That took it from 0.72 s to 0.55 s, sending arrays back in place of tuples with datetimes to 0.49 s, and reading the other files in the main process meanwhile to 0.40 s.
+- **`fork` beat the default `forkserver`** by 0.1 s in a program this short.
+- **Threads on the free-threaded build lost** to processes on the default one: 0.45 s against 0.36 s with the final algorithm.
+- `lazy import`, a set in place of a list of four paths, one JSON array in place of lines, and the JIT made no difference or made it slower.
+
+The price is a program that is harder to change, doesn't run on Windows (because of `fork`), and is slower than the original for a tiny input: 61 ms against 45 ms. For a report that runs once a day, the version without processes is enough. For one that people wait for, they are worth it.
+
+## What changed in the guide
+
+The agent was asked what had misled it and what was missing. These points were checked and led to changes:
+
+| What went wrong | What the guide says now |
+|---|---|
+| The better of two numbers for pools belonged to `InterpreterPoolExecutor`, which crashed with `NotShareableError` | Interpreters can't return an instance of a class from the main script |
+| Nothing said that starting workers takes a tenth of a second and depends on the start method | A row about starting workers |
+| Nothing said how a program must look before a pool helps | Send back totals or arrays, and let the main process work too |
+| `findall` had no exception, and gained nothing while each match still became an object | It has one |
+| No line about JSON decoders with options, or about formatting dates in a loop | A row for each |
+| No line explained why `groups[key].append(item)` was the hottest line | Memory order, a new note |
+| The profile was lost, because it is printed to the same place as the report | `--flamegraph -o` keeps them apart |
+| 5% was too mild a threshold for programs with several processes | Take turns, and compare the CPU time as well |
+
+## Run it
+
+```sh
+uv run --no-project -p 3.15+gil measure_steps.py     # about two minutes
+python make_data.py data && python report.py data    # or report_fast.py
+```

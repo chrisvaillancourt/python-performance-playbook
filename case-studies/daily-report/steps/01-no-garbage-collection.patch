@@ -1,0 +1,18 @@
+--- report.py
++++ report.py
+@@ -7,6 +7,7 @@
+ 
+ import argparse
+ import csv
++import gc
+ import json
+ import logging
+ import re
+@@ -294,6 +295,7 @@
+     parser.add_argument("folder", type=Path, help="folder with the three input files")
+     parser.add_argument("--verbose", action="store_true", help="also log the lines it skips")
+     arguments = parser.parse_args()
++    gc.disable()  # The program is short, and everything it loads stays until the end.
+     logging.basicConfig(level=logging.DEBUG if arguments.verbose else logging.INFO)
+     sys.stdout.write(build_report(arguments.folder))
+ 

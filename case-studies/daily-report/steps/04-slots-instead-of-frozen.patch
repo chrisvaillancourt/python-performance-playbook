@@ -1,0 +1,47 @@
+--- report.py
++++ report.py
+@@ -34,7 +34,7 @@
+ ERROR_LIMIT = 5
+ 
+ 
+-@dataclass(frozen=True)
++@dataclass(slots=True)
+ class Request:
+     time: datetime
+     id: str
+@@ -55,7 +55,7 @@
+         return self.status >= 500
+ 
+ 
+-@dataclass(frozen=True)
++@dataclass(slots=True)
+ class Customer:
+     id: int
+     name: str
+@@ -63,7 +63,7 @@
+     plan: str
+ 
+ 
+-@dataclass(frozen=True)
++@dataclass(slots=True)
+ class Item:
+     sku: str
+     quantity: int
+@@ -74,7 +74,7 @@
+         return self.price * self.quantity
+ 
+ 
+-@dataclass(frozen=True)
++@dataclass(slots=True)
+ class Order:
+     id: int
+     customer_id: int
+@@ -87,7 +87,7 @@
+         return sum((item.total for item in self.items), Decimal(0))
+ 
+ 
+-@dataclass(frozen=True)
++@dataclass(slots=True)
+ class EndpointStats:
+     endpoint: str
+     requests: int

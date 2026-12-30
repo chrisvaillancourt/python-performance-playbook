@@ -1,0 +1,59 @@
+--- report.py
++++ report.py
+@@ -23,8 +23,9 @@
+ logger = logging.getLogger("report")
+ 
+ LOG_LINE = re.compile(
+-    r"(?P<time>\S+) (?P<level>[A-Z]+) request id=(?P<id>\w+) method=(?P<method>[A-Z]+) "
+-    r"path=(?P<path>\S+) status=(?P<status>\d{3}) ms=(?P<ms>[\d.]+) user=(?P<user>\d+|-)"
++    r"^(\S+) [A-Z]+ request id=(\w+) method=([A-Z]+) "
++    r"path=(\S+) status=(\d{3}) ms=([\d.]+) user=(\d+|-)",
++    re.MULTILINE,
+ )
+ IDENTIFIER = re.compile(r"/(\d+|[0-9a-f]{8}-[0-9a-f-]{27})(?=/|$)")
+ IGNORED_PATHS = ["/health", "/metrics", "/favicon.ico", "/robots.txt"]
+@@ -100,23 +101,27 @@
+ 
+ 
+ def read_requests(path: Path) -> Iterator[Request]:
+-    with path.open(encoding="utf-8") as file:
+-        for number, line in enumerate(file, 1):
+-            match = LOG_LINE.match(line)
+-            if match is None:
+-                logger.debug(f"{path}:{number}: not a request: {line.strip()}")
+-                continue
+-            if match["path"] in IGNORED_PATHS:
+-                continue
+-            yield Request(
+-                time=datetime.fromisoformat(match["time"]),
+-                id=match["id"],
+-                method=match["method"],
+-                path=match["path"],
+-                status=int(match["status"]),
+-                ms=float(match["ms"]),
+-                user=None if match["user"] == "-" else int(match["user"]),
+-            )
++    text = path.read_text(encoding="utf-8")
++    if logger.isEnabledFor(logging.DEBUG):
++        log_other_lines(path, text)
++    for time, id, method, target, status, ms, user in LOG_LINE.findall(text):
++        if target in IGNORED_PATHS:
++            continue
++        yield Request(
++            time=datetime.fromisoformat(time),
++            id=id,
++            method=method,
++            path=target,
++            status=int(status),
++            ms=float(ms),
++            user=None if user == "-" else int(user),
++        )
++
++
++def log_other_lines(path: Path, text: str) -> None:
++    for number, line in enumerate(text.splitlines(), 1):
++        if not LOG_LINE.match(line):
++            logger.debug("%s:%s: not a request: %s", path, number, line.strip())
+ 
+ 
+ def read_customers(path: Path) -> dict[int, Customer]:

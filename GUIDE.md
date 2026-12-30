@@ -52,11 +52,12 @@ For agents: don't apply a tip outside a hot path that a profile or the user has 
 | Did the interpreter specialize this code? | `dis.dis(function, adaptive=True)` after some calls | [Hoisted methods](techniques/old-advice/hoisted-methods/README.md) |
 | Which tasks are waiting for what? | `python -m asyncio pstree PID` | |
 
-Four ways to fool yourself:
+Five ways to fool yourself:
 
 - Timing under a profiler or `tracemalloc`. Both change the speed, and not evenly.
 - Timing two programs at the same time, or on a laptop that is getting hot.
 - Trusting a difference below 5% from one run. With several threads or processes the times vary even more: let the versions take turns, and compare the CPU time too.
+- Expecting the ratio from a table. A step that gets 8 times faster saves nothing if it took 1% of the time. [A case study](case-studies/daily-report/README.md) shows what the tips on this page did for a whole program.
 - Testing with ten items when production has a million, or the other way around.
 
 ## Choose a build and a way to run in parallel

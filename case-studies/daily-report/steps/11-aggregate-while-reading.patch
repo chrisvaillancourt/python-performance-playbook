@@ -1,0 +1,237 @@
+--- report.py
++++ report.py
+@@ -13,13 +13,12 @@
+ import logging
+ import re
+ import sys
+-from collections import Counter, defaultdict, deque
++from collections import Counter, defaultdict
+ from collections.abc import Iterable, Iterator
+-from dataclasses import dataclass
++from dataclasses import dataclass, field
+ from datetime import datetime, timedelta
+ from decimal import Decimal
+ from itertools import pairwise
+-from operator import attrgetter
+ from pathlib import Path
+ 
+ logger = logging.getLogger("report")
+@@ -37,20 +36,20 @@
+ 
+ 
+ @dataclass(slots=True)
+-class Request:
+-    time: datetime
+-    id: str
+-    method: str
+-    path: str
+-    status: int
+-    ms: float
+-    user: int | None
++class Traffic:
++    """What the report says about requests, added up while the log is read.
+ 
+-    @property
+-    def endpoint(self) -> str:
+-        """The path with identifiers replaced, so that requests can be grouped."""
+-        path = self.path.split("?")[0]
+-        return f"{self.method} {IDENTIFIER.sub('/:id', path)}"
++    There are hundreds of thousands of requests. An object for each of them costs more time than
++    everything that the report computes.
++    """
++
++    requests: int = 0
++    hours: Counter[str] = field(default_factory=Counter)  # The key looks like 2026-12-30T12.
++    milliseconds: dict[str, list[float]] = field(default_factory=lambda: defaultdict(list))
++    failures: Counter[str] = field(default_factory=Counter)
++    visits: dict[str, list[datetime]] = field(default_factory=lambda: defaultdict(list))
++    errors: dict[str, list[datetime]] = field(default_factory=lambda: defaultdict(list))
++    slowest: list[tuple[float, str, str]] = field(default_factory=list)
+ 
+ 
+ @dataclass(slots=True)
+@@ -98,22 +97,39 @@
+ # Reading
+ 
+ 
+-def read_requests(path: Path) -> Iterator[Request]:
++def endpoint(method: str, path: str) -> str:
++    """Replace the identifiers in a path, so that requests can be grouped."""
++    return f"{method} {IDENTIFIER.sub('/:id', path.partition('?')[0])}"
++
++
++def read_traffic(path: Path) -> Traffic:
+     text = path.read_text(encoding="utf-8")
+     if logger.isEnabledFor(logging.DEBUG):
+         log_other_lines(path, text)
+-    for time, id, method, target, status, ms, user in LOG_LINE.findall(text):
++    traffic = Traffic()
++    hours: list[str] = []
++    durations: list[tuple[float, str, str]] = []
++    for match in LOG_LINE.finditer(text):
++        time, id, method, target, status, ms, user = match.groups()
+         if target in IGNORED_PATHS:
+             continue
+-        yield Request(
+-            time=datetime.fromisoformat(time),
+-            id=id,
+-            method=method,
+-            path=target,
+-            status=int(status),
+-            ms=float(ms),
+-            user=None if user == "-" else int(user),
+-        )
++        failed = status >= "500"
++        name = endpoint(method, target)
++        duration = float(ms)
++        hours.append(time[:13])
++        durations.append((-duration, id, target))
++        traffic.milliseconds[name].append(duration)
++        if failed:
++            traffic.failures[name] += 1
++        if user != "-":
++            moment = datetime.fromisoformat(time)
++            traffic.visits[user].append(moment)
++            if failed:
++                traffic.errors[user].append(moment)
++    traffic.requests = len(hours)
++    traffic.hours.update(hours)
++    traffic.slowest = heapq.nsmallest(10, durations)
++    return traffic
+ 
+ 
+ def log_other_lines(path: Path, text: str) -> None:
+@@ -128,8 +144,7 @@
+         header = next(rows)
+         id, name, country, plan = map(header.index, ["id", "name", "country", "plan"])
+         return {
+-            int(row[id]): Customer(int(row[id]), row[name], row[country], row[plan])
+-            for row in rows
++            int(row[id]): Customer(int(row[id]), row[name], row[country], row[plan]) for row in rows
+         }
+ 
+ 
+@@ -163,62 +178,32 @@
+     return result
+ 
+ 
+-def endpoint_stats(requests: Iterable[Request]) -> list[EndpointStats]:
++def endpoint_stats(traffic: Traffic) -> list[EndpointStats]:
+     """Describe each endpoint that got more than one request, the busiest first."""
+-    groups: dict[str, list[Request]] = defaultdict(list)
+-    for request in requests:
+-        groups[request.endpoint].append(request)
+     stats = []
+-    for endpoint, group in groups.items():
+-        if len(group) < 2:
++    for name, times in traffic.milliseconds.items():
++        if len(times) < 2:
+             continue
+-        p50, p95, p99 = percentiles([request.ms for request in group], 50, 95, 99)
+-        failures = len([request for request in group if request.status >= 500])
+-        error_rate = failures / len(group)
+-        stats.append(EndpointStats(endpoint, len(group), error_rate, p50, p95, p99))
++        p50, p95, p99 = percentiles(times, 50, 95, 99)
++        error_rate = traffic.failures[name] / len(times)
++        stats.append(EndpointStats(name, len(times), error_rate, p50, p95, p99))
+     return sorted(stats, key=lambda stat: (-stat.requests, stat.endpoint))
+ 
+ 
+-def requests_per_hour(requests: Iterable[Request]) -> list[tuple[str, int]]:
+-    hours = Counter([request.time.replace(minute=0, second=0, microsecond=0) for request in requests])
+-    return [(f"{hour:%Y-%m-%d %H:00}", count) for hour, count in sorted(hours.items())]
+-
+-
+-def slowest_requests(requests: Iterable[Request], count: int = 10) -> list[Request]:
+-    return heapq.nsmallest(count, requests, key=lambda request: (-request.ms, request.id))
+-
+-
+-def group_by_user(requests: Iterable[Request]) -> dict[int, list[Request]]:
+-    users: dict[int, list[Request]] = defaultdict(list)
+-    for request in requests:
+-        if request.user is not None:
+-            users[request.user].append(request)
+-    for group in users.values():
+-        group.sort(key=attrgetter("time"))
+-    return users
+-
+-
+-def count_sessions(requests: list[Request]) -> int:
++def count_sessions(visits: list[datetime]) -> int:
+     """Count the visits of one user. A pause longer than SESSION_GAP starts a new one."""
+     sessions = 1
+-    for before, after in pairwise(requests):
+-        if after.time - before.time > SESSION_GAP:
++    for before, after in pairwise(sorted(visits)):
++        if after - before > SESSION_GAP:
+             sessions += 1
+     return sessions
+ 
+ 
+-def had_error_burst(requests: list[Request]) -> bool:
++def had_error_burst(errors: list[datetime]) -> bool:
+     """Tell whether a user saw ERROR_LIMIT errors within ERROR_WINDOW."""
+-    window: deque[datetime] = deque()
+-    for request in requests:
+-        if request.status < 500:
+-            continue
+-        window.append(request.time)
+-        while request.time - window[0] > ERROR_WINDOW:
+-            window.popleft()
+-        if len(window) >= ERROR_LIMIT:
+-            return True
+-    return False
++    errors = sorted(errors)
++    last = ERROR_LIMIT - 1
++    return any(errors[i + last] - errors[i] <= ERROR_WINDOW for i in range(len(errors) - last))
+ 
+ 
+ def revenue_by_segment(
+@@ -256,16 +241,17 @@
+ 
+ 
+ def build_report(folder: Path) -> str:
+-    requests = list(read_requests(folder / "access.log"))
++    traffic = read_traffic(folder / "access.log")
+     customers = read_customers(folder / "customers.csv")
+     orders = [order for order in read_orders(folder / "orders.jsonl") if order.status == "paid"]
+-    users = group_by_user(requests)
+-    sessions = sum(count_sessions(group) for group in users.values())
+-    unlucky = sorted(user for user, group in users.items() if had_error_burst(group))
++    sessions = sum([count_sessions(visits) for visits in traffic.visits.values()])
++    unlucky = sorted(
++        [int(user) for user, times in traffic.errors.items() if had_error_burst(times)]
++    )
+ 
+     sections = [
+         "# Daily report",
+-        f"{len(requests):,} requests by {len(users):,} users in {sessions:,} sessions. "
++        f"{traffic.requests:,} requests by {len(traffic.visits):,} users in {sessions:,} sessions. "
+         f"{len(orders):,} paid orders.",
+         "## Endpoints",
+         table(
+@@ -277,15 +263,21 @@
+                     f"{stat.error_rate:.2%}",
+                     *(f"{value:.1f} ms" for value in (stat.p50, stat.p95, stat.p99)),
+                 ]
+-                for stat in endpoint_stats(requests)
++                for stat in endpoint_stats(traffic)
+             ],
+         ),
+         "## Requests per hour",
+-        table(["Hour", "Requests"], requests_per_hour(requests)),
++        table(
++            ["Hour", "Requests"],
++            [
++                (f"{hour.replace('T', ' ')}:00", count)
++                for hour, count in sorted(traffic.hours.items())
++            ],
++        ),
+         "## Slowest requests",
+         table(
+             ["Id", "Path", "Time"],
+-            [(slow.id, slow.path, f"{slow.ms:.1f} ms") for slow in slowest_requests(requests)],
++            [(id, path, f"{-minus_ms:.1f} ms") for minus_ms, id, path in traffic.slowest],
+         ),
+         "## Users with many errors in a short time",
+         ", ".join(str(user) for user in unlucky) or "None",
