@@ -71,6 +71,7 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Concurrency | [Shared state](techniques/concurrency/shared-state/README.md) | Threads are slower than one thread |
 | Concurrency | [Sharing objects](techniques/concurrency/sharing-objects/README.md) | Threads read the same data, and four are slower than one |
 | Concurrency | [Worker pools](techniques/concurrency/worker-pools/README.md) | You choose between threads, interpreters and processes |
+| Concurrency | [Starting workers](techniques/concurrency/start-workers/README.md) | A short program starts processes or interpreters |
 | Concurrency | [Large arguments](techniques/concurrency/large-arguments/README.md) | Workers receive megabytes of data |
 | Concurrency | [Eager tasks](techniques/concurrency/eager-tasks/README.md) | Many asyncio tasks finish without waiting |
 | Concurrency | [`SimpleQueue`](techniques/concurrency/simple-queue/README.md) | Threads pass many items to each other |

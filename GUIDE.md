@@ -179,6 +179,7 @@ How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for te
 | Let threads look up strings in one dict or set | [Intern its keys with `sys.intern`](techniques/concurrency/sharing-objects/README.md), or use a local `frozenset` | FT: 3.35× slower than one thread, and 2.95× faster with interned keys | Millions of keys come and go: interned strings are never freed on FT |
 | Keep handlers in a shared dict | [`if name == ...`, or a tuple of functions](techniques/concurrency/sharing-objects/README.md) | FT: 5.17× slower than one thread with a dict, 3.31× faster with `if` | |
 | Send tiny tasks to a process pool | [`map(..., chunksize=n)`](techniques/concurrency/worker-pools/README.md) | At 20 µs a task the pool was 6.11× slower than a loop without it, and 2.58× faster with it | Threads and interpreters ignore `chunksize`: use `batched` |
+| Start a pool in a short program | [Make imports lazy that the tasks don't use](techniques/concurrency/start-workers/README.md), and reuse the pool | Starting four workers took 102 ms, 71.1 ms with lazy imports, and 13.9 ms with `fork` | The pool lives for minutes. Don't `fork` a program that has threads |
 | Send large data to a worker | [`SharedMemory`, or a `memoryview` to an interpreter](techniques/concurrency/large-arguments/README.md) | 2.19× and 203× for 16 MiB | The worker can read it itself |
 | Start tasks that often finish at once | [The eager task factory](techniques/concurrency/eager-tasks/README.md) (3.12), or `eager_start=True` for one task (3.14) | 1.91× with the factory. A plain `await` without a task was 19.9× | Every task waits |
 | Pass many items through `queue.Queue` | [`queue.SimpleQueue`](techniques/concurrency/simple-queue/README.md) | 8.23× | You need `maxsize` or `join()` |
@@ -331,7 +332,7 @@ These calls got faster without any change to your code. The first column is what
 
 ## Changes that can surprise you
 
-- Processes start with `forkserver` on Linux since 3.14. Workers don't inherit what the parent had loaded. Pass it, or load it with `initializer=`.
+- Processes start with `forkserver` on Linux since 3.14. Workers don't inherit what the parent had loaded. Pass it, or load it with `initializer=`. The [first start](techniques/concurrency/start-workers/README.md) is several times slower than with `fork`.
 - UTF-8 is the default text encoding on every platform since 3.15.
 - `gzip` and `tarfile` compress at level 6 by default since 3.15, not 9. That is faster, and the files are slightly larger.
 - Garbage collection went back from incremental to generational in 3.14.5 and 3.15. Settings tuned for 3.14.0 may not fit.
