@@ -118,6 +118,7 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Use `any(... for ...)` where nothing matches | [A loop](techniques/collections/aggregation/README.md) | `any` was 1.50× slower | It isn't hot, or the match comes early |
 | Pass a generator to `str.join` or `list` | [A list comprehension](techniques/collections/generators/README.md) | The generator was 1.14× and 1.31× slower | Memory matters for the consumer, as with `sum` |
 | Catch `KeyError` for keys that are often missing | [`data.get(key, default)`](techniques/collections/missing-keys/README.md) | 1.88× at 50% missing, level at 10% | Nearly every key exists: then `try` wins |
+| Use a frozen dataclass as a dict key in a hot loop | [A tuple or `NamedTuple`](techniques/collections/key-types/README.md) | The dataclass was 6.46× slower than a tuple, a `NamedTuple` 3.17× | The lookups aren't hot |
 | Turn a dict into a cache key | [`frozendict(d)`](techniques/collections/frozendict/README.md) (3.15) | 2.06×, and 18.6× if you keep it | Values can't be hashed |
 | Make an object for each of 100,000 rows, only to add them up | [Add up while you read](techniques/collections/memory-order/README.md) | 9.55× without parsing, 1.15× for a whole program. Visiting a million objects in random order took 7.03× as long as in the order they were made | Later steps need the records |
 | Keep millions of numbers in a list | [`array("d")`](techniques/collections/compact-numbers/README.md) | 798 KiB instead of 3.05 MiB | You loop over them in Python |
@@ -131,6 +132,9 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Test one value against dozens of constants | [A dict of handlers](techniques/functions/dispatch/README.md) | 1.36× for the last of six names, and more with every branch | There are few branches, or the JIT is on |
 | Enter a `@contextmanager` in a hot loop | [A class with `__enter__` and `__exit__`](techniques/functions/context-managers/README.md) | 3.70× | The body does I/O |
 | Read a `@property` in a hot loop | [A plain attribute](techniques/objects/attribute-access/README.md) or `cached_property` | A property took 1.79× as long, 2.25× with the JIT | It computes something |
+| Turn text into an enum member with `Status(text)` | [A dict from value to member](techniques/objects/enums/README.md) | 5.94× | It runs a few times for each request |
+| Combine enum flags with `\|` in a hot loop | [Combine them once](techniques/objects/enums/README.md), and test with `in` | Combining and testing took 19.84× as long as with integers, `in` alone 2.93× | |
+| Call `dataclasses.asdict` for many records | [Write out the dict](techniques/objects/to-dict/README.md) | 9×, and 6× with nested records | You convert a few |
 | Create many small records | [`@dataclass(slots=True)`](techniques/objects/construction/README.md) | 55.6 KiB instead of 94.7 KiB for 1,000 | You add attributes later |
 | Use `frozen=True` on records made in bulk | [Leave it out, or use a tuple](techniques/objects/construction/README.md) | Frozen was 2.33× slower to create | You create few |
 | Call `copy.deepcopy` | [Copy the known shape by hand](techniques/objects/copying/README.md) | 10.15×; pickle 3.19× | Objects are shared inside the data |
@@ -157,6 +161,7 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 |---|---|---|---|
 | Calculate with a hundred numbers or more | [NumPy](techniques/numbers/numpy/README.md) | 2.70× at 100, 76.8× at 100,000 | You convert back and forth, or loop over the array |
 | Loop over a NumPy array | [`array.tolist()` first](techniques/numbers/numpy/README.md) | The array was 4.40× slower than a list | You can vectorize |
+| Call `statistics.mean` | [`statistics.fmean`](techniques/numbers/statistics/README.md) | 34.91× | The result must be exact, or the numbers are `Fraction` |
 | Write a dot product | [`math.sumprod`](techniques/numbers/math-functions/README.md) (3.12) | 2.84× | |
 | Count bits, take a power with a modulus | [`x.bit_count()`, `pow(a, b, m)`](techniques/numbers/math-functions/README.md) | 4.46× and 461× | |
 
@@ -166,6 +171,7 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 |---|---|---|---|
 | Write many short lines | [Join them and write once](techniques/io/write-lines/README.md) | 2.24× | Someone watches the output |
 | Read lines to filter them | [Open in binary mode](techniques/io/read-lines/README.md) | 1.57× | You need `str` for every line |
+| Search a large file line by line for a fixed text | [Search the bytes](techniques/io/search-large-file/README.md) with `mmap`, or in pieces of 1 MiB. Or run `grep` | 2.48×, and 5.37× for ten texts | You need to look at every line. Don't use `mmap` if the file can get truncated |
 | Call `json.loads` or `json.dumps` with options in a loop | [One `JSONDecoder` or `JSONEncoder`](techniques/io/json-dump/README.md) | 1.90× and 1.58×. Each call with an option creates a new one | |
 | Call `json.dump(data, file)` | [`file.write(json.dumps(data))`](techniques/io/json-dump/README.md) | 5.46× | The text doesn't fit in memory |
 | Spend much of the time in `json` | [orjson or msgspec](techniques/io/json-encoders/README.md) | Writing 6.13× and 4.07×, reading 2.15× and 2.24×, or 2.58× into typed objects | Integers can have more than 64 bits: `orjson.loads` rounds them without an error |
@@ -244,6 +250,7 @@ These tips are common, and were wrong or not worth it when measured on 3.15.
 | uvloop makes `asyncio` 2 to 4 times faster | [1.25× to 1.58×](techniques/concurrency/uvloop/README.md) here, and hardly noticeable once the handlers do some work |
 | Use `mmap` to read lines faster | [A plain loop over the file](techniques/io/read-lines/README.md) in binary mode was faster |
 | `PRAGMA synchronous=OFF` is the way to fast SQLite writes | [A write-ahead log with `NORMAL`](techniques/io/sqlite-wal/README.md) was faster for small commits, and can't corrupt the file in a power failure |
+| `Decimal` is too slow, so count money in integer cents | [Only for repeated calculations](techniques/numbers/decimal/README.md): cents were 5.33× faster to multiply and add, but 1.76× slower to read from text and 2.11× slower to write |
 | Run with `-O` or `-OO` | [Removes asserts and docstrings](techniques/startup/interpreter-options/README.md), and nothing else |
 | `fromisoformat` can't parse real timestamps | [It can since 3.11](techniques/io/timestamps/README.md) |
 | The standard library's base64 is slow | [Not any more](techniques/bytes/text-encodings/README.md) |

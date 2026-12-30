@@ -41,8 +41,11 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Functions | [Context managers](techniques/functions/context-managers/README.md) | A `with` statement runs in a hot loop |
 | Objects | [Attributes and properties](techniques/objects/attribute-access/README.md) | A hot loop reads a `@property` |
 | Objects | [Record types](techniques/objects/construction/README.md) | You create or keep many small records |
+| Objects | [Enums](techniques/objects/enums/README.md) | Enum members or flags are used in a hot loop |
+| Objects | [Records to dicts](techniques/objects/to-dict/README.md) | A profile shows `dataclasses.asdict` |
 | Objects | [Copying](techniques/objects/copying/README.md) | A profile shows `copy.deepcopy` |
 | Collections | [Membership tests](techniques/collections/membership/README.md) | You test `x in items` more than once |
+| Collections | [Compound keys](techniques/collections/key-types/README.md) | A dict has keys of two or more parts |
 | Collections | [Missing keys](techniques/collections/missing-keys/README.md) | You choose between `try`, `.get()` and `in` |
 | Collections | [`frozendict`](techniques/collections/frozendict/README.md) | A mapping is part of a cache key, or shared by many callers |
 | Collections | [Flattening](techniques/collections/flatten/README.md) | You join a list of lists |
@@ -67,6 +70,8 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Bytes | [Text encodings](techniques/bytes/text-encodings/README.md) | You encode a lot of data as base64, base85 or hex |
 | Bytes | [Binary records](techniques/bytes/binary-records/README.md) | You decode fixed-size records |
 | Numbers | [`math` functions](techniques/numbers/math-functions/README.md) | You write a dot product, a distance or bit counting by hand |
+| Numbers | [Money](techniques/numbers/decimal/README.md) | You think that `Decimal` is too slow |
+| Numbers | [Statistics](techniques/numbers/statistics/README.md) | You use `statistics.mean` or `stdev` |
 | Numbers | [NumPy](techniques/numbers/numpy/README.md) | You calculate with more than about a hundred numbers |
 | Concurrency | [Free-threaded scaling](techniques/concurrency/free-threaded-scaling/README.md) | CPU-bound Python work splits into parts |
 | Concurrency | [Shared state](techniques/concurrency/shared-state/README.md) | Threads are slower than one thread |
@@ -80,6 +85,7 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Concurrency | [Shared iterators](techniques/concurrency/shared-iterators/README.md) | Threads take work from one generator |
 | Concurrency | [Child process timeouts](techniques/concurrency/subprocess-wait/README.md) | You run many short commands with a timeout |
 | Files and data | [Reading lines](techniques/io/read-lines/README.md) | You go through a large text file |
+| Files and data | [Searching a large file](techniques/io/search-large-file/README.md) | You look for a few strings in a file of hundreds of megabytes |
 | Files and data | [Writing lines](techniques/io/write-lines/README.md) | You write many short lines |
 | Files and data | [Listing directories](techniques/io/directories/README.md) | You go through folders with many files |
 | Files and data | [Path strings](techniques/io/path-strings/README.md) | You build thousands of paths |

@@ -1,0 +1,59 @@
+"""Look up 1,000 prices by country and product, with different types of keys."""
+
+from collections.abc import Callable, Hashable
+from dataclasses import dataclass
+from typing import NamedTuple
+
+COUNTRIES = ["CA", "DE", "FR", "GB", "JP", "US"]
+PAIRS = [(COUNTRIES[i % 6], f"SKU-{i * 7}") for i in range(1000)]
+
+
+@dataclass(frozen=True)
+class Frozen:
+    country: str
+    sku: str
+
+
+class Named(NamedTuple):
+    country: str
+    sku: str
+
+
+def existing_keys(make: Callable[[str, str], Hashable]) -> Callable[[], int]:
+    """Use the same key objects again and again. A tuple then remembers its hash."""
+    table = {make(*pair): i for i, pair in enumerate(PAIRS)}
+    keys = [make(*pair) for pair in PAIRS]
+    return lambda: sum([table[key] for key in keys])
+
+
+CASES = {
+    "make a key, look it up": {
+        "(country, sku), a tuple": lambda: sum([TUPLES[country, sku] for country, sku in PAIRS]),
+        "NamedTuple": lambda: sum([NAMED[Named(country, sku)] for country, sku in PAIRS]),
+        "@dataclass(frozen=True)": lambda: sum(
+            [FROZEN[Frozen(country, sku)] for country, sku in PAIRS]
+        ),
+        "PRICES[country][sku], nested dicts": lambda: sum(
+            [NESTED[country][sku] for country, sku in PAIRS]
+        ),
+    },
+    "look up with a key that exists": {
+        "tuple": existing_keys(lambda country, sku: (country, sku)),
+        "NamedTuple": existing_keys(Named),
+        "@dataclass(frozen=True)": existing_keys(Frozen),
+    },
+}
+TUPLES = {pair: i for i, pair in enumerate(PAIRS)}
+NAMED = {Named(*pair): i for i, pair in enumerate(PAIRS)}
+FROZEN = {Frozen(*pair): i for i, pair in enumerate(PAIRS)}
+NESTED: dict[str, dict[str, int]] = {country: {} for country in COUNTRIES}
+for i, (country, sku) in enumerate(PAIRS):
+    NESTED[country][sku] = i
+
+if __name__ == "__main__":
+    import pyperf
+
+    runner = pyperf.Runner()
+    for case, variants in CASES.items():
+        for name, func in variants.items():
+            runner.bench_func(f"{case}: {name}", func, metadata={"case": case, "variant": name})
