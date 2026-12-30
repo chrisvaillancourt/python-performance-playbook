@@ -162,6 +162,7 @@ How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for te
 | Use `Path.rglob` on a large tree | [`os.walk` or `Path.walk`](techniques/io/directories/README.md) | 3.75× and 3.52× | |
 | Join paths in a hot loop | [Strings, not `Path`](techniques/io/path-strings/README.md) | 72.0× | You open each file |
 | Commit each inserted row | [`executemany` in one transaction](techniques/io/sqlite-inserts/README.md) | 147× | Each row must survive a crash |
+| Need many small SQLite commits | [`PRAGMA journal_mode=WAL`](techniques/io/sqlite-wal/README.md) | 7.69× with one row in each. With `synchronous=NORMAL` 60.21×, but a power failure can undo the last commits | The file is on a network drive |
 | Read CSV with `DictReader` | [`csv.reader` and a column index](techniques/io/csv-rows/README.md) | 2.58× | Rows vary in length |
 | Parse ISO dates with `strptime` | [`datetime.fromisoformat`](techniques/io/timestamps/README.md) | 44.5× | The format isn't ISO 8601 |
 | Log with an f-string | [`logger.debug("saved %s", x)`](techniques/io/disabled-logging/README.md) | 10.9× when the level is off | |
@@ -224,6 +225,7 @@ These tips are common, and were wrong or not worth it when measured on 3.15.
 | Use generators for speed | [They save memory](techniques/collections/generators/README.md), not time |
 | Always use `translate` for escaping | [Chained `.replace()` won](techniques/strings/replace-characters/README.md) where many characters needed it |
 | Use `mmap` to read lines faster | [A plain loop over the file](techniques/io/read-lines/README.md) in binary mode was faster |
+| `PRAGMA synchronous=OFF` is the fastest way to write to SQLite | [Slower than a write-ahead log](techniques/io/sqlite-wal/README.md) with `NORMAL` for small commits, and it can corrupt the file |
 | Run with `-O` or `-OO` | [Removes asserts and docstrings](techniques/startup/interpreter-options/README.md), and nothing else |
 | `fromisoformat` can't parse real timestamps | [It can since 3.11](techniques/io/timestamps/README.md) |
 | The standard library's base64 is slow | [Not any more](techniques/bytes/text-encodings/README.md) |
@@ -308,7 +310,7 @@ A catalog of what newer versions added for speed, memory or finding problems. In
 | `Path.copy()`, `Path.move()`, `Path.info` | 3.14 | Copy trees, and keep the file type from a listing | Works |
 | `Path.walk()` | 3.12 | Walk a tree with `Path` objects | [Measured](techniques/io/directories/README.md) |
 | `os.statx()` | 3.15 | Ask Linux only for the fields you need | Works |
-| `sqlite3.connect(..., autocommit=False)` | 3.12 | Transactions that behave as in other databases. | Works |
+| `sqlite3.connect(..., autocommit=False)` | 3.12 | Transactions that behave as in other databases. Set PRAGMAs before you turn it on | Works |
 
 ## What an upgrade from 3.14 brings by itself
 

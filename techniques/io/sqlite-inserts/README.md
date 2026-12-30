@@ -19,7 +19,7 @@ The same holds for other databases, where each commit is also a trip over the ne
 - Each row must survive a crash by itself, such as a payment. Then each one needs its commit.
 - The transaction would stay open for minutes. Other writers wait for that long. Commit every few thousand rows.
 
-If many small commits are unavoidable, `PRAGMA journal_mode=WAL` with `PRAGMA synchronous=NORMAL` makes them cheaper. It isn't measured here.
+If many small commits are unavoidable, use a [write-ahead log](../sqlite-wal/README.md). With 500 commits of one row it was 7.69× faster than the default, and 60.21× with `PRAGMA synchronous=NORMAL`, which can lose the last commits in a power failure.
 
 ## Results
 

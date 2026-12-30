@@ -452,3 +452,56 @@ def test_sqlite_autocommit_attribute() -> None:
     database = sqlite3.connect(":memory:", autocommit=False)
     assert database.in_transaction
     database.close()
+
+
+def test_sqlite_wal_mode_stays_in_the_file_and_synchronous_does_not(tmp_path: Path) -> None:
+    sqlite3 = pytest.importorskip("sqlite3")
+
+    def settings(*statements: str) -> tuple[str, int]:
+        database = sqlite3.connect(tmp_path / "app.db")
+        for statement in statements:
+            database.execute(statement)
+        (journal,) = database.execute("PRAGMA journal_mode").fetchone()
+        (synchronous,) = database.execute("PRAGMA synchronous").fetchone()
+        database.close()
+        return journal, synchronous
+
+    assert settings("CREATE TABLE t (x)") == ("delete", 2)
+    assert settings("PRAGMA journal_mode=WAL", "PRAGMA synchronous=NORMAL") == ("wal", 1)
+    assert settings() == ("wal", 2)
+
+
+def test_sqlite_settings_need_autocommit_when_transactions_open_by_themselves(
+    tmp_path: Path,
+) -> None:
+    sqlite3 = pytest.importorskip("sqlite3")
+    database = sqlite3.connect(tmp_path / "app.db", autocommit=False)
+    for statement in ("PRAGMA journal_mode=WAL", "PRAGMA synchronous=NORMAL"):
+        with pytest.raises(sqlite3.OperationalError, match="inside a transaction|within a trans"):
+            database.execute(statement)
+    database.autocommit = True
+    assert database.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+    database.execute("PRAGMA synchronous=NORMAL")
+    database.autocommit = False
+    assert database.execute("PRAGMA synchronous").fetchone() == (1,)
+    database.close()
+
+
+def test_sqlite_commits_survive_a_killed_process_with_synchronous_normal(tmp_path: Path) -> None:
+    sqlite3 = pytest.importorskip("sqlite3")
+    path = tmp_path / "app.db"
+    code = (
+        "import os, signal, sqlite3, sys\n"
+        "database = sqlite3.connect(sys.argv[1])\n"
+        "database.execute('PRAGMA journal_mode=WAL')\n"
+        "database.execute('PRAGMA synchronous=NORMAL')\n"
+        "database.execute('CREATE TABLE t (x)')\n"
+        "for i in range(100):\n"
+        "    with database: database.execute('INSERT INTO t VALUES (?)', (i,))\n"
+        "os.kill(os.getpid(), signal.SIGKILL)\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code, str(path)])
+    assert result.returncode == -9
+    database = sqlite3.connect(path)
+    assert database.execute("SELECT count(*) FROM t").fetchone() == (100,)
+    database.close()

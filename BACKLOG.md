@@ -65,7 +65,7 @@ Claims to test. They come from the 3.15 release notes and from earlier measureme
 - [x] The JIT on real programs, and how long they must run before it pays off. About as many got slower as faster, and the slow ones get worse with time
 - [x] Cython, mypyc, Numba and C for one small loop
 - [ ] The same tables on Apple silicon, where the release notes report larger JIT gains
-- [ ] `PRAGMA journal_mode=WAL` for many small SQLite commits
+- [x] `PRAGMA journal_mode=WAL` for many small SQLite commits
 - [ ] A Zstandard dictionary for small, similar messages
 - [ ] `mmap` for a few searches in a very large file
 - [ ] Third-party JSON encoders against `json.dumps`

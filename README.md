@@ -80,6 +80,7 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Files and data | [Zstandard](techniques/io/zstandard/README.md) | You compress with gzip and control both ends |
 | Files and data | [Pickling large buffers](techniques/io/pickle-buffers/README.md) | You send arrays through your own transport |
 | Files and data | [SQLite inserts](techniques/io/sqlite-inserts/README.md) | You write many rows |
+| Files and data | [SQLite's write-ahead log](techniques/io/sqlite-wal/README.md) | You commit many small transactions |
 | Files and data | [CSV rows](techniques/io/csv-rows/README.md) | You read large CSV files |
 | Files and data | [Timestamps](techniques/io/timestamps/README.md) | You parse or write ISO 8601 dates |
 | Files and data | [Disabled logging](techniques/io/disabled-logging/README.md) | Debug messages sit in busy code |
