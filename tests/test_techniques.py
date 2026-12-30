@@ -73,7 +73,11 @@ def without_code(text: str) -> str:
 def test_links_between_files_work() -> None:
     broken = [
         f"{page.relative_to(ROOT)}: {target}"
-        for page in [*ROOT.glob("*.md"), *ROOT.glob("*/**/README.md")]
+        for page in [
+            *ROOT.glob("*.md"),
+            *ROOT.glob("techniques/*/*/README.md"),
+            *ROOT.glob("case-studies/*/README.md"),
+        ]
         for target in re.findall(r"\]\(([^)#:\s]+)(?:#[^)]*)?\)", without_code(page.read_text()))
         if not (page.parent / target).exists()
     ]

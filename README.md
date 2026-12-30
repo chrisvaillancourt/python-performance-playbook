@@ -33,6 +33,7 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Functions | [Function calls](techniques/functions/calls/README.md) | A tiny function is called millions of times |
 | Functions | [Caching](techniques/functions/cache/README.md) | The same arguments come up again |
 | Functions | [Dispatch](techniques/functions/dispatch/README.md) | You consider replacing `if`/`elif` with a dict or `match` |
+| Functions | [Compiling one loop](techniques/functions/compile-one-loop/README.md) | One small loop is still too slow after everything else |
 | Functions | [Context managers](techniques/functions/context-managers/README.md) | A `with` statement runs in a hot loop |
 | Objects | [Attributes and properties](techniques/objects/attribute-access/README.md) | A hot loop reads a `@property` |
 | Objects | [Record types](techniques/objects/construction/README.md) | You create or keep many small records |

@@ -32,7 +32,8 @@ A good part of the old advice no longer holds. The interpreter specializes itsel
 6. **Leave the JIT off unless you have measured your program with it.** `PYTHON_JIT=1` helps a few small hot loops, and slows down programs with much hot code. Let the test run for ten seconds or more.
 7. **Use threads for CPU work only on the free-threaded build**, and give each thread its own data. Even reading shared floats, strings and handlers can make four threads slower than one. On the default build use processes or interpreters.
 8. **Defer imports** that a command doesn't always need, with `lazy import`.
-9. **Measure again, and keep the change only if it matters.** Within noise means no gain.
+9. **Compile the last slow loop**, if one is left and it is small. [Numba or Cython with types](#when-one-small-loop-is-still-too-slow) gave 12× to 96×.
+10. **Measure again, and keep the change only if it matters.** Within noise means no gain.
 
 For agents: don't apply a tip outside a hot path that a profile or the user has pointed out. Read the "Don't use it when" section of the note before you change code. When you report a gain, report what you measured in the user's program, not a ratio from this page.
 
@@ -190,6 +191,20 @@ How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for te
 | Build a large structure that stays | [`gc.disable()` while loading, then `gc.freeze()`](techniques/interpreter/pause-gc/README.md) | 1.81×, FT 3.08× | The code creates cycles |
 | Mix classes, or `int` and `float`, in one loop | [One type for each loop](techniques/interpreter/one-type-per-loop/README.md) | Six classes were 1.47× slower than one, mixed numbers 1.60× slower than integers | The loop body does real work |
 
+### When one small loop is still too slow
+
+First check that a better algorithm, the standard library and NumPy don't solve it, and rewrite it in [plain Python without hidden calls](techniques/functions/compile-one-loop/README.md), which gained 1.73× for an edit distance. Then compile that loop, with C types. The [note](techniques/functions/compile-one-loop/README.md) compares the tools.
+
+| Your loop | Compile it with | Gain | Unless |
+|---|---|---|---|
+| Works on numbers in arrays | [Numba](techniques/functions/compile-one-loop/README.md) | 25.74×, where NumPy gave 3.65× | You need the free-threaded build, or NumPy 2.6 |
+| Works on text, or goes into a package | [Cython with C types](techniques/functions/compile-one-loop/README.md) | 75.59× for text, 12.15× for numbers | Users must build it and have no compiler |
+| Exists in C already | [cffi](techniques/functions/compile-one-loop/README.md) | 92.12× and 11.94×, like ctypes | |
+| Is typed Python that you don't want to change | [mypyc](techniques/functions/compile-one-loop/README.md) | 6.55× for numbers, but only 1.07× for text | |
+| Is a tiny function that Python calls in a loop | [Compile the loop around it](techniques/functions/compile-one-loop/README.md) | The call alone made it 2.88× slower with cffi, 13.46× with ctypes | |
+
+On the free-threaded build, check `sys._is_gil_enabled()` after the import. Cython modules turn the GIL back on unless they are compiled with `freethreading_compatible=True`.
+
 ## Advice to drop
 
 These tips are common, and were wrong or not worth it when measured on 3.15.
@@ -293,7 +308,7 @@ A catalog of what newer versions added for speed, memory or finding problems. In
 | `Path.copy()`, `Path.move()`, `Path.info` | 3.14 | Copy trees, and keep the file type from a listing | Works |
 | `Path.walk()` | 3.12 | Walk a tree with `Path` objects | [Measured](techniques/io/directories/README.md) |
 | `os.statx()` | 3.15 | Ask Linux only for the fields you need | Works |
-| `sqlite3.connect(..., autocommit=False)` | 3.12 | Transactions that behave as in other databases | Works |
+| `sqlite3.connect(..., autocommit=False)` | 3.12 | Transactions that behave as in other databases. | Works |
 
 ## What an upgrade from 3.14 brings by itself
 
@@ -322,7 +337,7 @@ These calls got faster without any change to your code. The first column is what
 ## What isn't covered
 
 - More than four threads. The machine has four virtual CPUs.
-- Extension languages and compilers, such as Cython, mypyc, Rust with PyO3, or Numba. When a profile still points at one small loop after all of the above, they are the next step.
+- Extensions in Rust with PyO3, C++ with nanobind, or by hand against the C API.
 - Third-party replacements for standard modules, such as `orjson`, `uvloop` or `polars`.
 - Building CPython yourself with other options.
 - Windows. Nothing here was run on it.
