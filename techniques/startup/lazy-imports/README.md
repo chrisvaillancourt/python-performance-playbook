@@ -48,6 +48,20 @@ CPython 3.15.3 on Apple M3 Max, 16 cores, Darwin arm64. 2026-12-29, full run.
 | free-threaded | `lazy import, unused` | 13.1 ms ±3% | 4.28× faster |
 | free-threaded | `lazy import, all used` | 56.8 ms ±6% | within noise |
 
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+
+| Build | Variant | Mean ± std dev | Against baseline |
+|---|---|---|---|
+| default | `import, unused` | 58.8 ms ±1% | baseline |
+| default | `lazy import, unused` | 8.53 ms ±2% | 6.90× faster |
+| default | `lazy import, all used` | 61.9 ms ±9% | within noise |
+| default + JIT | `import, unused` | 59.9 ms ±1% | baseline |
+| default + JIT | `lazy import, unused` | 8.63 ms ±1% | 6.94× faster |
+| default + JIT | `lazy import, all used` | 58.9 ms ±3% | within noise |
+| free-threaded | `import, unused` | 67.6 ms ±2% | baseline |
+| free-threaded | `lazy import, unused` | 9.77 ms ±2% | 6.92× faster |
+| free-threaded | `lazy import, all used` | 68 ms ±2% | within noise |
+
 Each run starts a fresh interpreter, imports six standard library modules (listed in [bench.py](bench.py)), prints one line and exits. The times include starting the interpreter.
 
 ## Sources
