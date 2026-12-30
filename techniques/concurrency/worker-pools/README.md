@@ -21,6 +21,7 @@ with ProcessPoolExecutor() as pool:
 - The arguments or results are large. See [large arguments](../large-arguments/README.md).
 - The work is waiting, not computing. Use threads or `asyncio`.
 - You need interpreters, but a C extension you use can't be loaded in more than one. Processes always work.
+- You need interpreters, and the workers return an instance of a class that is defined in the main script. That raises `NotShareableError`. Move the class into a module of its own, or return a dict.
 
 Since Python 3.14, processes on Linux start with `forkserver`, not `fork`. Workers no longer inherit what the parent had in memory, so pass data as arguments or with `initializer=`.
 

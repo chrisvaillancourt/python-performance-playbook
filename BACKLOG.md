@@ -68,4 +68,4 @@ Claims to test. They come from the 3.15 release notes and from earlier measureme
 - [x] `PRAGMA journal_mode=WAL` for many small SQLite commits
 - [ ] A Zstandard dictionary for small, similar messages
 - [ ] `mmap` for a few searches in a very large file
-- [ ] Third-party JSON encoders against `json.dumps`
+- [x] Third-party JSON encoders against `json.dumps`

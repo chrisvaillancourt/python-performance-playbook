@@ -41,7 +41,7 @@ For agents: don't apply a tip outside a hot path that a profile or the user has 
 
 | Question | Command | Note |
 |---|---|---|
-| Where does the time go? | `python -m profiling.sampling run app.py` | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
+| Where does the time go? | `python -m profiling.sampling run app.py`. Its table is printed after the program's own output. `--flamegraph -o profile.html` keeps them apart | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
 | What is a running process doing? | `python -m profiling.sampling attach PID`, or `dump PID` | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
 | How often is each function called? | `python -m profiling.tracing app.py` | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
 | Why does it start slowly? | `python -X importtime -c "import app"` | [Slow imports](techniques/startup/find-slow-imports/README.md) |
@@ -56,7 +56,7 @@ Four ways to fool yourself:
 
 - Timing under a profiler or `tracemalloc`. Both change the speed, and not evenly.
 - Timing two programs at the same time, or on a laptop that is getting hot.
-- Trusting a difference below 5% from one run.
+- Trusting a difference below 5% from one run. With several threads or processes the times vary even more: let the versions take turns, and compare the CPU time too.
 - Testing with ten items when production has a million, or the other way around.
 
 ## Choose a build and a way to run in parallel
@@ -66,7 +66,7 @@ Four ways to fool yourself:
 | Waits for the network or disk | Default build, `asyncio` or threads | The interpreter's speed hardly matters |
 | Runs Python in one thread for minutes | Default build. Try `PYTHON_JIT=1`, and keep it only if your own measurement shows a gain | In [fifteen jobs with real libraries](techniques/interpreter/jit-real-programs/README.md), the JIT made five faster, by 1.27× at most, and six slower, by up to 1.32×. It wins on a few small loops and loses on [much hot code](techniques/interpreter/jit-slowdowns/README.md). See [the JIT, in more detail](#when-the-jit-helps) |
 | Splits CPU work into threads | Free-threaded build (`3.15t`) | 3.38× with 4 threads when they [share nothing](techniques/concurrency/free-threaded-scaling/README.md). [Know what they can share](techniques/concurrency/sharing-objects/README.md). One thread is slower than on the default build |
-| Splits CPU work, but needs the default build | `ProcessPoolExecutor` or `InterpreterPoolExecutor` | 3.26× and 3.58× with 4 workers and [tasks of 4 ms](techniques/concurrency/worker-pools/README.md). Tasks under 0.25 ms must be grouped |
+| Splits CPU work, but needs the default build | `ProcessPoolExecutor` or `InterpreterPoolExecutor` | 3.26× and 3.58× with 4 workers and [tasks of 4 ms](techniques/concurrency/worker-pools/README.md). Tasks under 0.25 ms must be grouped. Return totals or arrays, not thousands of objects, and let the main process work meanwhile. Interpreters can't return an instance of a class from the main script |
 | Calculates with large arrays | NumPy, on either build | See [NumPy](techniques/numbers/numpy/README.md) |
 | Starts, does little and exits | Default build without the JIT | [Lazy imports](techniques/startup/lazy-imports/README.md) matter most |
 
@@ -133,7 +133,7 @@ How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for te
 | Build a string with `+=` in a loop | [Collect in a list, then `"".join(parts)`](techniques/strings/build/README.md) | 2.12×, or 10.2× if the pieces are in a list already | There are only a few pieces: use an f-string |
 | Grow a string on an object, `self.text += piece` | [Keep a list of parts there](techniques/strings/build/README.md) | `+=` on an attribute was 36.5× slower than on a local name at 10,000 pieces, and gets worse with length | |
 | Search for fixed text with `re` | [`in`, `startswith`, `partition`](techniques/strings/methods-before-regex/README.md) | 2.34×, 4.17× and 1.32× | The format varies |
-| Run a pattern on each line | [`pattern.findall(text)`](techniques/strings/methods-before-regex/README.md) | 1.66× | |
+| Run a pattern on each line | [`pattern.findall(text)`](techniques/strings/methods-before-regex/README.md) | 1.66× | You make an object from every match anyway. Then the matching hardly counts |
 | Delete characters, or replace rare ones | [`text.translate(table)`](techniques/strings/replace-characters/README.md) | Five `.replace()` calls were 2.55× slower | Most texts need escaping: then chained `.replace()` was 3.73× faster |
 | Nest quantifiers, as in `(\w+\s?)+` | [Possessive `++` or a simpler pattern](techniques/strings/regex-backtracking/README.md) | Exponential time becomes linear | |
 | Slice large `bytes` | [`memoryview`](techniques/bytes/memoryview-slices/README.md) | 1.60× at 4 KiB, 16.4× at 64 KiB | Pieces are tiny |
@@ -157,6 +157,7 @@ How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for te
 | Write many short lines | [Join them and write once](techniques/io/write-lines/README.md) | 2.24× | Someone watches the output |
 | Read lines to filter them | [Open in binary mode](techniques/io/read-lines/README.md) | 1.57× | You need `str` for every line |
 | Call `json.dump(data, file)` | [`file.write(json.dumps(data))`](techniques/io/json-dump/README.md) | 5.78× | The text doesn't fit in memory |
+| Spend much of the time in `json` | [orjson or msgspec](techniques/io/json-encoders/README.md) | Writing 6.13× and 4.07×, reading 2.15× and 2.24×, or 2.58× into typed objects | Integers can have more than 64 bits: `orjson.loads` rounds them without an error |
 | Compress with gzip | [`compression.zstd`](techniques/io/zstandard/README.md) (3.14) | 2.14× to compress, 3.04× to decompress, and smaller | The reader needs gzip |
 | List a folder and test each path | [`os.scandir`](techniques/io/directories/README.md) | 6.32× | The folder is small |
 | Use `Path.rglob` on a large tree | [`os.walk` or `Path.walk`](techniques/io/directories/README.md) | 3.75× and 3.52× | |
@@ -340,6 +341,6 @@ These calls got faster without any change to your code. The first column is what
 
 - More than four threads. The machine has four virtual CPUs.
 - Extensions in Rust with PyO3, C++ with nanobind, or by hand against the C API.
-- Third-party replacements for standard modules, such as `orjson`, `uvloop` or `polars`.
+- Dataframes, such as `polars` or `pandas`.
 - Building CPython yourself with other options.
 - Windows. Nothing here was run on it.

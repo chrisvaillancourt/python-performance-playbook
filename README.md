@@ -77,6 +77,7 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Files and data | [Listing directories](techniques/io/directories/README.md) | You go through folders with many files |
 | Files and data | [Path strings](techniques/io/path-strings/README.md) | You build thousands of paths |
 | Files and data | [Writing JSON](techniques/io/json-dump/README.md) | You use `json.dump`, or `json.dumps` with options in a loop |
+| Files and data | [orjson and msgspec](techniques/io/json-encoders/README.md) | A profile shows a lot of time in `json` |
 | Files and data | [Zstandard](techniques/io/zstandard/README.md) | You compress with gzip and control both ends |
 | Files and data | [Pickling large buffers](techniques/io/pickle-buffers/README.md) | You send arrays through your own transport |
 | Files and data | [SQLite inserts](techniques/io/sqlite-inserts/README.md) | You write many rows |
