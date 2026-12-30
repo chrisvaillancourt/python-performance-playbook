@@ -1,6 +1,6 @@
 # Take bytes out of a `bytearray` without copying
 
-`bytearray.take_bytes()`, new in 3.15, returns a buffer's contents as `bytes` and leaves the buffer empty. It replaces `bytes(buffer)` followed by `buffer.clear()`, which copies everything first. For a 1 MiB buffer built from 64 KiB chunks, the whole fill-and-hand-off ran 1.7× faster on the default build.
+`bytearray.take_bytes()`, new in 3.15, returns a buffer's contents as `bytes` and leaves the buffer empty. It replaces `bytes(buffer)` followed by `buffer.clear()`, which copies everything first. For a 1 MiB buffer built from 64 KiB chunks, the whole fill-and-hand-off ran 1.70× faster on an Apple M3 Max and 9.41× faster on a cloud VM, both on the default build.
 
 ```python
 # Before
@@ -40,6 +40,20 @@ CPython 3.15.3 on Apple M3 Max, 16 cores, Darwin arm64. 2026-12-29, full run.
 | free-threaded | `bytes(buffer); buffer.clear()` | 105 µs ±2% | baseline |
 | free-threaded | `buffer.take_bytes()` | 91.1 µs ±3% | 1.15× faster |
 | free-threaded | `b"".join(chunks)` | 10.2 µs ±6% | 10.23× faster |
+
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+
+| Build | Variant | Mean ± std dev | Against baseline |
+|---|---|---|---|
+| default | `bytes(buffer); buffer.clear()` | 239 µs ±2% | baseline |
+| default | `buffer.take_bytes()` | 25.3 µs ±1% | 9.41× faster |
+| default | `b"".join(chunks)` | 23.6 µs ±0% | 10.12× faster |
+| default + JIT | `bytes(buffer); buffer.clear()` | 241 µs ±2% | baseline |
+| default + JIT | `buffer.take_bytes()` | 25.4 µs ±1% | 9.47× faster |
+| default + JIT | `b"".join(chunks)` | 23.4 µs ±0% | 10.31× faster |
+| free-threaded | `bytes(buffer); buffer.clear()` | 258 µs ±5% | baseline |
+| free-threaded | `buffer.take_bytes()` | 195 µs ±9% | 1.32× faster |
+| free-threaded | `b"".join(chunks)` | 23.5 µs ±1% | 10.98× faster |
 
 Every variant includes filling the buffer. On the free-threaded build, filling the `bytearray` takes most of the time, so avoiding the final copy saves little.
 

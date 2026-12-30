@@ -1,5 +1,8 @@
-import importlib.util
+import importlib
+import re
+import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -12,24 +15,64 @@ technique = pytest.mark.parametrize(
 )
 
 
-@technique
-def test_variants_return_the_same_value(folder: Path) -> None:
-    spec = importlib.util.spec_from_file_location("bench", folder / "bench.py")
-    assert spec and spec.loader
-    bench = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(bench)
+def load(folder: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """Import a bench.py by name, so that worker processes can import it too."""
+    monkeypatch.syspath_prepend(folder)
+    monkeypatch.delitem(sys.modules, "bench", raising=False)
+    try:
+        return importlib.import_module("bench")
+    except ModuleNotFoundError as error:
+        # The free-threaded run in CI installs pytest and nothing else.
+        if "# /// script" in (folder / "bench.py").read_text():
+            pytest.skip(f"{error.name} is not installed")
+        raise
 
-    assert len(bench.VARIANTS) >= 2
-    baseline, *others = bench.VARIANTS
-    expected = bench.VARIANTS[baseline]()
-    for name in others:
-        assert bench.VARIANTS[name]() == expected, f"{name!r} differs from {baseline!r}"
+
+@technique
+def test_variants_return_the_same_value(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    bench = load(folder, monkeypatch)
+    cases = bench.CASES if hasattr(bench, "CASES") else {"": bench.VARIANTS}
+    for case, variants in cases.items():
+        results = {name: func() for name, func in variants.items()}
+        if hasattr(bench, "BUILDS"):
+            continue  # Each variant is compared with itself on another build.
+        assert len(results) >= 2
+        baseline = next(iter(results))
+        for name, result in results.items():
+            assert result == results[baseline], f"{case} {name!r} differs from {baseline!r}"
 
 
 @technique
 def test_note_is_complete_and_indexed(folder: Path) -> None:
     note = (folder / "README.md").read_text()
     assert [heading for heading in HEADINGS if f"\n{heading}\n" not in note] == []
-    assert "| Build | Variant |" in note, "paste the output of scripts/bench.py under Results"
+    assert "| Variant |" in note, "paste the output of scripts/bench.py under Results"
     assert "rough (`--fast`)" not in note, "publish a full run, not a --fast one"
-    assert f"({folder.relative_to(ROOT)}/README.md)" in (ROOT / "README.md").read_text()
+    link = f"({folder.relative_to(ROOT)}/README.md)"
+    assert link in (ROOT / "README.md").read_text()
+    assert link in (ROOT / "GUIDE.md").read_text()
+
+
+def test_links_between_files_work() -> None:
+    broken = [
+        f"{page.relative_to(ROOT)}: {target}"
+        for page in [*ROOT.glob("*.md"), *ROOT.glob("techniques/*/*/README.md")]
+        for target in re.findall(r"\]\(([^)#:\s]+)(?:#[^)]*)?\)", page.read_text())
+        if not (page.parent / target).exists()
+    ]
+    assert broken == []
+
+
+def test_guide_repeats_only_numbers_from_the_linked_note() -> None:
+    """Every ratio in a row of GUIDE.md must appear in the note that the row links to."""
+    wrong = []
+    for row in (ROOT / "GUIDE.md").read_text().splitlines():
+        links = re.findall(r"\((techniques/[^)]+/README\.md)\)", row)
+        if row.startswith("|") and links:
+            notes = "".join((ROOT / link).read_text() for link in links)
+            wrong += [
+                f"{ratio} is not in {', '.join(links)}"
+                for ratio in re.findall(r"[\d.,]+×", row)
+                if ratio not in notes
+            ]
+    assert wrong == []

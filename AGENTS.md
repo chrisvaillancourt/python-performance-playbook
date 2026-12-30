@@ -6,18 +6,24 @@ A personal collection of techniques for writing fast Python on CPython 3.15. The
 
 - `techniques/<topic>/<name>/README.md`: the note. `bench.py` beside it: the benchmark.
 - `README.md`: the index. Every technique has a row in it.
+- `GUIDE.md`: everything on one page, for people and agents. Every technique is linked from it, and each ratio in its tables must appear in the linked note.
 - `BACKLOG.md`: claims waiting to be tested. They are leads, not facts.
 - `scripts/bench.py`: runs a benchmark on each build and prints the results table.
 - `tests/test_techniques.py`: checks that a technique's variants return the same value, and that its note is complete and indexed.
+- `tests/test_guide_apis.py`: uses each API that `GUIDE.md` lists without a benchmark.
 
 ## Add a technique
 
 1. Check the feature against the 3.15 docs, because training data may predate the release. If docs.python.org is blocked, the source is at `https://raw.githubusercontent.com/python/cpython/3.15/Doc/` (for example `whatsnew/3.15.rst`), and PEPs are at `https://raw.githubusercontent.com/python/peps/main/peps/pep-0810.rst`.
 2. Copy the closest existing technique folder. `bytes/take-bytes` times a function; `startup/lazy-imports` times a fresh interpreter.
 3. Write `bench.py`. `VARIANTS` maps a label to a function that takes no arguments, and the first entry is the baseline. Import pyperf only under `if __name__ == "__main__":`, so the tests can load the file without it.
-4. Run `uv run scripts/bench.py <folder>` and paste its whole output, including the line that names the machine, under `## Results`. Use `--fast` only while iterating.
+   - `CASES` in place of `VARIANTS` maps a case, such as a data size, to its own dict of variants. Copy the main block from `collections/membership`.
+   - `BUILDS = ["py314", "gil", "ft"]` picks the builds and compares each variant with itself on the first one. Use it to compare versions of Python.
+   - `MEASURE_MEMORY = True` adds a table of the memory each variant allocates.
+   - Third-party packages go in a `# /// script` block at the top of the file, as in `numbers/numpy`, and in the dev dependencies for the type checker.
+4. Run `uv run scripts/bench.py <folder>` and paste its whole output, including the line that names the machine, under `## Results`. Use `--fast` only while iterating. With many cases, `--min-time 0.05` halves the run and is good enough to publish.
 5. Write the note with the same headings as the existing ones. Say when not to use the technique.
-6. Add the row to `README.md` and check the item off in `BACKLOG.md`.
+6. Add the row to `README.md`, a row to the matching table in `GUIDE.md`, and check the item off in `BACKLOG.md`.
 
 A claim that turns out false or too small to matter is worth a note too, especially when it is common advice. Record it the same way and say so in the first sentence.
 

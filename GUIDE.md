@@ -1,0 +1,311 @@
+# Writing fast Python on 3.15
+
+The whole playbook on one page, for people and for coding agents. Look up what your code does, see what to do instead and what it saves, then open the linked note for the measurements and the exceptions.
+
+A good part of the old advice no longer holds. The interpreter specializes itself for the types it sees, a JIT and a build without the GIL are available, and parts of the standard library have been rewritten in C. So nothing here is taken over from older guides: every technique was measured on Python 3.15.3, and every API in the catalog was run.
+
+- [Rules in short](#rules-in-short)
+- [Measure first](#measure-first)
+- [Choose a build and a way to run in parallel](#choose-a-build-and-a-way-to-run-in-parallel)
+- [What to do instead](#what-to-do-instead)
+- [Advice to drop](#advice-to-drop)
+- [APIs worth knowing](#apis-worth-knowing)
+- [What an upgrade from 3.14 brings by itself](#what-an-upgrade-from-314-brings-by-itself)
+- [Changes that can surprise you](#changes-that-can-surprise-you)
+- [What isn't covered](#what-isnt-covered)
+
+## How to read the numbers
+
+- "1.5×" means 1.5 times faster than what a competent developer would otherwise write, on the default build, on one cloud VM (Intel Xeon at 2.3 GHz, Linux). Your ratio will differ, but large ones rarely turn around.
+- "FT" marks a number from the free-threaded build, and "JIT" one with `PYTHON_JIT=1`. They are given where they change the advice.
+- How the time grows with the size matters more than any ratio here. The 3.15 documentation has a [table of the cost of every operation on built-in types](https://docs.python.org/3.15/builtins/time-complexity.html).
+- Every ratio in these tables also appears in the linked note, with its spread and the benchmark that produced it. A test checks this.
+- Numbers from the release notes are labeled as theirs.
+
+## Rules in short
+
+1. **Measure before you change anything.** Run `python -m profiling.sampling run app.py`, and work on what it shows.
+2. **Do less work first.** A better algorithm or data structure, one query instead of a thousand, or a cache can win 10× and more. Rewriting a loop usually wins 1.1× to 2×.
+3. **Hand the whole collection to C.** `sum(xs)`, `"".join(xs)`, `Counter(xs)`, `sorted(xs)`, `a & b` and `pattern.findall(text)` run the loop for you. Passing them a generator expression gives most of that back.
+4. **In the Python loops that remain, avoid hidden calls:** properties, small helper functions, `**kwargs` wrappers and `@contextmanager`.
+5. **Write plain code and let the interpreter specialize it.** Keep one type at each place. Don't hoist methods or copy globals.
+6. **Try `PYTHON_JIT=1`** on long-running programs that spend their time in Python loops.
+7. **Use threads for CPU work only on the free-threaded build**, and give each thread its own data. On the default build use processes or interpreters.
+8. **Defer imports** that a command doesn't always need, with `lazy import`.
+9. **Measure again, and keep the change only if it matters.** Within noise means no gain.
+
+For agents: don't apply a tip outside a hot path that a profile or the user has pointed out. Read the "Don't use it when" section of the note before you change code. When you report a gain, report what you measured in the user's program, not a ratio from this page.
+
+## Measure first
+
+| Question | Command | Note |
+|---|---|---|
+| Where does the time go? | `python -m profiling.sampling run app.py` | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
+| What is a running process doing? | `python -m profiling.sampling attach PID`, or `dump PID` | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
+| How often is each function called? | `python -m profiling.tracing app.py` | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
+| Why does it start slowly? | `python -X importtime -c "import app"` | [Slow imports](techniques/startup/find-slow-imports/README.md) |
+| What uses the memory? | `tracemalloc.start()` and `take_snapshot()` | [tracemalloc](techniques/profiling/tracemalloc/README.md) |
+| Does garbage collection matter? | `gc.get_stats()`, which has a `duration` since 3.15 | [Pausing GC](techniques/interpreter/pause-gc/README.md) |
+| Which of two spellings is faster? | `python -m timeit -s "setup" "code"` | |
+| Is a difference real? | [`pyperf`](https://pyperf.readthedocs.io/), or `scripts/bench.py` here | |
+| Did the interpreter specialize this code? | `dis.dis(function, adaptive=True)` after some calls | [Hoisted methods](techniques/old-advice/hoisted-methods/README.md) |
+| Which tasks are waiting for what? | `python -m asyncio pstree PID` | |
+
+Four ways to fool yourself:
+
+- Timing under a profiler or `tracemalloc`. Both change the speed, and not evenly.
+- Timing two programs at the same time, or on a laptop that is getting hot.
+- Trusting a difference below 5% from one run.
+- Testing with ten items when production has a million, or the other way around.
+
+## Choose a build and a way to run in parallel
+
+| Your program | Run it with | What to expect |
+|---|---|---|
+| Waits for the network or disk | Default build, `asyncio` or threads | The interpreter's speed hardly matters |
+| Runs Python loops in one thread for minutes | Default build with `PYTHON_JIT=1` | Loops over numbers, attributes and method calls took 65–72% of the time here. The release notes give a mean of 7–8% over a broad benchmark suite on x86-64 Linux. See [choosing a build](techniques/interpreter/choose-a-build/README.md) |
+| Splits CPU work into threads | Free-threaded build (`3.15t`) | 3.38× with 4 threads when they [share nothing](techniques/concurrency/free-threaded-scaling/README.md). One thread is slower than on the default build |
+| Splits CPU work, but needs the default build | `ProcessPoolExecutor` or `InterpreterPoolExecutor` | 3.26× and 3.58× with 4 workers and [tasks of 4 ms](techniques/concurrency/worker-pools/README.md). Tasks under 0.25 ms must be grouped |
+| Calculates with large arrays | NumPy, on either build | See [NumPy](techniques/numbers/numpy/README.md) |
+| Starts, does little and exits | Default build without the JIT | [Lazy imports](techniques/startup/lazy-imports/README.md) matter most |
+
+Check at run time what you really have: `sys._is_gil_enabled()` after all imports, and `sys._jit.is_enabled()`.
+
+## What to do instead
+
+### Collections and algorithms
+
+| When you | Do this | Gain | Unless |
+|---|---|---|---|
+| Test `x in items` more than once | Build [a set](techniques/collections/membership/README.md) once | 4.00× at 10 items, 30.8× at 100 | You test one time only |
+| Take items from the front of a list | [`deque.popleft()`](techniques/collections/queues/README.md) | 2.94× at 1,000 items, 68.4× at 10,000 | You need slices or access in the middle |
+| Sort to get the first few | [`heapq.nlargest`](techniques/collections/top-k/README.md) or `nsmallest` | 8.44× for 10 of 10,000 | You want more than a tenth of them |
+| Push negated numbers on a heap | [`heapq.heappush_max`](techniques/collections/top-k/README.md) (3.14) | 1.15× | |
+| Scan a sorted list | [`bisect_left`](techniques/collections/sorted-lists/README.md) | 1,090× at 10,000 items | It isn't sorted |
+| Sort after each `append` | [`insort`](techniques/collections/sorted-lists/README.md) | 30.6× | You can add everything first, then sort once |
+| Sort with `cmp_to_key` | [A `key` function](techniques/collections/sort-keys/README.md), or a tuple of keys | `cmp_to_key` was 5.94× slower | The rule needs both items |
+| Sort a mix of `int` and `float` | [Convert to one type first](techniques/collections/sort-keys/README.md) | The mix was 2.45× slower | |
+| Group with `setdefault(key, [])` | [`defaultdict(list)`](techniques/collections/grouping/README.md) | 1.48× | Other code would add keys by looking them up |
+| Count by hand | [`Counter(items)`](techniques/collections/grouping/README.md) | 1.54× | You add one at a time |
+| Flatten a list of lists | [`[*xs for xs in lists]`](techniques/collections/flatten/README.md) (3.15) | 1.86× for short lists, 6.14× for long ones | You change the items on the way |
+| Loop to compare two sets or dicts | [`a & b`, `isdisjoint`, `old.keys() - new.keys()`](techniques/collections/set-operations/README.md) | 2.20×, 2.81× and 1.50× | Order matters |
+| Compare each item with the next one by index | [`itertools.pairwise`](techniques/collections/batches-and-pairs/README.md) | 1.28× | |
+| Turn a generator into a list to cut it into chunks | [`itertools.batched`](techniques/collections/batches-and-pairs/README.md) | Memory. It is no faster than slicing a list | |
+| Write `sum(x for x in xs)` | [`sum(xs)`](techniques/collections/aggregation/README.md) | 2.97× against a loop | |
+| Use `any(... for ...)` where nothing matches | [A loop](techniques/collections/aggregation/README.md) | `any` was 1.50× slower | It isn't hot, or the match comes early |
+| Pass a generator to `str.join` or `list` | [A list comprehension](techniques/collections/generators/README.md) | The generator was 1.14× and 1.31× slower | Memory matters for the consumer, as with `sum` |
+| Catch `KeyError` for keys that are often missing | [`data.get(key, default)`](techniques/collections/missing-keys/README.md) | 1.88× at 50% missing, level at 10% | Nearly every key exists: then `try` wins |
+| Turn a dict into a cache key | [`frozendict(d)`](techniques/collections/frozendict/README.md) (3.15) | 2.06×, and 18.6× if you keep it | Values can't be hashed |
+| Keep millions of numbers in a list | [`array("d")`](techniques/collections/compact-numbers/README.md) | 798 KiB instead of 3.05 MiB | You loop over them in Python |
+
+### Functions and objects
+
+| When you | Do this | Gain | Unless |
+|---|---|---|---|
+| Compute the same result again | [`functools.cache`](techniques/functions/cache/README.md) or `lru_cache` | 4.94× for a ten-step loop | The call takes under 100 ns, or arguments rarely repeat |
+| Call a tiny function millions of times | [Write it out, or pass a batch](techniques/functions/calls/README.md) | 1.53× | The function does real work |
+| Test one value against dozens of constants | [A dict of handlers](techniques/functions/dispatch/README.md) | 1.36× for the last of six names, and more with every branch | There are few branches, or the JIT is on |
+| Enter a `@contextmanager` in a hot loop | [A class with `__enter__` and `__exit__`](techniques/functions/context-managers/README.md) | 3.70× | The body does I/O |
+| Read a `@property` in a hot loop | [A plain attribute](techniques/objects/attribute-access/README.md) or `cached_property` | A property took 1.79× as long, 2.25× with the JIT | It computes something |
+| Create many small records | [`@dataclass(slots=True)`](techniques/objects/construction/README.md) | 55.6 KiB instead of 94.7 KiB for 1,000 | You add attributes later |
+| Use `frozen=True` on records made in bulk | [Leave it out, or use a tuple](techniques/objects/construction/README.md) | Frozen was 2.33× slower to create | You create few |
+| Call `copy.deepcopy` | [Copy the known shape by hand](techniques/objects/copying/README.md) | 10.15×; pickle 3.19× | Objects are shared inside the data |
+
+### Text and bytes
+
+| When you | Do this | Gain | Unless |
+|---|---|---|---|
+| Join a few strings with `+` | [An f-string](techniques/strings/formatting/README.md) | 1.98×. With numbers it is level with `%`, and `{n:d}` is slower than `{n}` | It is a log message or SQL |
+| Build a string with `+=` in a loop | [Collect in a list, then `"".join(parts)`](techniques/strings/build/README.md) | 2.12×, or 10.2× if the pieces are in a list already | There are only a few pieces: use an f-string |
+| Grow a string on an object, `self.text += piece` | [Keep a list of parts there](techniques/strings/build/README.md) | `+=` on an attribute was 36.5× slower than on a local name at 10,000 pieces, and gets worse with length | |
+| Search for fixed text with `re` | [`in`, `startswith`, `partition`](techniques/strings/methods-before-regex/README.md) | 2.34×, 4.17× and 1.32× | The format varies |
+| Run a pattern on each line | [`pattern.findall(text)`](techniques/strings/methods-before-regex/README.md) | 1.66× | |
+| Delete characters, or replace rare ones | [`text.translate(table)`](techniques/strings/replace-characters/README.md) | Five `.replace()` calls were 2.55× slower | Most texts need escaping: then chained `.replace()` was 3.73× faster |
+| Nest quantifiers, as in `(\w+\s?)+` | [Possessive `++` or a simpler pattern](techniques/strings/regex-backtracking/README.md) | Exponential time becomes linear | |
+| Slice large `bytes` | [`memoryview`](techniques/bytes/memoryview-slices/README.md) | 1.60× at 4 KiB, 16.4× at 64 KiB | Pieces are tiny |
+| Turn a `bytearray` into `bytes` | [`buffer.take_bytes()`](techniques/bytes/take-bytes/README.md) (3.15) | 9.41×, and 1.70× on an M3 Max | You can join chunks instead, which was faster still |
+| Decode fixed-size records | [`Struct.iter_unpack`](techniques/bytes/binary-records/README.md) | 4.87× | |
+| Added a package for fast base64 | [`base64`](techniques/bytes/text-encodings/README.md), rewritten in 3.15 | 2.60× against 3.14 to encode, base 85 43.3× | You also support 3.14 |
+
+### Numbers
+
+| When you | Do this | Gain | Unless |
+|---|---|---|---|
+| Calculate with a hundred numbers or more | [NumPy](techniques/numbers/numpy/README.md) | 2.70× at 100, 76.8× at 100,000 | You convert back and forth, or loop over the array |
+| Loop over a NumPy array | [`array.tolist()` first](techniques/numbers/numpy/README.md) | The array was 4.40× slower than a list | You can vectorize |
+| Write a dot product | [`math.sumprod`](techniques/numbers/math-functions/README.md) (3.12) | 2.84× | |
+| Count bits, take a power with a modulus | [`x.bit_count()`, `pow(a, b, m)`](techniques/numbers/math-functions/README.md) | 4.46× and 461× | |
+
+### Files and data formats
+
+| When you | Do this | Gain | Unless |
+|---|---|---|---|
+| Write many short lines | [Join them and write once](techniques/io/write-lines/README.md) | 2.24× | Someone watches the output |
+| Read lines to filter them | [Open in binary mode](techniques/io/read-lines/README.md) | 1.57× | You need `str` for every line |
+| Call `json.dump(data, file)` | [`file.write(json.dumps(data))`](techniques/io/json-dump/README.md) | 5.78× | The text doesn't fit in memory |
+| Compress with gzip | [`compression.zstd`](techniques/io/zstandard/README.md) (3.14) | 2.14× to compress, 3.04× to decompress, and smaller | The reader needs gzip |
+| List a folder and test each path | [`os.scandir`](techniques/io/directories/README.md) | 6.32× | The folder is small |
+| Use `Path.rglob` on a large tree | [`os.walk` or `Path.walk`](techniques/io/directories/README.md) | 3.75× and 3.52× | |
+| Join paths in a hot loop | [Strings, not `Path`](techniques/io/path-strings/README.md) | 72.0× | You open each file |
+| Commit each inserted row | [`executemany` in one transaction](techniques/io/sqlite-inserts/README.md) | 147× | Each row must survive a crash |
+| Read CSV with `DictReader` | [`csv.reader` and a column index](techniques/io/csv-rows/README.md) | 2.58× | Rows vary in length |
+| Parse ISO dates with `strptime` | [`datetime.fromisoformat`](techniques/io/timestamps/README.md) | 44.5× | The format isn't ISO 8601 |
+| Log with an f-string | [`logger.debug("saved %s", x)`](techniques/io/disabled-logging/README.md) | 10.9× when the level is off | |
+| Pickle large buffers | [`buffer_callback=`](techniques/io/pickle-buffers/README.md) | No copies at all | `multiprocessing` does the pickling |
+
+### Threads, processes and asyncio
+
+| When you | Do this | Gain | Unless |
+|---|---|---|---|
+| Share a counter, list or object between threads | [Local results, combined at the end](techniques/concurrency/shared-state/README.md) | FT: a lock for each step took 2.73× as long as one thread | The default build |
+| Send tiny tasks to a process pool | [`map(..., chunksize=n)`](techniques/concurrency/worker-pools/README.md) | At 20 µs a task the pool was 6.11× slower than a loop without it, and 2.58× faster with it | Threads and interpreters ignore `chunksize`: use `batched` |
+| Send large data to a worker | [`SharedMemory`, or a `memoryview` to an interpreter](techniques/concurrency/large-arguments/README.md) | 2.19× and 203× for 16 MiB | The worker can read it itself |
+| Start tasks that often finish at once | [The eager task factory](techniques/concurrency/eager-tasks/README.md) (3.12), or `eager_start=True` for one task (3.14) | 1.91× with the factory. A plain `await` without a task was 19.9× | Every task waits |
+| Pass many items through `queue.Queue` | [`queue.SimpleQueue`](techniques/concurrency/simple-queue/README.md) | 8.23× | You need `maxsize` or `join()` |
+| Let threads share one generator | [`threading.serialize_iterator`](techniques/concurrency/shared-iterators/README.md) (3.15) with batches | 2.41×, FT 4.65× | You can split a list |
+| Leave out a subprocess timeout for speed | [`run(..., timeout=60)`](techniques/concurrency/subprocess-wait/README.md) | No delay any more since 3.15 | |
+
+### Startup and memory
+
+| When you | Do this | Gain | Unless |
+|---|---|---|---|
+| Import modules that many runs don't use | [`lazy import`](techniques/startup/lazy-imports/README.md) (3.15) | 6.90× faster start in one example | Importing has effects you rely on |
+| Want to know what that would save | [`-X lazy_imports=all`](techniques/startup/lazy-imports-everywhere/README.md) | 1.17× for `python -m asyncio --help` | As a permanent setting for code you didn't test |
+| Build a large structure that stays | [`gc.disable()` while loading, then `gc.freeze()`](techniques/interpreter/pause-gc/README.md) | 1.81×, FT 3.08× | The code creates cycles |
+| Mix classes, or `int` and `float`, in one loop | [One type for each loop](techniques/interpreter/one-type-per-loop/README.md) | Six classes were 1.47× slower than one, mixed numbers 1.60× slower than integers | The loop body does real work |
+
+## Advice to drop
+
+These tips are common, and were wrong or not worth it when measured on 3.15.
+
+| Old advice | Measured on 3.15 |
+|---|---|
+| Hoist methods: `append = out.append` | [Slower](techniques/old-advice/hoisted-methods/README.md): 1.23×, and 1.37× with the JIT |
+| Copy globals and built-ins into locals | [No difference](techniques/old-advice/local-copies/README.md) worth having |
+| `+=` on a string copies it every time | [Not for a local variable](techniques/strings/build/README.md). `join` is still faster, and an attribute is still a trap |
+| A comprehension is much faster than `append` | [1.29×](techniques/old-advice/append-loops/README.md) for a multiplication, 1.10× with a call. Still worth it on FT: 1.73× |
+| `map(lambda ...)` beats a comprehension | [The slowest choice](techniques/old-advice/append-loops/README.md) on every build |
+| `enumerate` is faster than indexing | [1.11× slower](techniques/old-advice/small-idioms/README.md), but still clearer |
+| `__slots__` makes attribute access faster | [Within noise](techniques/objects/attribute-access/README.md) for reading. It saves memory |
+| `match`, or a dict of handlers, is faster than `if`/`elif` | [`match` never was](techniques/functions/dispatch/README.md), and a dict only from many branches on |
+| A list beats a set for a handful of items | [The set won](techniques/collections/membership/README.md) even with two |
+| `try` is always cheaper than testing first | [Only when failures are rare](techniques/collections/missing-keys/README.md) |
+| Use generators for speed | [They save memory](techniques/collections/generators/README.md), not time |
+| Always use `translate` for escaping | [Chained `.replace()` won](techniques/strings/replace-characters/README.md) where many characters needed it |
+| Use `mmap` to read lines faster | [A plain loop over the file](techniques/io/read-lines/README.md) in binary mode was faster |
+| Run with `-O` or `-OO` | [Removes asserts and docstrings](techniques/startup/interpreter-options/README.md), and nothing else |
+| `fromisoformat` can't parse real timestamps | [It can since 3.11](techniques/io/timestamps/README.md) |
+| The standard library's base64 is slow | [Not any more](techniques/bytes/text-encodings/README.md) |
+| Threads never help CPU-bound Python | [They do on the free-threaded build](techniques/concurrency/free-threaded-scaling/README.md) |
+| The JIT doesn't help integer loops | [It does](techniques/interpreter/choose-a-build/README.md): 38 µs against 53.2 µs |
+
+## APIs worth knowing
+
+A catalog of what newer versions added for speed, memory or finding problems. In the last column, a link leads to a measurement. "Works" means that [tests/test_guide_apis.py](tests/test_guide_apis.py) uses the API and checks its result, on both builds. It makes no claim about speed.
+
+### Language and interpreter
+
+| API | Since | What it is for | Evidence |
+|---|---|---|---|
+| `lazy import x`, `lazy from x import y`, `__lazy_modules__` | 3.15 | Load a module at its first use | [Measured](techniques/startup/lazy-imports/README.md) |
+| `sys.set_lazy_imports`, `set_lazy_imports_filter`, `-X lazy_imports` | 3.15 | Make existing imports lazy without editing them | [Measured](techniques/startup/lazy-imports-everywhere/README.md) |
+| `[*xs for xs in lists]`, `{**d for d in dicts}` | 3.15 | Unpack in a comprehension | [Measured](techniques/collections/flatten/README.md) |
+| `frozendict` | 3.15 | An immutable, hashable dict | [Measured](techniques/collections/frozendict/README.md) |
+| `sentinel("MISSING")` | 3.15 | A default that can't be mistaken for a value | Works |
+| `PYTHON_JIT=1`, `sys._jit` | 3.13, 3.14 | Turn the JIT on and check it | [Measured](techniques/interpreter/choose-a-build/README.md) |
+| Free-threaded build, `sys._is_gil_enabled()` | 3.13, supported since 3.14 | Threads that run Python in parallel | [Measured](techniques/concurrency/free-threaded-scaling/README.md) |
+| Annotations evaluated on demand | 3.14 | No import cost for type hints, and no need for quotes | Works |
+| `t"..."` template strings | 3.14 | Pass text and values to a library separately | Works |
+| `def f[T](x: T)`, `type X = ...` | 3.12 | Generics that are evaluated only on demand | Works |
+
+### Finding problems
+
+| API | Since | What it is for | Evidence |
+|---|---|---|---|
+| `profiling.sampling` | 3.15 | Profile a program or a live process from outside | [Measured](techniques/profiling/sampling-profiler/README.md) |
+| `profiling.tracing` | 3.15 | The new name of `cProfile` | [Measured](techniques/profiling/sampling-profiler/README.md) |
+| `gc.get_stats()` with `duration` and `candidates` | 3.15 | See what collections cost | Works |
+| `python -m timeit --target-time` | 3.15 | Choose how long each timing runs | Works |
+| `python -X importtime=2` | 3.14 | Also list imports that were already loaded | Works |
+| `python -m asyncio ps PID`, `pstree PID` | 3.14 | Show the tasks of a live process and what they await | Works |
+| `sys.remote_exec(pid, script)`, `python -m pdb -p PID` | 3.14 | Run code in a live process, or debug it | Works (`remote_exec`) |
+| `sys.monitoring` | 3.12 | Watch chosen functions only, for your own tools | Works |
+| `python -X perf` | 3.12 | Show Python functions in Linux `perf` | Works (the map file) |
+| `dis.dis(f, adaptive=True)` | 3.11 | See specialized instructions | Works |
+
+### Data and algorithms
+
+| API | Since | What it is for | Evidence |
+|---|---|---|---|
+| `heapq.heappush_max`, `heappop_max`, `heapify_max` | 3.14 | A heap with the largest item on top | [Measured](techniques/collections/top-k/README.md) |
+| `functools.Placeholder` | 3.14 | `partial` with a gap in the positional arguments | Works |
+| `itertools.batched` | 3.12, `strict=` 3.13 | Chunks of any iterable | [Measured](techniques/collections/batches-and-pairs/README.md) |
+| `itertools.pairwise` | 3.10 | Overlapping pairs | [Measured](techniques/collections/batches-and-pairs/README.md) |
+| `bisect` functions with `key=` | 3.10 | Search sorted records by one field | Works |
+| `copy.replace(record, field=...)` | 3.13 | Change one field of an immutable record | Works |
+| `math.sumprod` | 3.12 | Dot product | [Measured](techniques/numbers/math-functions/README.md) |
+| `math.fma` | 3.13 | Multiply and add with one rounding | Works |
+| `math.integer` | 3.15 | `gcd`, `comb`, `isqrt` and others, for integers | Works |
+| `array` codes `"e"`, `"Zf"`, `"Zd"` | 3.15 | Half-precision and complex numbers | Works |
+| `json.loads(..., array_hook=tuple)` | 3.15 | Parse straight into immutable values | Works |
+
+### Concurrency
+
+| API | Since | What it is for | Evidence |
+|---|---|---|---|
+| `InterpreterPoolExecutor`, `concurrent.interpreters` | 3.14 | Parallel Python in one process, on any build | [Measured](techniques/concurrency/worker-pools/README.md) |
+| `threading.serialize_iterator`, `synchronized_iterator`, `concurrent_tee` | 3.15 | Share iterators between threads | [Measured](techniques/concurrency/shared-iterators/README.md) |
+| `executor.map(..., buffersize=n)` | 3.14 | Don't read all input before the first result | Works |
+| `ProcessPoolExecutor.terminate_workers()`, `kill_workers()` | 3.14 | Stop work that hangs | Works |
+| `os.process_cpu_count()` | 3.13 | The number of CPUs you may use, not all that exist | Works |
+| `Queue.shutdown()` | 3.13 | End all consumers without a special item | Works |
+| `SharedMemory(..., track=False)` | 3.13 | Attach without taking over the cleanup | [Measured](techniques/concurrency/large-arguments/README.md) |
+| `asyncio.TaskGroup`, `asyncio.timeout` | 3.11 | Run tasks together, with a deadline | Works |
+| `TaskGroup.cancel()` | 3.15 | Stop the rest once you have an answer | Works |
+| `eager_task_factory`, `create_task(..., eager_start=True)` | 3.12, 3.14 | Skip the event loop for tasks that don't wait | [Measured](techniques/concurrency/eager-tasks/README.md) |
+
+### Files and buffers
+
+| API | Since | What it is for | Evidence |
+|---|---|---|---|
+| `compression.zstd` | 3.14 | Faster and smaller than gzip | [Measured](techniques/io/zstandard/README.md) |
+| `bytearray.take_bytes()` | 3.15 | Get `bytes` without a copy | [Measured](techniques/bytes/take-bytes/README.md) |
+| `bytearray.resize()` | 3.14 | Grow or shrink a buffer in place | Works |
+| `os.readinto(fd, buffer)` | 3.14 | Read into memory you already have | Works |
+| `hashlib.file_digest(file, "sha256")` | 3.11 | Hash a file without a loop | Works |
+| `Path.copy()`, `Path.move()`, `Path.info` | 3.14 | Copy trees, and keep the file type from a listing | Works |
+| `Path.walk()` | 3.12 | Walk a tree with `Path` objects | [Measured](techniques/io/directories/README.md) |
+| `os.statx()` | 3.15 | Ask Linux only for the fields you need | Works |
+| `sqlite3.connect(..., autocommit=False)` | 3.12 | Transactions that behave as in other databases | Works |
+
+## What an upgrade from 3.14 brings by itself
+
+These calls got faster without any change to your code. The first column is what to look for in a profile.
+
+| Call | 3.15 against 3.14 |
+|---|---|
+| `base64` with base 32 and base 85 | [120× and 43.3×](techniques/bytes/text-encodings/README.md) to encode 64 KiB |
+| `bytes.hex`, `binascii.hexlify` | [5.93×](techniques/interpreter/stdlib-since-3.14/README.md) for 64 KiB, nothing for a short digest |
+| `date.today()` | [4.62×](techniques/interpreter/stdlib-since-3.14/README.md) |
+| `csv.Sniffer().sniff()` | [3.70×](techniques/interpreter/stdlib-since-3.14/README.md) |
+| `base64.b64encode`, `b64decode` | [2.60× and 1.84×](techniques/bytes/text-encodings/README.md) |
+| `json.dumps` with many strings | [1.81×](techniques/interpreter/stdlib-since-3.14/README.md) |
+| `Popen.wait(timeout=...)` | [No more delay](techniques/concurrency/subprocess-wait/README.md) after the process ends |
+| Plain Python code | [Little change](techniques/interpreter/choose-a-build/README.md) without the JIT |
+
+## Changes that can surprise you
+
+- Processes start with `forkserver` on Linux since 3.14. Workers don't inherit what the parent had loaded. Pass it, or load it with `initializer=`.
+- UTF-8 is the default text encoding on every platform since 3.15.
+- `gzip` and `tarfile` compress at level 6 by default since 3.15, not 9. That is faster, and the files are slightly larger.
+- Garbage collection went back from incremental to generational in 3.14.5 and 3.15. Settings tuned for 3.14.0 may not fit.
+- The name `cProfile` still works. The documentation now calls it `profiling.tracing`.
+- An extension module that doesn't support free threading turns the GIL back on when it is imported.
+
+## What isn't covered
+
+- More than four threads. The machine has four virtual CPUs.
+- Extension languages and compilers, such as Cython, mypyc, Rust with PyO3, or Numba. When a profile still points at one small loop after all of the above, they are the next step.
+- Third-party replacements for standard modules, such as `orjson`, `uvloop` or `polars`.
+- Building CPython yourself with other options.
+- Windows. Nothing here was run on it.
