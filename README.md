@@ -16,7 +16,7 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 
 ## Case study
 
-[One program, step by step](case-studies/daily-report/README.md): what each tip from the guide did for a report over logs, CSV and JSON, which of them did nothing, and how far a coding agent got with the guide alone.
+[One program, step by step](case-studies/daily-report/README.md): what each tip from the guide did for a report over logs, CSV and JSON, which of them did nothing, and how far two coding agents got, one with the guide and one without.
 
 ## Techniques
 

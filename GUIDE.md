@@ -25,14 +25,14 @@ A good part of the old advice no longer holds. The interpreter specializes itsel
 ## Rules in short
 
 1. **Measure before you change anything.** Run `python -m profiling.sampling run app.py`, and work on what it shows.
-2. **Do less work first.** A better algorithm or data structure, one query instead of a thousand, or a cache can win 10× and more. Rewriting a loop usually wins 1.1× to 2×.
+2. **Do less work first.** A better algorithm or data structure, one query instead of a thousand, or a cache can win 10× and more. Rewriting a loop usually wins 1.1× to 2×. See [in which order to work](#in-which-order-to-work).
 3. **Hand the whole collection to C.** `sum(xs)`, `"".join(xs)`, `Counter(xs)`, `sorted(xs)`, `a & b` and `pattern.findall(text)` run the loop for you. Passing them a generator expression gives most of that back.
 4. **In the Python loops that remain, avoid hidden calls:** properties, small helper functions, `**kwargs` wrappers and `@contextmanager`.
 5. **Write plain code and let the interpreter specialize it.** Keep one type at each place. Don't hoist methods or copy globals.
 6. **Leave the JIT off unless you have measured your program with it.** `PYTHON_JIT=1` helps a few small hot loops, and slows down programs with much hot code. Let the test run for ten seconds or more.
 7. **Use threads for CPU work only on the free-threaded build**, and give each thread its own data. Even reading shared floats, strings and handlers can make four threads slower than one. On the default build use processes or interpreters.
 8. **Defer imports** that a command doesn't always need, with `lazy import`.
-9. **Compile the last slow loop**, if one is left and it is small. [Numba or Cython with types](#when-one-small-loop-is-still-too-slow) gave 12× to 96×.
+9. **Compile the last slow loop**, if one is left and it is small. [Numba or Cython with types](#when-one-small-loop-is-still-too-slow) gave 12× to 56×.
 10. **Measure again, and keep the change only if it matters.** Within noise means no gain.
 
 For agents: don't apply a tip outside a hot path that a profile or the user has pointed out. Read the "Don't use it when" section of the note before you change code. When you report a gain, report what you measured in the user's program, not a ratio from this page.
@@ -60,12 +60,21 @@ Five ways to fool yourself:
 - Expecting the ratio from a table. A step that gets 8 times faster saves nothing if it took 1% of the time. [A case study](case-studies/daily-report/README.md) shows what the tips on this page did for a whole program.
 - Testing with ten items when production has a million, or the other way around.
 
+### In which order to work
+
+The tables below are long, and most of their rows won't matter for your program. In [a case study](case-studies/daily-report/README.md), going through them one by one made a report 2.2 times faster. An agent without this guide, which changed the structure early on, got to 6 times. So start with the structure:
+
+1. **Drop work.** Skip records you don't need before you parse them, for example with `b'"paid"' in line`. Compute things once. Don't parse or store fields that nobody reads.
+2. **Change the shape of the data.** Don't make an object for each of 100,000 rows. Add up while you read, or work on whole columns: `times, users = zip(*rows)`. Read large files in blocks of about a megabyte.
+3. **Split what is left over processes**, if it still takes longer than a few tenths of a second. Let each one read its own part and send back totals or arrays. Give the main process work too, and look at which process the others wait for.
+4. **Then profile again, and look up the lines at the top** in the tables below.
+
 ## Choose a build and a way to run in parallel
 
 | Your program | Run it with | What to expect |
 |---|---|---|
 | Waits for the network or disk | Default build, `asyncio` or threads | The interpreter's speed hardly matters |
-| Runs Python in one thread for minutes | Default build. Try `PYTHON_JIT=1`, and keep it only if your own measurement shows a gain | In [fifteen jobs with real libraries](techniques/interpreter/jit-real-programs/README.md), the JIT made five faster, by 1.27× at most, and six slower, by up to 1.32×. It wins on a few small loops and loses on [much hot code](techniques/interpreter/jit-slowdowns/README.md). See [the JIT, in more detail](#when-the-jit-helps) |
+| Runs Python in one thread for minutes | Default build. Try `PYTHON_JIT=1`, and keep it only if your own measurement shows a gain | In [fifteen jobs with real libraries](techniques/interpreter/jit-real-programs/README.md), the JIT made five faster, by 1.27× at most, and six slower, most of them by 1.10× to 1.26×. It wins on a few small loops and loses on [much hot code](techniques/interpreter/jit-slowdowns/README.md). See [the JIT, in more detail](#when-the-jit-helps) |
 | Splits CPU work into threads | Free-threaded build (`3.15t`) | 3.38× with 4 threads when they [share nothing](techniques/concurrency/free-threaded-scaling/README.md). [Know what they can share](techniques/concurrency/sharing-objects/README.md). One thread is slower than on the default build |
 | Splits CPU work, but needs the default build | `ProcessPoolExecutor` or `InterpreterPoolExecutor` | 3.26× and 3.58× with 4 workers and [tasks of 4 ms](techniques/concurrency/worker-pools/README.md). Tasks under 0.25 ms must be grouped. Return totals or arrays, not thousands of objects, and let the main process work meanwhile. Interpreters can't return an instance of a class from the main script |
 | Calculates with large arrays | NumPy, on either build | See [NumPy](techniques/numbers/numpy/README.md) |
@@ -79,12 +88,11 @@ The JIT is still experimental in 3.15, and a [proposal](https://peps.python.org/
 
 | Sign in your program | Expect | Measured |
 |---|---|---|
-| One to five functions take 80% of the time | A gain | One hot function ran [1.40× faster](techniques/interpreter/jit-slowdowns/README.md) |
-| It takes ten functions or more to add up to 80% of the time | A loss | The same work in 300 functions ran [2.06× slower](techniques/interpreter/jit-slowdowns/README.md) |
-| The JIT's machine code keeps growing for many seconds | A loss that also grows | sqlglot ran at [0.91×](techniques/interpreter/jit-real-programs/README.md) of the default speed in its first two seconds and at 0.78× after ten, when the JIT held 6 MiB of code |
-| The hottest loop reads and writes `d[key]` | A loss | The loop was [1.33× and 1.41× slower](techniques/interpreter/jit-slowdowns/README.md) |
+| A few functions take 80% of the time | More likely a gain | Of the eight jobs with five such functions or fewer, four got faster and two slower |
+| It takes ten functions or more to add up to 80% of the time | More likely a loss | Of the seven such jobs, one got faster and four slower |
+| The [JIT's memory](techniques/interpreter/jit-slowdowns/README.md) grows to more than 3 MiB | A loss that grows with time | All seven such jobs were slower after ten seconds. Seven of the eight others were faster |
 
-How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for ten seconds or more each. The slow cases get worse with time, so a benchmark that starts a fresh process for every few timings, as `pyperf` does, shows only part of the loss.
+Each sign had exceptions among fifteen real jobs, so none of them replaces a test. How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for ten seconds or more each. A short test shows only part of a loss.
 
 ## What to do instead
 
@@ -111,7 +119,7 @@ How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for te
 | Pass a generator to `str.join` or `list` | [A list comprehension](techniques/collections/generators/README.md) | The generator was 1.14× and 1.31× slower | Memory matters for the consumer, as with `sum` |
 | Catch `KeyError` for keys that are often missing | [`data.get(key, default)`](techniques/collections/missing-keys/README.md) | 1.88× at 50% missing, level at 10% | Nearly every key exists: then `try` wins |
 | Turn a dict into a cache key | [`frozendict(d)`](techniques/collections/frozendict/README.md) (3.15) | 2.06×, and 18.6× if you keep it | Values can't be hashed |
-| Make an object for each of 100,000 rows, only to add them up | [Add up while you read](techniques/collections/memory-order/README.md) | 7.00×. Visiting a million objects in random order took 6.28× as long as in the order they were made | Later steps need the records |
+| Make an object for each of 100,000 rows, only to add them up | [Add up while you read](techniques/collections/memory-order/README.md) | 9.55× without parsing, 1.15× for a whole program. Visiting a million objects in random order took 7.03× as long as in the order they were made | Later steps need the records |
 | Keep millions of numbers in a list | [`array("d")`](techniques/collections/compact-numbers/README.md) | 798 KiB instead of 3.05 MiB | You loop over them in Python |
 
 ### Functions and objects
@@ -158,14 +166,15 @@ How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for te
 |---|---|---|---|
 | Write many short lines | [Join them and write once](techniques/io/write-lines/README.md) | 2.24× | Someone watches the output |
 | Read lines to filter them | [Open in binary mode](techniques/io/read-lines/README.md) | 1.57× | You need `str` for every line |
-| Call `json.dump(data, file)` | [`file.write(json.dumps(data))`](techniques/io/json-dump/README.md) | 5.78× | The text doesn't fit in memory |
+| Call `json.loads` or `json.dumps` with options in a loop | [One `JSONDecoder` or `JSONEncoder`](techniques/io/json-dump/README.md) | 1.90× and 1.58×. Each call with an option creates a new one | |
+| Call `json.dump(data, file)` | [`file.write(json.dumps(data))`](techniques/io/json-dump/README.md) | 5.46× | The text doesn't fit in memory |
 | Spend much of the time in `json` | [orjson or msgspec](techniques/io/json-encoders/README.md) | Writing 6.13× and 4.07×, reading 2.15× and 2.24×, or 2.58× into typed objects | Integers can have more than 64 bits: `orjson.loads` rounds them without an error |
 | Compress with gzip | [`compression.zstd`](techniques/io/zstandard/README.md) (3.14) | 2.14× to compress, 3.04× to decompress, and smaller | The reader needs gzip |
 | List a folder and test each path | [`os.scandir`](techniques/io/directories/README.md) | 6.32× | The folder is small |
 | Use `Path.rglob` on a large tree | [`os.walk` or `Path.walk`](techniques/io/directories/README.md) | 3.75× and 3.52× | |
 | Join paths in a hot loop | [Strings, not `Path`](techniques/io/path-strings/README.md) | 72.0× | You open each file |
 | Commit each inserted row | [`executemany` in one transaction](techniques/io/sqlite-inserts/README.md) | 147× | Each row must survive a crash |
-| Need many small SQLite commits | [`PRAGMA journal_mode=WAL`](techniques/io/sqlite-wal/README.md) | 7.69× with one row in each. With `synchronous=NORMAL` 60.21×, but a power failure can undo the last commits | The file is on a network drive |
+| Need many small SQLite commits | [`PRAGMA journal_mode=WAL`](techniques/io/sqlite-wal/README.md) | 8× with one row in each. With `synchronous=NORMAL` 60×, but a power failure can undo the last commits | The file is on a network drive |
 | Read CSV with `DictReader` | [`csv.reader` and a column index](techniques/io/csv-rows/README.md) | 2.58× | Rows vary in length |
 | Parse ISO dates with `strptime` | [`datetime.fromisoformat`](techniques/io/timestamps/README.md) | 44.5× | The format isn't ISO 8601 |
 | Log with an f-string | [`logger.debug("saved %s", x)`](techniques/io/disabled-logging/README.md) | 10.9× when the level is off | |
@@ -176,14 +185,14 @@ How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for te
 | When you | Do this | Gain | Unless |
 |---|---|---|---|
 | Share a counter, list or object between threads | [Local results, combined at the end](techniques/concurrency/shared-state/README.md) | FT: a lock for each step took 2.73× as long as one thread | The default build |
-| Read a float, string or large integer that was made at run time from a shared list, dict, object or global | [Copy it to a local variable before the loop](techniques/concurrency/sharing-objects/README.md), or give each thread its own | FT: four threads were 5.41× slower than one, and 2.47× faster with a local copy | It is a constant in the source code, or an integer up to 1,024 |
-| Let threads look up strings in one dict or set | [Intern its keys with `sys.intern`](techniques/concurrency/sharing-objects/README.md), or use a local `frozenset` | FT: 3.35× slower than one thread, and 2.95× faster with interned keys | Millions of keys come and go: interned strings are never freed on FT |
-| Keep handlers in a shared dict | [`if name == ...`, or a tuple of functions](techniques/concurrency/sharing-objects/README.md) | FT: 5.17× slower than one thread with a dict, 3.31× faster with `if` | |
+| Read a float, string or large integer that was made at run time from a shared list, dict, object or global | [Copy it to a local variable before the loop](techniques/concurrency/sharing-objects/README.md), or give each thread its own | FT: four threads were 5.20× slower than one, and 1.90× faster with a local copy | It is a constant in the source code, or an integer up to 1,024 |
+| Let threads look up strings in one dict or set | [Intern its keys with `sys.intern`](techniques/concurrency/sharing-objects/README.md), or use a local `frozenset` | FT: 3.52× slower than one thread, and 2.50× faster with interned keys | Millions of keys come and go: interned strings are never freed on FT |
+| Keep handlers in a shared dict | [`if name == ...`, or a tuple of functions](techniques/concurrency/sharing-objects/README.md) | FT: 3.20× slower than one thread with a dict, 3.42× faster with the tuple | There are many names: then number them and use the tuple |
 | Send tiny tasks to a process pool | [`map(..., chunksize=n)`](techniques/concurrency/worker-pools/README.md) | At 20 µs a task the pool was 6.11× slower than a loop without it, and 2.58× faster with it | Threads and interpreters ignore `chunksize`: use `batched` |
 | Start a pool in a short program | [Make imports lazy that the tasks don't use](techniques/concurrency/start-workers/README.md), and reuse the pool | Starting four workers took 102 ms, 71.1 ms with lazy imports, and 13.9 ms with `fork` | The pool lives for minutes. Don't `fork` a program that has threads |
 | Send large data to a worker | [`SharedMemory`, or a `memoryview` to an interpreter](techniques/concurrency/large-arguments/README.md) | 2.19× and 203× for 16 MiB | The worker can read it itself |
 | Start tasks that often finish at once | [The eager task factory](techniques/concurrency/eager-tasks/README.md) (3.12), or `eager_start=True` for one task (3.14) | 1.91× with the factory. A plain `await` without a task was 19.9× | Every task waits |
-| Run an `asyncio` server with many small messages | [uvloop](techniques/concurrency/uvloop/README.md) | 1.25× to 1.29× less CPU time for an echo server | The handler does more than a few microseconds of work: then it was within noise |
+| Run an `asyncio` server with many small messages | [uvloop](techniques/concurrency/uvloop/README.md) | 1.25× and 1.29× for an echo server, in CPU time | Handlers do more than a few microseconds of work. The saving is about 1.4 µs for each message |
 | Pass many items through `queue.Queue` | [`queue.SimpleQueue`](techniques/concurrency/simple-queue/README.md) | 8.23× | You need `maxsize` or `join()` |
 | Let threads share one generator | [`threading.serialize_iterator`](techniques/concurrency/shared-iterators/README.md) (3.15) with batches | 2.41×, FT 4.65× | You can split a list |
 | Leave out a subprocess timeout for speed | [`run(..., timeout=60)`](techniques/concurrency/subprocess-wait/README.md) | No delay any more since 3.15 | |
@@ -204,10 +213,12 @@ First check that a better algorithm, the standard library and NumPy don't solve 
 | Your loop | Compile it with | Gain | Unless |
 |---|---|---|---|
 | Works on numbers in arrays | [Numba](techniques/functions/compile-one-loop/README.md) | 25.74×, where NumPy gave 3.65× | You need the free-threaded build, or NumPy 2.6 |
-| Works on text, or goes into a package | [Cython with C types](techniques/functions/compile-one-loop/README.md) | 75.59× for text, 12.15× for numbers | Users must build it and have no compiler |
-| Exists in C already | [cffi](techniques/functions/compile-one-loop/README.md) | 92.12× and 11.94×, like ctypes | |
+| Works on text, or goes into a package | [Cython with C types](techniques/functions/compile-one-loop/README.md) | 44× for text, 12.15× for numbers | Users must build it and have no compiler |
+| Exists in C already | [cffi](techniques/functions/compile-one-loop/README.md) | 53× for text, 11.94× for numbers, like ctypes | |
 | Is typed Python that you don't want to change | [mypyc](techniques/functions/compile-one-loop/README.md) | 6.55× for numbers, but only 1.07× for text | |
 | Is a tiny function that Python calls in a loop | [Compile the loop around it](techniques/functions/compile-one-loop/README.md) | The call alone made it 2.88× slower with cffi, 13.46× with ctypes | |
+
+The gains for text are against the better Python version. Compiled loops don't check indexes and integer sizes unless you do it: test them with empty and wrong input.
 
 On the free-threaded build, check `sys._is_gil_enabled()` after the import. Cython modules turn the GIL back on unless they are compiled with `freethreading_compatible=True`.
 
@@ -229,15 +240,15 @@ These tips are common, and were wrong or not worth it when measured on 3.15.
 | `try` is always cheaper than testing first | [Only when failures are rare](techniques/collections/missing-keys/README.md) |
 | Use generators for speed | [They save memory](techniques/collections/generators/README.md), not time |
 | Always use `translate` for escaping | [Chained `.replace()` won](techniques/strings/replace-characters/README.md) where many characters needed it |
-| uvloop makes `asyncio` 2 to 4 times faster | [1.25× to 1.58×](techniques/concurrency/uvloop/README.md) here, and nothing once the handlers do some work |
+| uvloop makes `asyncio` 2 to 4 times faster | [1.25× to 1.58×](techniques/concurrency/uvloop/README.md) here, and hardly noticeable once the handlers do some work |
 | Use `mmap` to read lines faster | [A plain loop over the file](techniques/io/read-lines/README.md) in binary mode was faster |
-| `PRAGMA synchronous=OFF` is the fastest way to write to SQLite | [Slower than a write-ahead log](techniques/io/sqlite-wal/README.md) with `NORMAL` for small commits, and it can corrupt the file |
+| `PRAGMA synchronous=OFF` is the way to fast SQLite writes | [A write-ahead log with `NORMAL`](techniques/io/sqlite-wal/README.md) was faster for small commits, and can't corrupt the file in a power failure |
 | Run with `-O` or `-OO` | [Removes asserts and docstrings](techniques/startup/interpreter-options/README.md), and nothing else |
 | `fromisoformat` can't parse real timestamps | [It can since 3.11](techniques/io/timestamps/README.md) |
 | The standard library's base64 is slow | [Not any more](techniques/bytes/text-encodings/README.md) |
 | Threads never help CPU-bound Python | [They do on the free-threaded build](techniques/concurrency/free-threaded-scaling/README.md) |
 | The JIT doesn't help integer loops | [It does](techniques/interpreter/choose-a-build/README.md): 38 µs against 53.2 µs |
-| Turn the JIT on for any long-running program | [Six of fifteen jobs](techniques/interpreter/jit-real-programs/README.md) with real libraries got slower, by 1.10× to 1.32× |
+| Turn the JIT on for any long-running program | [Six of fifteen jobs](techniques/interpreter/jit-real-programs/README.md) with real libraries got slower, most of them by 1.10× to 1.26× |
 
 ## APIs worth knowing
 

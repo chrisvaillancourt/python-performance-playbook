@@ -31,15 +31,20 @@ def function() -> None:
 
 # Every cell of the table gets a new object, because reading one can change how it is counted.
 KINDS: dict[str, Callable[[], object]] = {
-    "`None`, `True`, integers up to 1,024": lambda: None,
+    "`None`": lambda: None,
+    "`int` up to 1,024": lambda: int("7"),
     "larger `int`": lambda: int("5000"),
     "`float`": lambda: float("2.5"),
     "`str` made at run time": lambda: " ".join(["a", "b"]),
     "tuple of plain values": lambda: tuple(json.loads('["a", 5000]')),
-    "`list`, `dict`": lambda: [1],
+    "`frozenset` of plain values": lambda: frozenset(json.loads('["a", 5000]')),
+    "`list`": lambda: [1],
+    "`dict`": lambda: {"a": 1},
     "instance": Point,
     "enum member": lambda: next(iter(enum.Enum("Color", ["RED"]))),
-    "function, class, module": lambda: function,
+    "function": lambda: function,
+    "class": lambda: type("Local", (), {}),
+    "module": lambda: ModuleType("module"),
     "function made in a function": lambda: lambda: None,
 }
 

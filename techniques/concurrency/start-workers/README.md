@@ -14,23 +14,23 @@ Two things bring the default down. Imports that the tasks don't use should be [l
 lazy import pandas  # loaded only in the workers that use it
 
 context = multiprocessing.get_context("forkserver")
-context.set_forkserver_preload(["__main__", "pandas"])  # once, for all workers
+context.set_forkserver_preload(["__main__", "pandas"])  # before the first worker starts
 pool = ProcessPoolExecutor(mp_context=context)
 ```
 
-**Preloading** helps in one case only: the tasks need a module that the main script doesn't import right away. With a lazy import that all four tasks used, it brought the default from 119 ms to 103 ms. The helper process imports the main module by itself, so modules imported at its top are shared already, and preloading them again changed nothing. Preloading a module that no task uses made the start slower, 108 ms against 71.1 ms.
+**Preloading** can help in one case only: the tasks need a module that the main script doesn't import right away. With a lazy import that all four tasks used, it brought the start from 149 ms to 112 ms on the free-threaded build. On the default build the gain, from 119 ms to 103 ms, was within noise. The helper process imports the main module by itself, so modules imported at its top are shared already, and preloading them again changed nothing. Preloading a module that no task uses made the start slower, 108 ms against 71.1 ms. Call `set_forkserver_preload` before the first worker starts, because it does nothing afterwards. Don't preload a module that starts threads when it is imported.
 
 **`spawn` and interpreters** import everything again in every worker, and in every new pool. A second pool took them as long as the first one.
 
 ## Use it when
 
 - A short program starts a pool, and the start takes a good part of its time.
-- Workers are replaced often, for example with `max_tasks_per_child=`.
+- Workers are replaced often, with `max_tasks_per_child=`. Pass `mp_context=multiprocessing.get_context("forkserver")` along with it. Without a context, this option switches to `spawn`, the slowest one.
 
 ## Don't use it when
 
 - The pool lives as long as the program. Then the start happens once, and [the size of the tasks](../worker-pools/README.md) matters more.
-- You think of going back to `fork` for its speed. Forking a program that has threads can deadlock the child, and Python warns about it. In a short script without any threads it is an option: `ProcessPoolExecutor(mp_context=multiprocessing.get_context("fork"))`. The [case study](../../../case-studies/daily-report/README.md) gained 0.1 s that way.
+- You think of going back to `fork` for its speed. Forking a program that has threads can deadlock the child. Python's warning about it is a `DeprecationWarning`, which most programs never show. In a short script without any threads it is an option: `ProcessPoolExecutor(mp_context=multiprocessing.get_context("fork"))`. The [case study](../../../case-studies/daily-report/README.md) gained 0.1 s that way.
 
 ## Results
 
@@ -63,7 +63,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | second pool, import at the top | `InterpreterPoolExecutor` | 109 ms ±13%, 15.17× slower | 181 ms ±7%, 23.13× slower |
 | second pool, import at the top | `ThreadPoolExecutor` | 568 µs ±14%, 12.61× faster | 635 µs ±12%, 12.31× faster |
 
-Each measurement runs [app.py](app.py) in a new process. It times its own pool of four workers, from creating it to the end of the `with` block, without the start of the program. [heavy.py](heavy.py) stands for the imports of a real program. It loads 165 modules in about 57 ms.
+Each measurement runs [app.py](app.py) in a new process. It times its own pool of four workers, from creating it to the end of the `with` block, without the start of the program. [heavy.py](heavy.py) stands for the imports of a real program. It loads 165 modules in about 57 ms. In a check by hand, each of the four processes or interpreters got one of the four tasks. Threads start so fast that one or two of them did all four.
 
 ## Sources
 

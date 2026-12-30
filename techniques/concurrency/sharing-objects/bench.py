@@ -4,7 +4,7 @@ import ctypes
 import json
 import sys
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from functools import partial
 
 THREADS = 4
@@ -81,25 +81,30 @@ def stop(value: int) -> int:
 
 HANDLERS = {"start": start, "stop": stop}
 HANDLER_TUPLE = (start, stop)
+COMMANDS = ["start", "stop"] * 50
 
 
-def call_from_dict(handlers: Mapping[str, Callable], steps: int) -> None:
-    for i in range(steps):
-        handlers["start"](i)
+def call_from_dict(steps: int) -> None:
+    for i in range(steps // len(COMMANDS)):
+        for command in COMMANDS:
+            HANDLERS[command](i)
 
 
 def call_from_tuple(steps: int) -> None:
-    for i in range(steps):
-        HANDLER_TUPLE[0](i)
+    """For this, the commands have to be numbers, such as the codes of a protocol."""
+    codes = [("start", "stop").index(command) for command in COMMANDS]
+    for i in range(steps // len(codes)):
+        for code in codes:
+            HANDLER_TUPLE[code](i)
 
 
 def call_by_name(steps: int) -> None:
-    command = "start"
-    for i in range(steps):
-        if command == "start":
-            start(i)
-        else:
-            stop(i)
+    for i in range(steps // len(COMMANDS)):
+        for command in COMMANDS:
+            if command == "start":
+                start(i)
+            else:
+                stop(i)
 
 
 # Look up strings that were made at run time
@@ -189,9 +194,11 @@ CASES = {
         ),
     },
     "call a handler": {
-        "1 thread, HANDLERS[name](x)": lambda: run(partial(call_from_dict, HANDLERS), 1),
-        "4 threads, HANDLERS[name](x)": lambda: run(partial(call_from_dict, HANDLERS), THREADS),
+        "1 thread, HANDLERS[name](x)": lambda: run(call_from_dict, 1),
+        "4 threads, HANDLERS[name](x)": lambda: run(call_from_dict, THREADS),
+        "1 thread, a tuple of functions": lambda: run(call_from_tuple, 1),
         "4 threads, a tuple of functions": lambda: run(call_from_tuple, THREADS),
+        "1 thread, if name == ...": lambda: run(call_by_name, 1),
         "4 threads, if name == ...": lambda: run(call_by_name, THREADS),
     },
     "look up a name in a dict": {
@@ -204,6 +211,7 @@ CASES = {
         "1 thread": lambda: run(partial(test_membership, SET), 1),
         "4 threads": lambda: run(partial(test_membership, SET), THREADS),
         "4 threads, names interned": lambda: run(partial(test_membership, INTERNED_SET), THREADS),
+        "1 thread, frozenset": lambda: run(partial(test_membership, FROZENSET), 1),
         "4 threads, frozenset": lambda: run(partial(test_membership, FROZENSET), THREADS),
     },
     "settings from json.loads": {

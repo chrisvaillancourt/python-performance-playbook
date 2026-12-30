@@ -34,6 +34,8 @@ def edit_distance(str a, str b):
 
 
 def largest_drop(const double[::1] prices):
+    if prices.shape[0] == 0:  # boundscheck=False would read whatever lies there.
+        raise IndexError("no prices")
     cdef double peak = prices[0], drop = 0.0, price
     cdef Py_ssize_t i
     for i in range(prices.shape[0]):

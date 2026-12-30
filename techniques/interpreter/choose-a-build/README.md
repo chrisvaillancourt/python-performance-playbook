@@ -1,6 +1,6 @@
 # Choose a build: default, JIT or free-threaded
 
-CPython 3.15 comes in two builds, and the default one contains a JIT that is switched off. Start with the default build and leave the JIT off. In the small loops below it looks good: it ran loops over floats, integers, attributes and method calls in 65–72% of the default build's time. But small loops are its best case. With [real libraries](../jit-real-programs/README.md) it lost about as often as it won, and [large amounts of hot code](../jit-slowdowns/README.md) make it slow. Turn it on only for a program that you have measured with it.
+CPython 3.15 comes in two builds. The default one can contain a JIT that is switched off, and does so in the builds that uv installs and in the installers from python.org. Start with the default build and leave the JIT off. In the small loops below it looks good: it ran loops over floats, integers, attributes and method calls in 65–72% of the default build's time. But small loops are its best case. With [real libraries](../jit-real-programs/README.md) it lost about as often as it won, and [large amounts of hot code](../jit-slowdowns/README.md) make it slow. Turn it on only for a program that you have measured with it.
 
 The JIT did nothing for code that already spends its time in C, and it made a generator expression slower (49.8 µs against 42.9 µs). The free-threaded build was slower on one thread for everything but the C-heavy case, and pays off only when [several threads do CPU work](../../concurrency/free-threaded-scaling/README.md).
 
@@ -15,13 +15,13 @@ Moving from 3.14 to 3.15 without the JIT changes little for plain Python code: f
 
 ## Use it when
 
-- JIT: a long-running process spends its time in a few Python loops, not in C extensions or waiting, and your own measurement shows a gain. Let it run for at least ten seconds, because the slow cases show up late.
+- JIT: a long-running process spends its time in a few Python loops, not in C extensions or waiting, and your own measurement shows a gain. Let it run for at least ten seconds, because a short test shows only part of a loss.
 - Free-threaded: the work is CPU-bound Python, it splits into threads that share little, and your extension modules support it.
 
 ## Don't use it when
 
 - JIT: the program is a short command. Code has to run many times before the JIT compiles it.
-- JIT: the time is spread over ten functions or more, as in most parsers and document converters.
+- JIT: the time is spread over many functions, as in compilers and document converters.
 - JIT: you can't measure it on your own workload. The release notes call it experimental and report anything from a 15% slowdown to a speedup of over 100%, with a mean of 7–8% on x86-64 Linux.
 - Free-threaded: the program uses one thread, or its threads mostly wait for the network. It gains nothing and pays the single-thread cost.
 

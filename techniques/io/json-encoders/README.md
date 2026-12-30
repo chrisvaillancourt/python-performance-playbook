@@ -18,7 +18,7 @@ decoder = msgspec.json.Decoder(list[User])  # once
 users = decoder.decode(data)  # checks the types and creates the objects in one step
 ```
 
-- **orjson** if you write a lot of JSON from dicts, dataclasses or NumPy arrays.
+- **orjson** if you write a lot of JSON from dicts and dataclasses. It also writes NumPy arrays, with `option=orjson.OPT_SERIALIZE_NUMPY`.
 - **msgspec** if you read JSON of a known shape, or use the free-threaded build.
 - **`json`** if you need its exact output, or want no dependency.
 
@@ -27,7 +27,8 @@ users = decoder.decode(data)  # checks the types and creates the objects in one 
 | | `json` | orjson | msgspec |
 |---|---|---|---|
 | `dumps` returns | `str`, with spaces and `\u00e9` | compact `bytes` in UTF-8 | compact `bytes` in UTF-8 |
-| `NaN` and infinity | writes `NaN`, which isn't JSON | writes `null` | writes `null` |
+| `NaN` and infinity, writing | writes `NaN`, which isn't JSON | writes `null` | writes `null` |
+| `NaN` and infinity, reading | works | error | error |
 | Integer keys, `{1: 2}` | writes `"1"` | `TypeError`, unless `OPT_NON_STR_KEYS` is set | writes `"1"` |
 | Integers over 64 bits, writing | works | `TypeError` | works |
 | Integers over 64 bits, reading | exact | **a `float`, without an error** | exact |
@@ -47,7 +48,8 @@ A typed `msgspec.Struct` raises `ValidationError` when a field is missing or has
 ## Don't use it when
 
 - JSON takes a few percent of the time.
-- You use the free-threaded build and want orjson. It has no wheel for it yet. msgspec has one.
+- You want orjson on the free-threaded build or in an [`InterpreterPoolExecutor`](../../concurrency/worker-pools/README.md). It has no free-threaded wheel, and its README rules out subinterpreters. msgspec has a wheel for the free-threaded build.
+- Your files were written by `json.dumps` and may contain `NaN`. Neither package reads them.
 - Other code reads the output and depends on details in the table above, such as the escaping or the exact type of an error.
 
 ## Results

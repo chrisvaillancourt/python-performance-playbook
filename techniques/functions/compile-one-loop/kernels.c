@@ -24,6 +24,7 @@ int edit_distance(const wchar_t *a, size_t height, const wchar_t *b, size_t widt
 }
 
 double largest_drop(const double *prices, size_t count) {
+    if (count == 0) return 0.0;  // C would read whatever lies there.
     double peak = prices[0], drop = 0.0;
     for (size_t i = 0; i < count; i++) {
         if (prices[i] > peak) peak = prices[i];

@@ -28,6 +28,10 @@ def test_json_encoders_treat_unusual_values_differently() -> None:
     orjson, msgspec = pytest.importorskip("orjson"), pytest.importorskip("msgspec")
     assert json.dumps(math.nan) == "NaN"
     assert orjson.dumps(math.nan) == msgspec.json.encode(math.nan) == b"null"
+    with pytest.raises(orjson.JSONDecodeError):
+        orjson.loads("NaN")
+    with pytest.raises(msgspec.DecodeError):
+        msgspec.json.decode("NaN")
     assert json.dumps({1: 2}) == '{"1": 2}'
     assert msgspec.json.encode({1: 2}) == b'{"1":2}'
     with pytest.raises(TypeError):
@@ -105,3 +109,28 @@ def test_interpreters_cant_return_a_class_of_the_main_script(tmp_path: Path) -> 
     assert run("plain_dict").stdout == "{'value': 1}\n"
     assert run("in_module").stdout == "Shape(value=1)\n"
     assert "NotShareableError" in run("in_script").stderr
+
+
+def test_a_zstandard_frame_names_its_dictionary() -> None:
+    zstd = pytest.importorskip("compression.zstd")
+    samples = [
+        json.dumps({"id": i, "event": "order.paid", "ok": True}).encode() for i in range(999)
+    ]
+    dictionary = zstd.train_dict(samples, 1024)
+    compressor = zstd.ZstdCompressor(zstd_dict=dictionary.as_digested_dict)
+    packed = [compressor.compress(item, compressor.FLUSH_FRAME) for item in samples[:2]]
+    assert zstd.get_frame_info(packed[1]).dictionary_id == dictionary.dict_id
+    saved = zstd.ZstdDict(dictionary.dict_content)
+    assert [zstd.decompress(item, zstd_dict=saved) for item in packed] == samples[:2]
+    with pytest.raises(zstd.ZstdError):
+        zstd.decompress(packed[0])
+
+
+def test_a_zstandard_dictionary_contains_readable_samples() -> None:
+    zstd = pytest.importorskip("compression.zstd")
+    addresses = [f"user{i * 7919 % 9973}@example.com" for i in range(3000)]
+    samples = [
+        json.dumps({"email": address, "id": i}).encode() for i, address in enumerate(addresses)
+    ]
+    dictionary = zstd.train_dict(samples, 4096).dict_content
+    assert sum(address.encode() in dictionary for address in addresses) > 10

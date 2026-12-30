@@ -1,6 +1,6 @@
 # Consider uvloop for a server with many small messages
 
-uvloop replaces the event loop of `asyncio` with one written in Cython on top of libuv. On 3.15 it saved less than its reputation promises. An echo server with 200 connections needed 1.25× less CPU time with streams and 1.29× less with a `Protocol`. Starting 10,000 tasks that yield once was 1.42× faster, and 10,000 sleeping tasks 1.58×. As soon as each message was parsed and answered with a little JSON, the difference was within noise.
+uvloop replaces the event loop of `asyncio` with one written in Cython on top of libuv. On 3.15 it saved less than its reputation promises. An echo server with 200 connections needed 20% less CPU time with streams (55 ms in place of 68.9 ms for 10,000 messages) and 23% less with a `Protocol`. Starting 10,000 tasks that yield once was 1.42× faster, and 10,000 sleeping tasks 1.58×. The saving is about 1.4 µs for each message. Once a handler does 12 µs of work with some JSON, that is about 7%, and it was within noise here.
 
 ```python
 import uvloop
@@ -8,7 +8,7 @@ import uvloop
 uvloop.run(main())  # in place of asyncio.run(main())
 ```
 
-The operating system does a good part of the work, and that part stays the same. In one check by hand, about 30 ms of the 42 ms for 10,000 echoes with a `Protocol` were spent in the kernel. uvloop can only make the rest faster.
+The operating system does a good part of the work. In a check by hand, with a `Protocol`, 10,000 echoes needed 39 ms in the kernel with either loop. Only the rest got faster, from 21 to 7 ms. With streams it was 48 and 49 ms in the kernel, and 60 against 33 ms outside. The machine was busier than for the table, so compare these numbers only with each other. Calls into the kernel are expensive in a virtual machine like this one. Where they cost less, uvloop's share of the gain should be larger.
 
 ## Use it when
 
@@ -16,7 +16,7 @@ The operating system does a good part of the work, and that part stays the same.
 
 ## Don't use it when
 
-- Your handlers do most of the work. About 11 µs of work for each message were enough to hide the gain here.
+- Your handlers do most of the work. uvloop saves a microsecond or two for each message, whatever the handler does.
 - The program starts many tasks that hardly touch the network. Try [eager tasks](../eager-tasks/README.md) first.
 - It must run on Windows, which uvloop doesn't support.
 

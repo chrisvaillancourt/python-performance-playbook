@@ -1,13 +1,15 @@
 # Compile the one loop that is still too slow
 
-With C types, a loop over text ran 76× faster in Cython, and 92× to 96× in C and Numba. A loop over 10,000 numbers ran 12× faster in Cython and C, and 25.74× in Numba. Compiling the Python code as it was gave far less: 6.55× with mypyc for the numbers, and next to nothing (1.07×) for the text.
+First rewrite the loop in plain Python. For an edit distance, keeping one row in place of two and comparing in place of calling `min` made it 1.73× faster, as fast as compiling the original with Cython.
 
-Rewrite the loop in plain Python first. Keeping one row, and comparing in place of calling `min`, made the text loop 1.73× faster. That was as good as Cython without types.
+Then compile it with C types. Against that better Python version, typed Cython was 44× faster, C 53× and Numba 56×. A loop over 10,000 numbers ran 12.15× faster in Cython, 11.94× in C and 25.74× in Numba.
+
+Compiling Python code as it is gives far less: 6.55× with mypyc for the numbers, and next to nothing (1.07×) for the text.
 
 | Tool | What it needs | What you write | Free-threaded 3.15 |
 |---|---|---|---|
 | [NumPy](../../numbers/numpy/README.md) | A package | Expressions on whole arrays | Works |
-| Numba | A package. It compiles while the program runs, 0.2 to 0.3 s for each function here | Python on arrays and numbers | No wheel yet |
+| Numba | A package. It compiles while the program runs: 0.2 to 0.3 s for each function, in one check by hand | Python on arrays and numbers | No wheel yet |
 | mypyc | A build step and a C compiler | Annotated Python that also runs uncompiled | Works |
 | Cython | A build step and a C compiler | Python with C types | Works, but the module must declare it |
 | C with cffi or ctypes | A build step and a C compiler | C. You manage the memory | Works |
@@ -36,6 +38,7 @@ An extension that doesn't declare support for free threading turns the GIL back 
 - The time is spread over many functions. Then there is no one loop to compile.
 - The data has to be converted for each call. Turning a list into an array took more time than the loop: the typed Cython version fell from 12.15× to 1.34× faster, and NumPy became slower than plain Python.
 - You can't build wheels for every platform you support, and your users have no compiler.
+- The input can be empty or wrong and nothing checks it. C, and Cython with `boundscheck=False`, read whatever lies in memory where Python raises `IndexError`, and C integers wrap around without an error. The loops here had that bug for an empty list until a reviewer found it.
 
 ## Results
 
@@ -70,7 +73,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | 1,000 calls of a tiny function | `C with cffi` | 99.2 µs ±11%, 2.88× slower | 91.8 µs ±0%, 3.69× slower | 69.2 µs ±3%, 1.83× slower |
 | 1,000 calls of a tiny function | `C with ctypes` | 464 µs ±0%, 13.46× slower | 461 µs ±0%, 18.55× slower | 477 µs ±0%, 12.60× slower |
 
-"Unchanged" compiles [kernels.py](kernels.py) as it is, and "typed" is [typed_cython.pyx](typed_cython.pyx) or [typed_mypyc.py](typed_mypyc.py). The numbers are in an `array` or a NumPy array unless the row says otherwise, except for plain Python and mypyc, which use a list. [build.py](build.py) compiles everything with gcc 13 and `-O2`, in 2 to 4 seconds for each Cython and mypyc module and half a second for cffi. Building, importing and Numba's compilation are left out of the times.
+"Unchanged" compiles [kernels.py](kernels.py) as it is, and "typed" is [typed_cython.pyx](typed_cython.pyx) or [typed_mypyc.py](typed_mypyc.py). The numbers are in an `array` or a NumPy array unless the row says otherwise, except for plain Python and mypyc, which use a list. [build.py](build.py) compiles everything with gcc 13, with `-O2`, or `-O3` for mypyc, which is its default. It takes 2 to 4 seconds for each Cython and mypyc module and half a second for cffi. `-O3 -march=native` didn't make the C loops faster. Building, importing and Numba's compilation are left out of the times. The typed text loops use the better algorithm, so compare them with "plain Python, tuned": 1.02 ms.
 
 The Cython row for unchanged code on the free-threaded build ran with the GIL on, for the reason above.
 

@@ -3,6 +3,7 @@
 Every variant does the same number of additions per record. Only the memory it touches differs.
 """
 
+import gc
 import random
 from collections import defaultdict
 from collections.abc import Callable
@@ -62,6 +63,13 @@ def total_by_user(count: int) -> dict[str, Callable[[], float]]:
             groups[request.user].append(request)
         return len({user: sum([item.ms for item in group]) for user, group in groups.items()})
 
+    def group_without_gc() -> int:
+        gc.disable()
+        try:
+            return group_objects()
+        finally:
+            gc.enable()
+
     def add_while_reading() -> int:
         totals: dict[int, float] = defaultdict(float)
         for user, _, ms in records:
@@ -70,6 +78,7 @@ def total_by_user(count: int) -> dict[str, Callable[[], float]]:
 
     return {
         "an object for each, grouped, then added up": group_objects,
+        "the same with gc.disable()": group_without_gc,
         "added up while reading": add_while_reading,
     }
 

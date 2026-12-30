@@ -1,10 +1,10 @@
 # Use a write-ahead log for many small SQLite commits
 
-Two settings make small commits much cheaper. For 500 commits of one row, `PRAGMA journal_mode=WAL` alone was 7.69× faster than SQLite's default. Together with `PRAGMA synchronous=NORMAL` it was 60.21× faster, but then a power failure can undo the last commits. With 100 rows in each commit, the gains shrink to 4.55× and 8.62×.
+Two settings make small commits much cheaper. For 500 commits of one row, `PRAGMA journal_mode=WAL` alone was about 8× faster than SQLite's default. Together with `PRAGMA synchronous=NORMAL` it was about 60× faster, but then a power failure can undo the last commits. With 100 rows in each commit, the gains shrink to 4.65× and 8.47×.
 
-**What `NORMAL` can lose:** after a power failure or a crash of the operating system, the last commits may be gone, although `commit()` had returned. The database stays consistent, and a crash of only your program loses nothing. That is what the [SQLite documentation](https://sqlite.org/pragma.html#pragma_synchronous) promises. A test here kills a process right after its commits and finds all of them. The power failure isn't tested. If a commit must never disappear, use the write-ahead log and leave `synchronous` at `FULL`.
+**What `NORMAL` can lose:** after a power failure or a crash of the operating system, the last commits may be gone, although `commit()` had returned. The database stays consistent, and a crash of only your program loses nothing. That is what the [SQLite documentation](https://sqlite.org/pragma.html#pragma_synchronous) promises. A test here kills a process right after its commits and finds all of them. The power failure isn't tested. If a commit must never disappear, use the write-ahead log and set `PRAGMA synchronous=FULL` yourself. That is the usual default, but SQLite can be built with another one.
 
-There is no reason to use `synchronous=OFF` for its speed. It was slower than the write-ahead log with `NORMAL` for small commits, and a power failure can corrupt the database.
+**`PRAGMA synchronous=OFF`** looks like the fastest setting, but with it a power failure can corrupt the whole file. With the default journal it took 8.75 ms for the 500 small commits, more than the 3.87 ms of a write-ahead log with `NORMAL`. Together with a write-ahead log it took 2.14 ms. So `NORMAL` gives you nearly all of the gain without that risk.
 
 ```python
 database = sqlite3.connect("app.db")
@@ -25,8 +25,10 @@ With `sqlite3.connect(..., autocommit=False)`, a transaction is always open, and
 
 ## Don't use it when
 
-- You can group the rows. [One transaction for all of them](../sqlite-inserts/README.md) is the bigger win, and safe with any setting.
+- You can group the rows. [One transaction for all of them](../sqlite-inserts/README.md) is the bigger win.
 - The file is on a network drive. The processes share memory through a file, so all of them must run on the same machine.
+- Several programs or threads write at the same moment. There is still only one writer at a time, and SQLite before 3.51.3 has a rare bug in this situation that can [corrupt the database](https://sqlite.org/wal.html#walresetbug). Check `sqlite3.sqlite_version`.
+- Some connection always has a read transaction open. Then the log can't be emptied, and grows without limit.
 - You copy the database file while it is open. Recent commits are in `app.db-wal` beside it. Use `Connection.backup()`.
 
 ## Results
@@ -35,18 +37,21 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 
 | Case | Variant | default |
 |---|---|---|
-| 500 commits of 1 row | `default` | 226 ms ±7%, baseline |
-| 500 commits of 1 row | `synchronous=OFF, for comparison` | 8.02 ms ±6%, 28.21× faster |
-| 500 commits of 1 row | `journal_mode=WAL` | 29.4 ms ±13%, 7.69× faster |
-| 500 commits of 1 row | `WAL and synchronous=NORMAL` | 3.76 ms ±25%, 60.21× faster |
-| 50 commits of 10 rows | `default` | 21.3 ms ±9%, baseline |
-| 50 commits of 10 rows | `synchronous=OFF, for comparison` | 1.01 ms ±3%, 21.15× faster |
-| 50 commits of 10 rows | `journal_mode=WAL` | 3.44 ms ±12%, 6.20× faster |
-| 50 commits of 10 rows | `WAL and synchronous=NORMAL` | 672 µs ±9%, 31.74× faster |
-| 5 commits of 100 rows | `default` | 2.58 ms ±29%, baseline |
-| 5 commits of 100 rows | `synchronous=OFF, for comparison` | 301 µs ±13%, 8.59× faster |
-| 5 commits of 100 rows | `journal_mode=WAL` | 568 µs ±7%, 4.55× faster |
-| 5 commits of 100 rows | `WAL and synchronous=NORMAL` | 300 µs ±6%, 8.62× faster |
+| 500 commits of 1 row | `default` | 237 ms ±12%, baseline |
+| 500 commits of 1 row | `synchronous=OFF, for comparison` | 8.75 ms ±13%, 27.09× faster |
+| 500 commits of 1 row | `journal_mode=WAL` | 30.4 ms ±26%, 7.80× faster |
+| 500 commits of 1 row | `WAL and synchronous=NORMAL` | 3.87 ms ±8%, 61.25× faster |
+| 500 commits of 1 row | `WAL and synchronous=OFF, for comparison` | 2.14 ms ±14%, 110.72× faster |
+| 50 commits of 10 rows | `default` | 20 ms ±9%, baseline |
+| 50 commits of 10 rows | `synchronous=OFF, for comparison` | 1.25 ms ±20%, 15.98× faster |
+| 50 commits of 10 rows | `journal_mode=WAL` | 3.19 ms ±9%, 6.28× faster |
+| 50 commits of 10 rows | `WAL and synchronous=NORMAL` | 673 µs ±7%, 29.80× faster |
+| 50 commits of 10 rows | `WAL and synchronous=OFF, for comparison` | 443 µs ±11%, 45.28× faster |
+| 5 commits of 100 rows | `default` | 2.62 ms ±9%, baseline |
+| 5 commits of 100 rows | `synchronous=OFF, for comparison` | 312 µs ±14%, 8.42× faster |
+| 5 commits of 100 rows | `journal_mode=WAL` | 565 µs ±6%, 4.65× faster |
+| 5 commits of 100 rows | `WAL and synchronous=NORMAL` | 310 µs ±7%, 8.47× faster |
+| 5 commits of 100 rows | `WAL and synchronous=OFF, for comparison` | 256 µs ±20%, 10.23× faster |
 
 Every variant inserts 500 rows into a database that stays open. The benchmark reads each setting back before it starts. SQLite 3.55.0, on an ext4 file system on the virtual disk of a cloud VM. It is mounted with `nobarrier`, so a commit doesn't wait until the disk has emptied its own cache. On a disk that does, the default and `FULL` are slower, and the gain from `NORMAL` is larger.
 

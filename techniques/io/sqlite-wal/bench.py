@@ -51,6 +51,7 @@ def make_variants(rows: int) -> dict[str, Callable[[], int]]:
         "synchronous=OFF, for comparison": lambda: insert("delete", "OFF", rows),
         "journal_mode=WAL": lambda: insert("wal", "FULL", rows),
         "WAL and synchronous=NORMAL": lambda: insert("wal", "NORMAL", rows),
+        "WAL and synchronous=OFF, for comparison": lambda: insert("wal", "OFF", rows),
     }
 
 

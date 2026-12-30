@@ -1,21 +1,22 @@
 # Measure the JIT on your own program, and for longer than a second
 
-`PYTHON_JIT=1` is no safe way to make a program faster. In fifteen jobs with fourteen pure Python libraries, six ran slower with the JIT, by 1.10× to 1.32×. Five ran faster, by 1.03× to 1.27×, and four were within noise. Small benchmarks don't show this, because one hot loop is the JIT's best case.
+`PYTHON_JIT=1` is no safe way to make a program faster. In fifteen jobs with fourteen pure Python libraries, six ran slower with the JIT, five of them by 1.10× to 1.26×. The sixth is networkx, whose time varied a lot: 1.32× in the table, and about 1.2× in three other runs. Five jobs ran faster, by 1.03× to 1.27×, and four were within noise. Small benchmarks don't show this, because one hot loop is the JIT's best case.
 
 ```sh
+PYTHON_JIT=1 python -c "import sys; print(sys._jit.is_enabled())"    # False: this Python has no JIT
 PYTHON_JIT=0 python app.py    # compare these two on the real work,
 PYTHON_JIT=1 python app.py    # and let each run for at least ten seconds
 ```
 
-A short test is misleading, because the slow cases get worse while the program runs. sqlglot reached 0.91× of the default speed in its first two seconds and 0.78× after ten. None of the slow ones ever caught up. The JIT keeps compiling for many seconds, and the program has to run through more and more machine code. `pyperf` with its defaults starts a fresh process for every few timings, and showed about half of the slowdown of sqlglot in one check: 0.90×.
+A short test shows too little of a loss. In its first two seconds, sqlglot reached 0.91× of the default speed, and 0.81× at the end of ten seconds. html5lib was level at first and ended at 0.90×. None of the slow ones caught up within ten seconds, because the JIT goes on compiling: for sqlglot, its memory grew from 2.5 to 5.5 MiB in that time. `pyperf` with its defaults starts a fresh process for every few timings, and showed about half of the slowdown of sqlglot in one check: 0.90×.
 
-What to look at in your own program:
+Three signs tell you what to expect. They were found by looking at these fifteen jobs afterwards, and each has exceptions:
 
-- **The profile.** Count the functions that make up 80% of the time, in the functions themselves. In the second table below, the six libraries that got faster needed one to five. Of the seven jobs that needed ten or more, six got slower. The exception is chess, which needs only five and got slower, but its code is large. See [why much hot code is slow](../jit-slowdowns/README.md).
-- **The size of the JIT's code.** The jobs that got slower ended with 3.3 to 6.0 MiB of machine code, except networkx. The ones that got faster ended with 0.3 to 2.0 MiB. The `jit_code_size` function in [that note](../jit-slowdowns/README.md) reads it from a live process.
-- **`d[key]` in the hottest loop.** That operation is slower with the JIT. networkx is slow with only two hot functions and little machine code, because its loops consist of such lookups.
+- **The profile.** Count the functions that add up to 80% of the time, in the functions themselves. Of the eight jobs with five functions or fewer, four got faster, two slower, and two were within noise. Of the seven with ten or more, one got faster, four slower, and two were within noise. See [how much hot code slows the JIT down](../jit-slowdowns/README.md).
+- **The memory of the JIT.** All seven jobs that ended with more than 3 MiB of executable memory were slower over ten seconds. The eight others ended with 2.0 MiB or less, and seven of them were faster. The exception is networkx. The `jit_memory` function in [that note](../jit-slowdowns/README.md) reads it from a live process.
+- **`d[key]` in the hottest loop.** That operation is slower with the JIT. networkx is slow with only two hot functions and little machine code, partly because of such lookups.
 
-The input matters as much as the library. markdown-it-py got faster on a page of nothing but paragraphs and slower on a varied one, which uses more of its code. So these signs tell you what to expect, and only the timing of your own program decides.
+The input matters as much as the library. markdown-it-py got faster on a page of nothing but paragraphs and slower on a varied one, which uses more of its code. So only the timing of your own program decides.
 
 ## Use it when
 
@@ -23,9 +24,9 @@ The input matters as much as the library. markdown-it-py got faster on a page of
 
 ## Don't use it when
 
-- The time is spread over ten functions or more, as in compilers, parsers with a function for every rule and document converters.
+- The time is spread over dozens of functions, as in compilers and document converters. Then a gain is unlikely.
 - You can't test it. The JIT is still experimental in 3.15. A proposal to turn it into a supported feature, [PEP 836](https://peps.python.org/pep-0836/), was withdrawn in October 2026.
-- Most of the time is spent in C code or waiting. Then it does nothing.
+- Most of the time is spent in C code. In [choosing a build](../choose-a-build/README.md) it made no difference there.
 
 ## Results
 
@@ -53,25 +54,25 @@ Each process ran its job for five seconds before the timing started. With the JI
 
 From the start of the process, as printed by [warmup.py](warmup.py) for runs of ten seconds:
 
-| Job | First 2 seconds | Last quarter | JIT caught up after | Machine code | Functions |
+| Job | First 2 seconds | Last quarter | JIT caught up after | Executable memory | Functions |
 |---|---|---|---|---|---|
-| chess: count positions | 0.93× | 0.92× | never | 4.0 MiB | 5 |
-| docutils: page to HTML | 0.93× | 0.85× | never | 3.4 MiB | 45 |
-| html5lib: parse a page | 0.99× | 0.96× | never | 3.5 MiB | 10 |
-| lark: parse JSON | 1.09× | 1.12× | 0.2 s | 0.5 MiB | 3 |
-| markdown-it-py: a varied page | 0.88× | 0.80× | never | 4.5 MiB | 30 |
-| markdown-it-py: only paragraphs | 1.18× | 1.25× | 0.2 s | 2.0 MiB | 18 |
-| networkx: centrality | 0.82× | 0.82× | never | 0.5 MiB | 2 |
-| pyaes: encrypt 1 KiB | 1.07× | 1.08× | 0.0 s | 0.4 MiB | 1 |
-| pycparser: parse C | 0.89× | 0.81× | never | 3.3 MiB | 18 |
-| pygments: highlight | 1.03× | 1.08× | 0.0 s | 0.6 MiB | 1 |
-| segno: make a QR code | 1.27× | 1.28× | 0.0 s | 0.9 MiB | 3 |
-| simpy: simulate a queue | 1.07× | 1.11× | 0.1 s | 0.3 MiB | 4 |
-| sqlglot: translate SQL | 0.91× | 0.78× | never | 6.0 MiB | 55 |
-| sympy: expand and factor | 0.93× | 0.85× | never | 3.9 MiB | 31 |
-| tinycss2: parse CSS | 1.13× | 1.16× | 0.1 s | 0.7 MiB | 5 |
+| chess: count positions | 0.93× | 0.90× | never | 3.1 → 3.8 MiB | 5 |
+| docutils: page to HTML | 0.92× | 0.91× | never | 1.6 → 3.3 MiB | 45 |
+| html5lib: parse a page | 1.00× | 0.90× | never | 2.7 → 3.4 MiB | 10 |
+| lark: parse JSON | 1.10× | 1.12× | 0.0 s | 0.4 → 0.4 MiB | 3 |
+| markdown-it-py: a varied page | 0.85× | 0.88× | never | 3.1 → 4.4 MiB | 30 |
+| markdown-it-py: only paragraphs | 1.17× | 1.33× | 0.3 s | 1.8 → 2.0 MiB | 18 |
+| networkx: centrality | 0.83× | 0.88× | never | 0.5 → 0.5 MiB | 2 |
+| pyaes: encrypt 1 KiB | 1.00× | 1.73× | 2.0 s | 0.3 → 0.4 MiB | 1 |
+| pycparser: parse C | 0.96× | 0.89× | never | 2.0 → 3.3 MiB | 18 |
+| pygments: highlight | 1.15× | 1.17× | 0.2 s | 0.3 → 0.6 MiB | 1 |
+| segno: make a QR code | 1.25× | 1.35× | 0.0 s | 0.6 → 0.9 MiB | 3 |
+| simpy: simulate a queue | 1.09× | 1.14× | 0.1 s | 0.2 → 0.3 MiB | 4 |
+| sqlglot: translate SQL | 0.91× | 0.81× | never | 2.5 → 5.5 MiB | 55 |
+| sympy: expand and factor | 0.92× | 0.82× | never | 1.5 → 3.8 MiB | 31 |
+| tinycss2: parse CSS | 1.19× | 1.32× | 0.0 s | 0.6 → 0.7 MiB | 5 |
 
-"First 2 seconds" and "last quarter" compare the number of finished jobs with the default build, so below 1× the JIT was slower. The import of the library counts. "Machine code" is what the JIT held at the end. These are medians of three runs. "Functions" is how many of them make up 80% of the time on the default build, from the sampling profiler and [flatness.py](flatness.py).
+"First 2 seconds" and "last quarter" compare the number of finished jobs with the default build, so below 1× the JIT was slower. The import of the library counts. "Executable memory" is what the JIT held after two seconds and at the end. It counts whole pages, with some data between the code. These are medians of three runs, and the machine was busier than for the table above. An earlier run gave 0.78× for sqlglot at the end, and 1.08× in place of 1.73× for pyaes. The other jobs differed by less than 0.17×, and all were on the same side of 1×. "Functions" is how many of them make up 80% of the time on the default build, from the sampling profiler and [flatness.py](flatness.py).
 
 Each job repeats one input. A program with more varied input runs more of its code.
 
