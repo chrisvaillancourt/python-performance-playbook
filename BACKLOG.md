@@ -64,6 +64,8 @@ Claims to test. They come from the 3.15 release notes and from earlier measureme
 - [ ] Thread scaling past four threads, on a machine with enough cores
 - [x] The JIT on real programs, and how long they must run before it pays off. About as many got slower as faster, and the slow ones get worse with time
 - [x] Cython, mypyc, Numba and C for one small loop
+- [x] Starting workers with `fork`, `forkserver`, `spawn` and interpreters
+- [x] asyncio against uvloop on 3.15, on both builds
 - [ ] uvloop with TLS, larger messages and a real network
 - [ ] The same tables on Apple silicon, where the release notes report larger JIT gains
 - [x] `PRAGMA journal_mode=WAL` for many small SQLite commits

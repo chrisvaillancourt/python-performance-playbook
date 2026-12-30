@@ -55,6 +55,7 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Collections | [Set operations](techniques/collections/set-operations/README.md) | You compare two collections |
 | Collections | [Built-in aggregation](techniques/collections/aggregation/README.md) | You use `sum`, `min` or `any` over many items |
 | Collections | [Generators](techniques/collections/generators/README.md) | You choose between a list and a generator expression |
+| Collections | [Memory order](techniques/collections/memory-order/README.md) | You make an object for each of many rows to count or add them up |
 | Collections | [Compact numbers](techniques/collections/compact-numbers/README.md) | Millions of numbers fill the memory |
 | Strings | [Building strings](techniques/strings/build/README.md) | You put a long string together from pieces |
 | Strings | [Formatting](techniques/strings/formatting/README.md) | You put values into text |

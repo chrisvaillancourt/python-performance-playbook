@@ -24,13 +24,13 @@ Each row is a patch in [steps](steps), and builds on the ones before it.
 | 11 Add up while reading, without an object for each request | 0.71 s ±3% | 1.15× | 2.24× |
 | 12 Read the orders in a worker process, dropped | 0.61 s ±9% | 1.17× | |
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30. Medians of 7 runs of the whole program from [measure_steps.py](measure_steps.py), including the start of Python. "This step" compares a row with the last one that was kept.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30. Medians of 7 runs of the whole program from [measure_steps.py](measure_steps.py), including the start of Python. "This step" compares a row with the last one that was kept, and ± is half the distance between the fastest and the slowest run. Steps of 1.05× and less are at the edge of what this can show.
 
 - **Garbage collection was the largest item in the first profile**, at 17%. The program creates hundreds of thousands of objects and keeps them all.
 - **`heapq.nsmallest` gave the most**, but 1.24× is far from the 8.44× in the guide. It made one step several times faster, and that step was a fifth of the time.
-- **Caching made it slower.** Of 198,000 requests, 79,000 had a path of their own, and 56,000 of those came only once. The guide's table says so in its last column: "or arguments rarely repeat".
+- **Caching made it slower**, although 56% of the calls found their result in the cache. The function it saves takes less than half a microsecond, and each of the 79,000 different paths adds an entry that has to be made and kept.
 - **Three steps did nothing**: `csv.reader`, one sort for all percentiles, and the small loops. Each is right by itself, and none of them was in the hot part.
-- **The last step has no row in a benchmark table.** After ten steps, the hottest line was `users[request.user].append(request)`. It does very little, but it touches 178,000 objects all over the memory. Adding up while reading, without an object for each line, removed them.
+- **The last step had no row in the guide.** After ten steps, the hottest line was `users[request.user].append(request)`. It does very little, but it touches 178,000 objects all over the memory. Adding up while reading removed them. It also saved some work, such as parsing the time of requests without a user, so not all of the gain comes from [memory](../../techniques/collections/memory-order/README.md).
 - **A worker process for the orders** gave another 1.17×. It isn't in the final version, because it saves 0.1 s, needs a second process and slows down small inputs.
 
 ## What an agent made of it
@@ -52,11 +52,11 @@ The agent was asked what had misled it and what was missing. These points were c
 | What went wrong | What the guide says now |
 |---|---|
 | The better of two numbers for pools belonged to `InterpreterPoolExecutor`, which crashed with `NotShareableError` | Interpreters can't return an instance of a class from the main script |
-| Nothing said that starting workers takes a tenth of a second and depends on the start method | A row about starting workers |
+| Nothing said that starting workers takes a tenth of a second and depends on the start method | A row about [starting workers](../../techniques/concurrency/start-workers/README.md) |
 | Nothing said how a program must look before a pool helps | Send back totals or arrays, and let the main process work too |
 | `findall` had no exception, and gained nothing while each match still became an object | It has one |
 | No line about JSON decoders with options, or about formatting dates in a loop | A row for each |
-| No line explained why `groups[key].append(item)` was the hottest line | Memory order, a new note |
+| No line explained why `groups[key].append(item)` was the hottest line | [Memory order](../../techniques/collections/memory-order/README.md), a new note |
 | The profile was lost, because it is printed to the same place as the report | `--flamegraph -o` keeps them apart |
 | 5% was too mild a threshold for programs with several processes | Take turns, and compare the CPU time as well |
 

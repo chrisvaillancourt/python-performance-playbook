@@ -1,6 +1,7 @@
 """Apply the patches in steps/ one after another, and time the report after each of them.
 
-A patch whose name ends in "-dropped" is measured, but the next one doesn't build on it.
+A patch whose name ends in "-dropped" is measured, but the next one doesn't build on it. The last
+row is report_parallel.py. "±" is half the distance between the fastest and the slowest run.
 
     uv run --no-project -p 3.15+gil measure_steps.py [RUNS]
 
@@ -35,6 +36,8 @@ def make_versions(folder: Path) -> dict[str, Path]:
         versions[patch.stem].write_text(work.read_text())
         if not patch.stem.endswith("-dropped"):
             current = work.read_text()
+    versions["report_parallel.py"] = folder / "parallel.py"
+    shutil.copy(HERE / "report_parallel.py", versions["report_parallel.py"])
     return versions
 
 
