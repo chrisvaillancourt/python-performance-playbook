@@ -9,14 +9,12 @@ import make_data
 import pytest
 import report as original
 import report_fast
-import report_parallel
+from agents import with_guide, without_guide
 
 NOON = datetime(2026, 12, 30, 12, tzinfo=UTC)
 
 
-@pytest.fixture(
-    params=[original, report_fast, report_parallel], ids=["original", "fast", "parallel"]
-)
+@pytest.fixture(params=[original, report_fast, with_guide, without_guide])
 def report(request: pytest.FixtureRequest) -> ModuleType:
     return request.param
 
