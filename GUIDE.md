@@ -130,6 +130,8 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Compute the same result again | [`functools.cache`](techniques/functions/cache/README.md) or `lru_cache` | 4.94× for a ten-step loop | The call takes under 100 ns, or arguments rarely repeat |
 | Call a tiny function millions of times | [Write it out, or pass a batch](techniques/functions/calls/README.md) | 1.53× | The function does real work |
 | Test one value against dozens of constants | [A dict of handlers](techniques/functions/dispatch/README.md) | 1.36× for the last of six names, and more with every branch | There are few branches, or the JIT is on |
+| Test `isinstance(x, P)` with a `runtime_checkable` protocol | [Test the class, or call a method that all classes have](techniques/functions/type-checks/README.md) | About 100× if the protocol has attributes, 6× to 7× if it has only methods or the class has `slots=True` | You must accept classes you don't know |
+| Use `functools.singledispatch` in a hot loop | [A method on each class](techniques/functions/type-checks/README.md) | 6.91×, and 3.67× with `if isinstance(...)` | You can't change the classes |
 | Enter a `@contextmanager` in a hot loop | [A class with `__enter__` and `__exit__`](techniques/functions/context-managers/README.md) | 3.70× | The body does I/O |
 | Read a `@property` in a hot loop | [A plain attribute](techniques/objects/attribute-access/README.md) or `cached_property` | A property took 1.79× as long, 2.25× with the JIT | It computes something |
 | Turn text into an enum member with `Status(text)` | [A dict from value to member](techniques/objects/enums/README.md) | 5.94× | It runs a few times for each request |
@@ -183,7 +185,8 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Commit each inserted row | [`executemany` in one transaction](techniques/io/sqlite-inserts/README.md) | 147× | Each row must survive a crash |
 | Need many small SQLite commits | [`PRAGMA journal_mode=WAL`](techniques/io/sqlite-wal/README.md) | 8× with one row in each. With `synchronous=NORMAL` 60×, but a power failure can undo the last commits | The file is on a network drive |
 | Read CSV with `DictReader` | [`csv.reader` and a column index](techniques/io/csv-rows/README.md) | 2.58× | Rows vary in length |
-| Parse ISO dates with `strptime` | [`datetime.fromisoformat`](techniques/io/timestamps/README.md) | 44.5× | The format isn't ISO 8601 |
+| Parse ISO dates with `strptime` | [`datetime.fromisoformat`](techniques/io/timestamps/README.md) | 40× | The format isn't ISO 8601 |
+| Format the time of every record to group them | [Count by date and hour](techniques/io/timestamps/README.md), and format each group once | 10.66×, and 16.76× by slicing ISO text | |
 | Log with an f-string | [`logger.debug("saved %s", x)`](techniques/io/disabled-logging/README.md) | 10.9× when the level is off | |
 | Pickle large buffers | [`buffer_callback=`](techniques/io/pickle-buffers/README.md) | No copies at all | `multiprocessing` does the pickling |
 
