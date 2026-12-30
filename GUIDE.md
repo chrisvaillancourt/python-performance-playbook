@@ -153,7 +153,7 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Slice large `bytes` | [`memoryview`](techniques/bytes/memoryview-slices/README.md) | 1.60× at 4 KiB, 16.4× at 64 KiB | Pieces are tiny |
 | Turn a `bytearray` into `bytes` | [`buffer.take_bytes()`](techniques/bytes/take-bytes/README.md) (3.15) | 9.41×, and 1.70× on an M3 Max | You can join chunks instead, which was faster still |
 | Decode fixed-size records | [`Struct.iter_unpack`](techniques/bytes/binary-records/README.md) | 4.87× | |
-| Added a package for fast base64 | [`base64`](techniques/bytes/text-encodings/README.md), rewritten in 3.15 | 2.60× against 3.14 to encode, base 85 43.3× | You also support 3.14 |
+| Encode or decode many megabytes as base64 | [`pybase64`](techniques/bytes/text-encodings/README.md), a package | 12.5× and 13.9× for 64 KiB | The data is small |
 
 ### Numbers
 
@@ -253,7 +253,6 @@ These tips are common, and were wrong or not worth it when measured on 3.15.
 | `Decimal` is too slow, so count money in integer cents | [Only for repeated calculations](techniques/numbers/decimal/README.md): cents were 5.33× faster to multiply and add, but 1.76× slower to read from text and 2.11× slower to write |
 | Run with `-O` or `-OO` | [Removes asserts and docstrings](techniques/startup/interpreter-options/README.md), and nothing else |
 | `fromisoformat` can't parse real timestamps | [It can since 3.11](techniques/io/timestamps/README.md) |
-| The standard library's base64 is slow | [Not any more](techniques/bytes/text-encodings/README.md) |
 | Threads never help CPU-bound Python | [They do on the free-threaded build](techniques/concurrency/free-threaded-scaling/README.md) |
 | The JIT doesn't help integer loops | [It does](techniques/interpreter/choose-a-build/README.md): 38 µs against 53.2 µs |
 | Turn the JIT on for any long-running program | [Six of fifteen jobs](techniques/interpreter/jit-real-programs/README.md) with real libraries got slower, most of them by 1.10× to 1.26× |
@@ -344,11 +343,11 @@ These calls got faster without any change to your code. The first column is what
 
 | Call | 3.15 against 3.14 |
 |---|---|
-| `base64` with base 32 and base 85 | [120× and 43.3×](techniques/bytes/text-encodings/README.md) to encode 64 KiB |
+| `base64` with base 32 and base 85 | [More than 100× and 40×](techniques/bytes/text-encodings/README.md) for 64 KiB |
 | `bytes.hex`, `binascii.hexlify` | [5.93×](techniques/interpreter/stdlib-since-3.14/README.md) for 64 KiB, nothing for a short digest |
 | `date.today()` | [4.62×](techniques/interpreter/stdlib-since-3.14/README.md) |
 | `csv.Sniffer().sniff()` | [3.70×](techniques/interpreter/stdlib-since-3.14/README.md) |
-| `base64.b64encode`, `b64decode` | [2.60× and 1.84×](techniques/bytes/text-encodings/README.md) |
+| `base64.b64encode`, `b64decode` | [2.63× and 1.94×](techniques/bytes/text-encodings/README.md) |
 | `json.dumps` with many strings | [1.81×](techniques/interpreter/stdlib-since-3.14/README.md) |
 | `Popen.wait(timeout=...)` | [No more delay](techniques/concurrency/subprocess-wait/README.md) after the process ends |
 | Plain Python code | [Little change](techniques/interpreter/choose-a-build/README.md) without the JIT |

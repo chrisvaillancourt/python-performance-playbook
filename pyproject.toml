@@ -21,6 +21,7 @@ dev = [
     "numpy>=2.6",
     "orjson>=3.13",
     "pyaes>=1.6.1",
+    "pybase64>=1.6",
     "pycparser>=3.12",
     "pygments>=2.21.1",
     "pyperf>=2.11",
