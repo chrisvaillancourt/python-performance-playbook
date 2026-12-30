@@ -170,6 +170,7 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Call `json.dump(data, file)` | [`file.write(json.dumps(data))`](techniques/io/json-dump/README.md) | 5.46× | The text doesn't fit in memory |
 | Spend much of the time in `json` | [orjson or msgspec](techniques/io/json-encoders/README.md) | Writing 6.13× and 4.07×, reading 2.15× and 2.24×, or 2.58× into typed objects | Integers can have more than 64 bits: `orjson.loads` rounds them without an error |
 | Compress with gzip | [`compression.zstd`](techniques/io/zstandard/README.md) (3.14) | 2.14× to compress, 3.04× to decompress, and smaller | The reader needs gzip |
+| Compress many small, similar messages | [One `ZstdCompressor` with a trained dictionary](techniques/io/zstd-dictionaries/README.md) | 42% of the size, where zstd alone kept 99%. 19.61× faster than `zstd.compress` for each | You can put many messages into one frame, which was smaller and faster still |
 | List a folder and test each path | [`os.scandir`](techniques/io/directories/README.md) | 6.32× | The folder is small |
 | Use `Path.rglob` on a large tree | [`os.walk` or `Path.walk`](techniques/io/directories/README.md) | 3.75× and 3.52× | |
 | Join paths in a hot loop | [Strings, not `Path`](techniques/io/path-strings/README.md) | 72.0× | You open each file |
@@ -320,6 +321,7 @@ A catalog of what newer versions added for speed, memory or finding problems. In
 | API | Since | What it is for | Evidence |
 |---|---|---|---|
 | `compression.zstd` | 3.14 | Faster and smaller than gzip | [Measured](techniques/io/zstandard/README.md) |
+| `zstd.train_dict()`, `ZstdDict.as_digested_dict` | 3.14 | Compress small messages | [Measured](techniques/io/zstd-dictionaries/README.md) |
 | `bytearray.take_bytes()` | 3.15 | Get `bytes` without a copy | [Measured](techniques/bytes/take-bytes/README.md) |
 | `bytearray.resize()` | 3.14 | Grow or shrink a buffer in place | Works |
 | `os.readinto(fd, buffer)` | 3.14 | Read into memory you already have | Works |
