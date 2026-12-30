@@ -62,7 +62,7 @@ Claims to test. They come from the 3.15 release notes and from earlier measureme
 
 - [ ] CPU time of `Popen.wait(timeout=...)` on 3.14 and 3.15. Only the delay is measured
 - [ ] Thread scaling past four threads, on a machine with enough cores
-- [ ] The JIT on real programs, and how long they must run before it pays off
+- [x] The JIT on real programs, and how long they must run before it pays off. About as many got slower as faster, and the slow ones get worse with time
 - [ ] The same tables on Apple silicon, where the release notes report larger JIT gains
 - [ ] `PRAGMA journal_mode=WAL` for many small SQLite commits
 - [ ] A Zstandard dictionary for small, similar messages

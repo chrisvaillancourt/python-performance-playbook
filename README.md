@@ -25,6 +25,8 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Startup | [`-X importtime`](techniques/startup/find-slow-imports/README.md) | A program starts slowly |
 | Startup | [Interpreter options](techniques/startup/interpreter-options/README.md) | You are thinking of running with `-O`, `-S` or `-I` for speed |
 | Interpreter | [Default, JIT or free-threaded](techniques/interpreter/choose-a-build/README.md) | You choose how to run a CPU-bound program |
+| Interpreter | [The JIT on real programs](techniques/interpreter/jit-real-programs/README.md) | You think of running with `PYTHON_JIT=1` |
+| Interpreter | [Why the JIT slows some programs down](techniques/interpreter/jit-slowdowns/README.md) | The JIT didn't help, or made things worse |
 | Interpreter | [One type per loop](techniques/interpreter/one-type-per-loop/README.md) | A hot loop sees objects of several classes, or both `int` and `float` |
 | Interpreter | [Pausing garbage collection](techniques/interpreter/pause-gc/README.md) | You load a large structure that stays in memory |
 | Interpreter | [The standard library since 3.14](techniques/interpreter/stdlib-since-3.14/README.md) | You wonder what upgrading from 3.14 brings |

@@ -29,7 +29,7 @@ A good part of the old advice no longer holds. The interpreter specializes itsel
 3. **Hand the whole collection to C.** `sum(xs)`, `"".join(xs)`, `Counter(xs)`, `sorted(xs)`, `a & b` and `pattern.findall(text)` run the loop for you. Passing them a generator expression gives most of that back.
 4. **In the Python loops that remain, avoid hidden calls:** properties, small helper functions, `**kwargs` wrappers and `@contextmanager`.
 5. **Write plain code and let the interpreter specialize it.** Keep one type at each place. Don't hoist methods or copy globals.
-6. **Try `PYTHON_JIT=1`** on long-running programs that spend their time in Python loops.
+6. **Leave the JIT off unless you have measured your program with it.** `PYTHON_JIT=1` helps a few small hot loops, and slows down programs with much hot code. Let the test run for ten seconds or more.
 7. **Use threads for CPU work only on the free-threaded build**, and give each thread its own data. On the default build use processes or interpreters.
 8. **Defer imports** that a command doesn't always need, with `lazy import`.
 9. **Measure again, and keep the change only if it matters.** Within noise means no gain.
@@ -63,13 +63,26 @@ Four ways to fool yourself:
 | Your program | Run it with | What to expect |
 |---|---|---|
 | Waits for the network or disk | Default build, `asyncio` or threads | The interpreter's speed hardly matters |
-| Runs Python loops in one thread for minutes | Default build with `PYTHON_JIT=1` | Loops over numbers, attributes and method calls took 65–72% of the time here. The release notes give a mean of 7–8% over a broad benchmark suite on x86-64 Linux. See [choosing a build](techniques/interpreter/choose-a-build/README.md) |
+| Runs Python in one thread for minutes | Default build. Try `PYTHON_JIT=1`, and keep it only if your own measurement shows a gain | In [fifteen jobs with real libraries](techniques/interpreter/jit-real-programs/README.md), the JIT made five faster, by 1.27× at most, and six slower, by up to 1.32×. It wins on a few small loops and loses on [much hot code](techniques/interpreter/jit-slowdowns/README.md). See [the JIT, in more detail](#when-the-jit-helps) |
 | Splits CPU work into threads | Free-threaded build (`3.15t`) | 3.38× with 4 threads when they [share nothing](techniques/concurrency/free-threaded-scaling/README.md). One thread is slower than on the default build |
 | Splits CPU work, but needs the default build | `ProcessPoolExecutor` or `InterpreterPoolExecutor` | 3.26× and 3.58× with 4 workers and [tasks of 4 ms](techniques/concurrency/worker-pools/README.md). Tasks under 0.25 ms must be grouped |
 | Calculates with large arrays | NumPy, on either build | See [NumPy](techniques/numbers/numpy/README.md) |
 | Starts, does little and exits | Default build without the JIT | [Lazy imports](techniques/startup/lazy-imports/README.md) matter most |
 
 Check at run time what you really have: `sys._is_gil_enabled()` after all imports, and `sys._jit.is_enabled()`.
+
+### When the JIT helps
+
+The JIT is still experimental in 3.15, and a [proposal](https://peps.python.org/pep-0836/) to turn it into a supported feature was withdrawn in October 2026. Small benchmarks make it look better than it is. Loops over numbers, attributes and method calls took [65–72% of the time](techniques/interpreter/choose-a-build/README.md) here, but one hot loop is its best case. The release notes give a mean gain of 7–8% over a benchmark suite on x86-64 Linux.
+
+| Sign in your program | Expect | Measured |
+|---|---|---|
+| One to five functions take 80% of the time | A gain | One hot function ran [1.40× faster](techniques/interpreter/jit-slowdowns/README.md) |
+| It takes ten functions or more to add up to 80% of the time | A loss | The same work in 300 functions ran [2.06× slower](techniques/interpreter/jit-slowdowns/README.md) |
+| The JIT's machine code keeps growing for many seconds | A loss that also grows | sqlglot ran at [0.91×](techniques/interpreter/jit-real-programs/README.md) of the default speed in its first two seconds and at 0.78× after ten, when the JIT held 6 MiB of code |
+| The hottest loop reads and writes `d[key]` | A loss | The loop was [1.33× and 1.41× slower](techniques/interpreter/jit-slowdowns/README.md) |
+
+How to test it: run the real work with `PYTHON_JIT=0` and `PYTHON_JIT=1`, for ten seconds or more each. The slow cases get worse with time, so a benchmark that starts a fresh process for every few timings, as `pyperf` does, shows only part of the loss.
 
 ## What to do instead
 
@@ -198,6 +211,7 @@ These tips are common, and were wrong or not worth it when measured on 3.15.
 | The standard library's base64 is slow | [Not any more](techniques/bytes/text-encodings/README.md) |
 | Threads never help CPU-bound Python | [They do on the free-threaded build](techniques/concurrency/free-threaded-scaling/README.md) |
 | The JIT doesn't help integer loops | [It does](techniques/interpreter/choose-a-build/README.md): 38 µs against 53.2 µs |
+| Turn the JIT on for any long-running program | [Six of fifteen jobs](techniques/interpreter/jit-real-programs/README.md) with real libraries got slower, by 1.10× to 1.32× |
 
 ## APIs worth knowing
 
@@ -212,7 +226,7 @@ A catalog of what newer versions added for speed, memory or finding problems. In
 | `[*xs for xs in lists]`, `{**d for d in dicts}` | 3.15 | Unpack in a comprehension | [Measured](techniques/collections/flatten/README.md) |
 | `frozendict` | 3.15 | An immutable, hashable dict | [Measured](techniques/collections/frozendict/README.md) |
 | `sentinel("MISSING")` | 3.15 | A default that can't be mistaken for a value | Works |
-| `PYTHON_JIT=1`, `sys._jit` | 3.13, 3.14 | Turn the JIT on and check it | [Measured](techniques/interpreter/choose-a-build/README.md) |
+| `PYTHON_JIT=1`, `sys._jit` | 3.13, 3.14 | Turn the JIT on and check it | [Measured](techniques/interpreter/jit-real-programs/README.md) |
 | Free-threaded build, `sys._is_gil_enabled()` | 3.13, supported since 3.14 | Threads that run Python in parallel | [Measured](techniques/concurrency/free-threaded-scaling/README.md) |
 | Annotations evaluated on demand | 3.14 | No import cost for type hints, and no need for quotes | Works |
 | `t"..."` template strings | 3.14 | Pass text and values to a library separately | Works |

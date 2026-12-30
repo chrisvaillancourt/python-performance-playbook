@@ -11,6 +11,8 @@ A bench.py defines VARIANTS, or CASES to repeat the comparison for several input
     BUILDS = ["py314", "gil"]    measure these builds, and compare each variant with itself on the
                                  first one instead of with the first variant
     MEASURE_MEMORY = True        add a table of the peak memory each variant allocates
+    GIL_ONLY = ["orjson>=3.13"]  packages without a free-threaded wheel. They are left out of that
+                                 build, and bench.py leaves out the variants that need them
 
 Packages it needs go in inline script metadata (PEP 723) at the top of the file.
 """
@@ -79,6 +81,9 @@ print(json.dumps(peaks))
 def python_command(build: Build, bench: Path) -> list[str]:
     command = ["uv", "run", "--quiet", "--no-project", "-p", build.python]
     command += ["--with", f"pyperf=={pyperf.__version__}"]
+    if not build.free_threaded:
+        for package in runpy.run_path(str(bench)).get("GIL_ONLY", []):
+            command += ["--with", package]
     if "# /// script" in bench.read_text():
         command += ["--with-requirements", str(bench)]
     return [*command, "python"]
@@ -185,11 +190,15 @@ def case_rows(results: dict[Build, list[pyperf.Benchmark]], across: bool) -> lis
     """
     baselines: dict[tuple[Build, str], pyperf.Benchmark] = {}
     rows = []
-    for items in zip(*results.values(), strict=True):
-        case, variant = labels(items[0])
+    for first in next(iter(results.values())):
+        case, variant = labels(first)
         cells = []
-        for build, item in zip(results, items, strict=True):
-            base = items[0] if across else baselines.setdefault((build, case), item)
+        for build, items in results.items():
+            item = next((item for item in items if item.get_name() == first.get_name()), None)
+            if item is None:
+                cells.append("not available")
+                continue
+            base = first if across else baselines.setdefault((build, case), item)
             verdict = "baseline" if item is base else compare(base, item)
             cells.append(f"{format_time(item.mean())} ±{item.stdev() / item.mean():.0%}, {verdict}")
         rows.append([*([case] if case else []), f"`{variant}`", *cells])

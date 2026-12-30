@@ -1,6 +1,8 @@
 import importlib
 import re
 import sys
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType
 
@@ -18,19 +20,29 @@ technique = pytest.mark.parametrize(
 def load(folder: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     """Import a bench.py by name, so that worker processes can import it too."""
     monkeypatch.syspath_prepend(folder)
-    monkeypatch.delitem(sys.modules, "bench", raising=False)
+    for name in ["bench", *(path.stem for path in folder.glob("*.py"))]:
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    return importlib.import_module("bench")
+
+
+@contextmanager
+def skip_without_packages(folder: Path) -> Generator[None]:
+    """The free-threaded run in CI installs pytest and nothing else."""
     try:
-        return importlib.import_module("bench")
+        yield
     except ModuleNotFoundError as error:
-        # The free-threaded run in CI installs pytest and nothing else.
-        if "# /// script" in (folder / "bench.py").read_text():
-            pytest.skip(f"{error.name} is not installed")
-        raise
+        if "# /// script" not in (folder / "bench.py").read_text():
+            raise
+        pytest.skip(f"{error.name} is not installed")
 
 
 @technique
 def test_variants_return_the_same_value(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    bench = load(folder, monkeypatch)
+    with skip_without_packages(folder):
+        compare_variants(load(folder, monkeypatch))
+
+
+def compare_variants(bench: ModuleType) -> None:
     cases = bench.CASES if hasattr(bench, "CASES") else {"": bench.VARIANTS}
     for case, variants in cases.items():
         results = {name: func() for name, func in variants.items()}

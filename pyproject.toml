@@ -8,10 +8,24 @@ dependencies = []
 
 [dependency-groups]
 dev = [
+    "chess>=2.1.0",
+    "docutils>=0.23.2",
+    "html5lib>=1.1",
+    "lark>=1.3.1",
+    "markdown-it-py>=4.4.0",
+    "networkx>=3.7",
     "numpy>=2.6",
+    "pyaes>=1.6.1",
+    "pycparser>=3.12",
+    "pygments>=2.21.1",
     "pyperf>=2.11",
     "pytest>=9.2",
     "ruff>=0.17.8",
+    "segno>=1.6.6",
+    "simpy>=4.1.2",
+    "sqlglot>=30.41.0",
+    "sympy>=1.14.0",
+    "tinycss2>=1.5.1",
     "ty>=1.5",
 ]
 
