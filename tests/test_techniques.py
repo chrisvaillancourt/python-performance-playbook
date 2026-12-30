@@ -1,6 +1,8 @@
 import importlib
 import re
 import sys
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType
 
@@ -18,19 +20,29 @@ technique = pytest.mark.parametrize(
 def load(folder: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     """Import a bench.py by name, so that worker processes can import it too."""
     monkeypatch.syspath_prepend(folder)
-    monkeypatch.delitem(sys.modules, "bench", raising=False)
+    for name in ["bench", *(path.stem for path in folder.glob("*.py"))]:
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    return importlib.import_module("bench")
+
+
+@contextmanager
+def skip_without_packages(folder: Path) -> Generator[None]:
+    """The free-threaded run in CI installs pytest and nothing else."""
     try:
-        return importlib.import_module("bench")
+        yield
     except ModuleNotFoundError as error:
-        # The free-threaded run in CI installs pytest and nothing else.
-        if "# /// script" in (folder / "bench.py").read_text():
-            pytest.skip(f"{error.name} is not installed")
-        raise
+        if "# /// script" not in (folder / "bench.py").read_text():
+            raise
+        pytest.skip(f"{error.name} is not installed")
 
 
 @technique
 def test_variants_return_the_same_value(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    bench = load(folder, monkeypatch)
+    with skip_without_packages(folder):
+        compare_variants(load(folder, monkeypatch))
+
+
+def compare_variants(bench: ModuleType) -> None:
     cases = bench.CASES if hasattr(bench, "CASES") else {"": bench.VARIANTS}
     for case, variants in cases.items():
         results = {name: func() for name, func in variants.items()}
@@ -53,11 +65,20 @@ def test_note_is_complete_and_indexed(folder: Path) -> None:
     assert link in (ROOT / "GUIDE.md").read_text()
 
 
+def without_code(text: str) -> str:
+    """Remove code, in which `handlers[name](x)` looks like a link."""
+    return re.sub(r"```.*?```|`[^`\n]*`", "code", text, flags=re.DOTALL)
+
+
 def test_links_between_files_work() -> None:
     broken = [
         f"{page.relative_to(ROOT)}: {target}"
-        for page in [*ROOT.glob("*.md"), *ROOT.glob("techniques/*/*/README.md")]
-        for target in re.findall(r"\]\(([^)#:\s]+)(?:#[^)]*)?\)", page.read_text())
+        for page in [
+            *ROOT.glob("*.md"),
+            *ROOT.glob("techniques/*/*/README.md"),
+            *ROOT.glob("case-studies/*/README.md"),
+        ]
+        for target in re.findall(r"\]\(([^)#:\s]+)(?:#[^)]*)?\)", without_code(page.read_text()))
         if not (page.parent / target).exists()
     ]
     assert broken == []

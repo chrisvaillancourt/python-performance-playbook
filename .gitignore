@@ -5,3 +5,5 @@ __pycache__/
 .DS_Store
 # pyperf JSON records the hostname, so results go into the notes as tables instead
 *.pyperf.json
+# Generated C and compiled modules of the benchmark that compares compilers
+techniques/functions/compile-one-loop/build/

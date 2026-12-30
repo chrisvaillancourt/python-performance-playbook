@@ -1,0 +1,55 @@
+--- report.py
++++ report.py
+@@ -17,6 +17,7 @@
+ from dataclasses import dataclass
+ from datetime import datetime, timedelta
+ from decimal import Decimal
++from functools import cache
+ from pathlib import Path
+ 
+ logger = logging.getLogger("report")
+@@ -44,12 +45,6 @@
+     user: int | None
+ 
+     @property
+-    def endpoint(self) -> str:
+-        """The path with identifiers replaced, so that requests can be grouped."""
+-        path = self.path.split("?")[0]
+-        return f"{self.method} {IDENTIFIER.sub('/:id', path)}"
+-
+-    @property
+     def failed(self) -> bool:
+         return self.status >= 500
+ 
+@@ -152,6 +147,12 @@
+ # Analyzing
+ 
+ 
++@cache
++def endpoint(method: str, path: str) -> str:
++    """Replace the identifiers in a path, so that requests can be grouped."""
++    return f"{method} {IDENTIFIER.sub('/:id', path.split('?')[0])}"
++
++
+ def percentiles(values: list[float], *wanted: int) -> list[float]:
+     """Return the wanted ones of the numbers in `statistics.quantiles(values, n=100)`."""
+     ordered = sorted(values)
+@@ -168,15 +169,15 @@
+     """Describe each endpoint that got more than one request, the busiest first."""
+     groups: dict[str, list[Request]] = defaultdict(list)
+     for request in requests:
+-        groups[request.endpoint].append(request)
++        groups[endpoint(request.method, request.path)].append(request)
+     stats = []
+-    for endpoint, group in groups.items():
++    for name, group in groups.items():
+         if len(group) < 2:
+             continue
+         p50, p95, p99 = percentiles([request.ms for request in group], 50, 95, 99)
+         failures = sum(request.failed for request in group)
+         error_rate = failures / len(group)
+-        stats.append(EndpointStats(endpoint, len(group), error_rate, p50, p95, p99))
++        stats.append(EndpointStats(name, len(group), error_rate, p50, p95, p99))
+     return sorted(stats, key=lambda stat: (-stat.requests, stat.endpoint))
+ 
+ 

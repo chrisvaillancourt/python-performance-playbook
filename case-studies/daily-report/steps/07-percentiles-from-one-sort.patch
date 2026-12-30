@@ -1,0 +1,42 @@
+--- report.py
++++ report.py
+@@ -11,7 +11,6 @@
+ import json
+ import logging
+ import re
+-import statistics
+ import sys
+ from collections import Counter, defaultdict
+ from collections.abc import Iterable, Iterator
+@@ -153,6 +152,18 @@
+ # Analyzing
+ 
+ 
++def percentiles(values: list[float], *wanted: int) -> list[float]:
++    """Return the wanted ones of the numbers in `statistics.quantiles(values, n=100)`."""
++    ordered = sorted(values)
++    steps = len(ordered) + 1
++    result = []
++    for percent in wanted:
++        index = min(max(percent * steps // 100, 1), len(ordered) - 1)
++        rest = percent * steps - index * 100
++        result.append((ordered[index - 1] * (100 - rest) + ordered[index] * rest) / 100)
++    return result
++
++
+ def endpoint_stats(requests: Iterable[Request]) -> list[EndpointStats]:
+     """Describe each endpoint that got more than one request, the busiest first."""
+     groups: dict[str, list[Request]] = defaultdict(list)
+@@ -162,10 +173,10 @@
+     for endpoint, group in groups.items():
+         if len(group) < 2:
+             continue
+-        cuts = statistics.quantiles([request.ms for request in group], n=100)
++        p50, p95, p99 = percentiles([request.ms for request in group], 50, 95, 99)
+         failures = sum(request.failed for request in group)
+         error_rate = failures / len(group)
+-        stats.append(EndpointStats(endpoint, len(group), error_rate, cuts[49], cuts[94], cuts[98]))
++        stats.append(EndpointStats(endpoint, len(group), error_rate, p50, p95, p99))
+     return sorted(stats, key=lambda stat: (-stat.requests, stat.endpoint))
+ 
+ 

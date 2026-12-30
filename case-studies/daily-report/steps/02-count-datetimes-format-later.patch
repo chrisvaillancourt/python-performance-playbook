@@ -1,0 +1,13 @@
+--- report.py
++++ report.py
+@@ -161,8 +161,8 @@
+ 
+ 
+ def requests_per_hour(requests: Iterable[Request]) -> list[tuple[str, int]]:
+-    hours = Counter(request.time.strftime("%Y-%m-%d %H:00") for request in requests)
+-    return sorted(hours.items())
++    hours = Counter([request.time.replace(minute=0, second=0, microsecond=0) for request in requests])
++    return [(f"{hour:%Y-%m-%d %H:00}", count) for hour, count in sorted(hours.items())]
+ 
+ 
+ def slowest_requests(requests: Iterable[Request], count: int = 10) -> list[Request]:

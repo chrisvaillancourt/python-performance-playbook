@@ -1,0 +1,14 @@
+--- report.py
++++ report.py
+@@ -133,9 +133,10 @@
+ 
+ 
+ def read_orders(path: Path) -> Iterator[Order]:
++    decode = json.JSONDecoder(parse_float=Decimal).decode
+     with path.open(encoding="utf-8") as file:
+         for line in file:
+-            record = json.loads(line, parse_float=Decimal)
++            record = decode(line)
+             items = [Item(item["sku"], item["quantity"], item["price"]) for item in record["items"]]
+             yield Order(
+                 id=record["id"],

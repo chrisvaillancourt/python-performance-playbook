@@ -21,6 +21,7 @@ A global read used to be a dictionary lookup. The interpreter now remembers wher
 
 ## Don't use it when
 
+- Several threads read the global on the free-threaded build, and it is a float, a string or a large integer that was made at run time. Then the copy matters a lot: four threads were 5.20× slower than one without it, and 1.90× faster with it. See [sharing objects](../../concurrency/sharing-objects/README.md).
 - The local copy is there for correctness, for example because another thread may rebind the global halfway through.
 - The value comes from calling something, such as a property or `len(items)`. Moving a call out of a loop still saves the call.
 

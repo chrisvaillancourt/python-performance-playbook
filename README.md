@@ -14,6 +14,10 @@ https://raw.githubusercontent.com/chrisvaillancourt/python-performance-playbook/
 and the notes it links to for the code at hand. Profile first, and measure the result.
 ```
 
+## Case study
+
+[One program, step by step](case-studies/daily-report/README.md): what each tip from the guide did for a report over logs, CSV and JSON, which of them did nothing, and how far two coding agents got, one with the guide and one without.
+
 ## Techniques
 
 | Topic | Technique | Reach for it when |
@@ -25,17 +29,24 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Startup | [`-X importtime`](techniques/startup/find-slow-imports/README.md) | A program starts slowly |
 | Startup | [Interpreter options](techniques/startup/interpreter-options/README.md) | You are thinking of running with `-O`, `-S` or `-I` for speed |
 | Interpreter | [Default, JIT or free-threaded](techniques/interpreter/choose-a-build/README.md) | You choose how to run a CPU-bound program |
+| Interpreter | [The JIT on real programs](techniques/interpreter/jit-real-programs/README.md) | You think of running with `PYTHON_JIT=1` |
+| Interpreter | [Why the JIT slows some programs down](techniques/interpreter/jit-slowdowns/README.md) | The JIT didn't help, or made things worse |
 | Interpreter | [One type per loop](techniques/interpreter/one-type-per-loop/README.md) | A hot loop sees objects of several classes, or both `int` and `float` |
 | Interpreter | [Pausing garbage collection](techniques/interpreter/pause-gc/README.md) | You load a large structure that stays in memory |
 | Interpreter | [The standard library since 3.14](techniques/interpreter/stdlib-since-3.14/README.md) | You wonder what upgrading from 3.14 brings |
 | Functions | [Function calls](techniques/functions/calls/README.md) | A tiny function is called millions of times |
 | Functions | [Caching](techniques/functions/cache/README.md) | The same arguments come up again |
 | Functions | [Dispatch](techniques/functions/dispatch/README.md) | You consider replacing `if`/`elif` with a dict or `match` |
+| Functions | [Compiling one loop](techniques/functions/compile-one-loop/README.md) | One small loop is still too slow after everything else |
+| Functions | [Checking types](techniques/functions/type-checks/README.md) | You use `isinstance` with a `Protocol`, or `singledispatch` |
 | Functions | [Context managers](techniques/functions/context-managers/README.md) | A `with` statement runs in a hot loop |
 | Objects | [Attributes and properties](techniques/objects/attribute-access/README.md) | A hot loop reads a `@property` |
 | Objects | [Record types](techniques/objects/construction/README.md) | You create or keep many small records |
+| Objects | [Enums](techniques/objects/enums/README.md) | Enum members or flags are used in a hot loop |
+| Objects | [Records to dicts](techniques/objects/to-dict/README.md) | A profile shows `dataclasses.asdict` |
 | Objects | [Copying](techniques/objects/copying/README.md) | A profile shows `copy.deepcopy` |
 | Collections | [Membership tests](techniques/collections/membership/README.md) | You test `x in items` more than once |
+| Collections | [Compound keys](techniques/collections/key-types/README.md) | A dict has keys of two or more parts |
 | Collections | [Missing keys](techniques/collections/missing-keys/README.md) | You choose between `try`, `.get()` and `in` |
 | Collections | [`frozendict`](techniques/collections/frozendict/README.md) | A mapping is part of a cache key, or shared by many callers |
 | Collections | [Flattening](techniques/collections/flatten/README.md) | You join a list of lists |
@@ -48,6 +59,7 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Collections | [Set operations](techniques/collections/set-operations/README.md) | You compare two collections |
 | Collections | [Built-in aggregation](techniques/collections/aggregation/README.md) | You use `sum`, `min` or `any` over many items |
 | Collections | [Generators](techniques/collections/generators/README.md) | You choose between a list and a generator expression |
+| Collections | [Memory order](techniques/collections/memory-order/README.md) | You make an object for each of many rows to count or add them up |
 | Collections | [Compact numbers](techniques/collections/compact-numbers/README.md) | Millions of numbers fill the memory |
 | Strings | [Building strings](techniques/strings/build/README.md) | You put a long string together from pieces |
 | Strings | [Formatting](techniques/strings/formatting/README.md) | You put values into text |
@@ -59,23 +71,32 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Bytes | [Text encodings](techniques/bytes/text-encodings/README.md) | You encode a lot of data as base64, base85 or hex |
 | Bytes | [Binary records](techniques/bytes/binary-records/README.md) | You decode fixed-size records |
 | Numbers | [`math` functions](techniques/numbers/math-functions/README.md) | You write a dot product, a distance or bit counting by hand |
+| Numbers | [Money](techniques/numbers/decimal/README.md) | You think that `Decimal` is too slow |
+| Numbers | [Statistics](techniques/numbers/statistics/README.md) | You use `statistics.mean` or `stdev` |
 | Numbers | [NumPy](techniques/numbers/numpy/README.md) | You calculate with more than about a hundred numbers |
 | Concurrency | [Free-threaded scaling](techniques/concurrency/free-threaded-scaling/README.md) | CPU-bound Python work splits into parts |
 | Concurrency | [Shared state](techniques/concurrency/shared-state/README.md) | Threads are slower than one thread |
+| Concurrency | [Sharing objects](techniques/concurrency/sharing-objects/README.md) | Threads read the same data, and four are slower than one |
 | Concurrency | [Worker pools](techniques/concurrency/worker-pools/README.md) | You choose between threads, interpreters and processes |
+| Concurrency | [Starting workers](techniques/concurrency/start-workers/README.md) | A short program starts processes or interpreters |
 | Concurrency | [Large arguments](techniques/concurrency/large-arguments/README.md) | Workers receive megabytes of data |
 | Concurrency | [Eager tasks](techniques/concurrency/eager-tasks/README.md) | Many asyncio tasks finish without waiting |
+| Concurrency | [uvloop](techniques/concurrency/uvloop/README.md) | An `asyncio` server handles many small messages |
 | Concurrency | [`SimpleQueue`](techniques/concurrency/simple-queue/README.md) | Threads pass many items to each other |
 | Concurrency | [Shared iterators](techniques/concurrency/shared-iterators/README.md) | Threads take work from one generator |
 | Concurrency | [Child process timeouts](techniques/concurrency/subprocess-wait/README.md) | You run many short commands with a timeout |
 | Files and data | [Reading lines](techniques/io/read-lines/README.md) | You go through a large text file |
+| Files and data | [Searching a large file](techniques/io/search-large-file/README.md) | You look for a few strings in a file of hundreds of megabytes |
 | Files and data | [Writing lines](techniques/io/write-lines/README.md) | You write many short lines |
 | Files and data | [Listing directories](techniques/io/directories/README.md) | You go through folders with many files |
 | Files and data | [Path strings](techniques/io/path-strings/README.md) | You build thousands of paths |
 | Files and data | [Writing JSON](techniques/io/json-dump/README.md) | You use `json.dump`, or `json.dumps` with options in a loop |
+| Files and data | [orjson and msgspec](techniques/io/json-encoders/README.md) | A profile shows a lot of time in `json` |
 | Files and data | [Zstandard](techniques/io/zstandard/README.md) | You compress with gzip and control both ends |
+| Files and data | [Zstandard dictionaries](techniques/io/zstd-dictionaries/README.md) | You compress many small messages, each by itself |
 | Files and data | [Pickling large buffers](techniques/io/pickle-buffers/README.md) | You send arrays through your own transport |
 | Files and data | [SQLite inserts](techniques/io/sqlite-inserts/README.md) | You write many rows |
+| Files and data | [SQLite's write-ahead log](techniques/io/sqlite-wal/README.md) | You commit many small transactions |
 | Files and data | [CSV rows](techniques/io/csv-rows/README.md) | You read large CSV files |
 | Files and data | [Timestamps](techniques/io/timestamps/README.md) | You parse or write ISO 8601 dates |
 | Files and data | [Disabled logging](techniques/io/disabled-logging/README.md) | Debug messages sit in busy code |

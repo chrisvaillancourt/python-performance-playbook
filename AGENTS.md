@@ -9,6 +9,7 @@ A personal collection of techniques for writing fast Python on CPython 3.15. The
 - `GUIDE.md`: everything on one page, for people and agents. Every technique is linked from it, and each ratio in its tables must appear in the linked note.
 - `BACKLOG.md`: claims waiting to be tested. They are leads, not facts.
 - `scripts/bench.py`: runs a benchmark on each build and prints the results table.
+- `case-studies/<name>/`: a whole program that was made faster step by step, with its tests.
 - `tests/test_techniques.py`: checks that a technique's variants return the same value, and that its note is complete and indexed.
 - `tests/test_guide_apis.py`: uses each API that `GUIDE.md` lists without a benchmark.
 
@@ -21,6 +22,7 @@ A personal collection of techniques for writing fast Python on CPython 3.15. The
    - `BUILDS = ["py314", "gil", "ft"]` picks the builds and compares each variant with itself on the first one. Use it to compare versions of Python.
    - `MEASURE_MEMORY = True` adds a table of the memory each variant allocates.
    - Third-party packages go in a `# /// script` block at the top of the file, as in `numbers/numpy`, and in the dev dependencies for the type checker.
+   - `GIL_ONLY = ["orjson>=3.13"]` names packages without a free-threaded wheel, instead of the script block. Leave their variants out when the import fails, as in `io/json-encoders`.
 4. Run `uv run scripts/bench.py <folder>` and paste its whole output, including the line that names the machine, under `## Results`. Use `--fast` only while iterating. With many cases, `--min-time 0.05` halves the run and is good enough to publish.
 5. Write the note with the same headings as the existing ones. Say when not to use the technique.
 6. Add the row to `README.md`, a row to the matching table in `GUIDE.md`, and check the item off in `BACKLOG.md`.

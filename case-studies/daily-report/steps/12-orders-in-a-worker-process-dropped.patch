@@ -1,0 +1,75 @@
+--- report.py
++++ report.py
+@@ -15,6 +15,7 @@
+ import sys
+ from collections import Counter, defaultdict
+ from collections.abc import Iterable, Iterator
++from concurrent.futures import ProcessPoolExecutor
+ from dataclasses import dataclass, field
+ from datetime import datetime, timedelta
+ from decimal import Decimal
+@@ -85,6 +86,13 @@
+ 
+ 
+ @dataclass(slots=True)
++class Sales:
++    orders: int
++    revenue: dict[tuple[str, str], Decimal]
++    best: list[tuple[Customer, Decimal]]
++
++
++@dataclass(slots=True)
+ class EndpointStats:
+     endpoint: str
+     requests: int
+@@ -240,10 +248,20 @@
+     return "\n".join(lines)
+ 
+ 
+-def build_report(folder: Path) -> str:
+-    traffic = read_traffic(folder / "access.log")
++def read_sales(folder: Path) -> Sales:
+     customers = read_customers(folder / "customers.csv")
+     orders = [order for order in read_orders(folder / "orders.jsonl") if order.status == "paid"]
++    revenue = revenue_by_segment(orders, customers)
++    return Sales(len(orders), revenue, best_customers(orders, customers))
++
++
++def build_report(folder: Path) -> str:
++    with ProcessPoolExecutor(
++        1
++    ) as pool:  # The log and the orders have nothing to do with each other.
++        pending = pool.submit(read_sales, folder)
++        traffic = read_traffic(folder / "access.log")
++    sales = pending.result()
+     sessions = sum([count_sessions(visits) for visits in traffic.visits.values()])
+     unlucky = sorted(
+         [int(user) for user, times in traffic.errors.items() if had_error_burst(times)]
+@@ -252,7 +270,7 @@
+     sections = [
+         "# Daily report",
+         f"{traffic.requests:,} requests by {len(traffic.visits):,} users in {sessions:,} sessions. "
+-        f"{len(orders):,} paid orders.",
++        f"{sales.orders:,} paid orders.",
+         "## Endpoints",
+         table(
+             ["Endpoint", "Requests", "Errors", "p50", "p95", "p99"],
+@@ -286,16 +304,13 @@
+             ["Country", "Plan", "Revenue"],
+             [
+                 (country, plan, f"{total:,.2f}")
+-                for (country, plan), total in sorted(revenue_by_segment(orders, customers).items())
++                for (country, plan), total in sorted(sales.revenue.items())
+             ],
+         ),
+         "## Best customers",
+         table(
+             ["Customer", "Country", "Revenue"],
+-            [
+-                (customer.name, customer.country, f"{total:,.2f}")
+-                for customer, total in best_customers(orders, customers)
+-            ],
++            [(customer.name, customer.country, f"{total:,.2f}") for customer, total in sales.best],
+         ),
+     ]
+     return "\n\n".join(sections) + "\n"

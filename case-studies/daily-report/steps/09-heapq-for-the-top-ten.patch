@@ -1,0 +1,28 @@
+--- report.py
++++ report.py
+@@ -8,6 +8,7 @@
+ import argparse
+ import csv
+ import gc
++import heapq
+ import json
+ import logging
+ import re
+@@ -186,7 +187,7 @@
+ 
+ 
+ def slowest_requests(requests: Iterable[Request], count: int = 10) -> list[Request]:
+-    return sorted(requests, key=lambda request: (-request.ms, request.id))[:count]
++    return heapq.nsmallest(count, requests, key=lambda request: (-request.ms, request.id))
+ 
+ 
+ def group_by_user(requests: Iterable[Request]) -> dict[int, list[Request]]:
+@@ -242,7 +243,7 @@
+     for order in orders:
+         if order.customer_id in customers:
+             totals[order.customer_id] += order.total
+-    best = sorted(totals.items(), key=lambda pair: (-pair[1], pair[0]))[:count]
++    best = heapq.nsmallest(count, totals.items(), key=lambda pair: (-pair[1], pair[0]))
+     return [(customers[customer_id], total) for customer_id, total in best]
+ 
+ 

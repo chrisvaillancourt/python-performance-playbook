@@ -38,7 +38,7 @@ Claims to test. They come from the 3.15 release notes and from earlier measureme
 ## Threads and concurrency
 
 - [x] Free-threaded CPU scaling with per-thread state, up to 4 threads
-- [x] One shared object read by many threads destroys that scaling
+- [x] One shared object read by many threads destroys that scaling. Which objects, and how to avoid it, is in the note on sharing objects
 - [x] Threads, `InterpreterPoolExecutor` and processes for CPU work: the task size where each wins
 - [x] `asyncio.eager_task_factory` for many short tasks
 - [x] `queue.SimpleQueue` against `queue.Queue`
@@ -60,11 +60,26 @@ Claims to test. They come from the 3.15 release notes and from earlier measureme
 
 ## Leads from the first round
 
-- [ ] CPU time of `Popen.wait(timeout=...)` on 3.14 and 3.15. Only the delay is measured
+- [x] CPU time of `Popen.wait(timeout=...)` on 3.14 and 3.15
 - [ ] Thread scaling past four threads, on a machine with enough cores
-- [ ] The JIT on real programs, and how long they must run before it pays off
+- [x] The JIT on real programs, and how long they must run before it pays off. About as many got slower as faster, and the slow ones get worse with time
+- [x] Cython, mypyc, Numba and C for one small loop
+- [x] Starting workers with `fork`, `forkserver`, `spawn` and interpreters
+- [x] asyncio against uvloop on 3.15, on both builds
+- [ ] uvloop with TLS, larger messages and a real network
 - [ ] The same tables on Apple silicon, where the release notes report larger JIT gains
-- [ ] `PRAGMA journal_mode=WAL` for many small SQLite commits
-- [ ] A Zstandard dictionary for small, similar messages
-- [ ] `mmap` for a few searches in a very large file
-- [ ] Third-party JSON encoders against `json.dumps`
+- [x] `PRAGMA journal_mode=WAL` for many small SQLite commits
+- [x] A Zstandard dictionary for small, similar messages
+- [x] `mmap` for a few searches in a very large file
+- [x] Third-party JSON encoders against `json.dumps`
+- [x] Hidden costs in the standard library: runtime protocols, `singledispatch`, enums, `asdict`, `Decimal`, `statistics` and compound dict keys
+
+## Leads from the second round
+
+- [ ] The signs for and against the JIT, tested on programs that weren't used to find them
+- [ ] Why reading and writing `d[key]` gets slower with the JIT
+- [ ] mypyc on a whole module of typed functions and classes, which is what it is made for
+- [ ] What SQLite loses in a real power failure, with `synchronous=NORMAL` and on a disk that is mounted with barriers
+- [ ] orjson and Numba on the free-threaded build, once they have wheels for it
+- [ ] Zstandard dictionaries on messages from a real service
+- [ ] Several agents with and without the guide on several programs. In one run of each on one program, the agent without it did better. The guide's section on the order of work was written after that and hasn't been tested

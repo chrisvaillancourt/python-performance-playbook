@@ -14,7 +14,7 @@ with zstd.open("app.log.zst", "rt", encoding="utf-8") as file:
 
 `tarfile`, `zipfile` and `shutil` read and write it as well: `tarfile.open("backup.tar.zst", "w:zst")`.
 
-For many small and similar messages, train a dictionary on samples with `zstd.train_dict(samples, size)` and pass it as `zstd_dict=`. A small message has too little text of its own to compress well. In one check for this note, a 62-byte JSON message became 71 bytes without a dictionary and 20 bytes with one.
+For many small and similar messages, [train a dictionary](../zstd-dictionaries/README.md). They have too little text of their own to compress well. And if you call `zstd.compress` for many small pieces, keep one `ZstdCompressor` in place of it.
 
 ## Use it when
 
