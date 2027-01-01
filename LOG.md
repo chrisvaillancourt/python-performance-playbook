@@ -12,4 +12,4 @@ Fri Jan  1 06:22:24 UTC 2027
 - Don't give lines to the JSON scanner that can't be an object: for its error message it imported json and re, which delayed all processes by 6 ms. Also defaultdict for the term tables: 130 ms -> 123 ms, kept.
 - Normalize the shown part of an excerpt at once instead of word by word: 123 ms -> 125 ms (noise), not kept.
 - Fill the term tables with any(map(setitem, ...)) instead of a loop: 122 ms -> 123 ms, not kept.
-- Result, median of the whole command of RUN.txt including uv: original min 1763.3 med 1773.0 ms, final min 134.9 med 166.3 ms. The times above are without uv.
+- Result, median of the whole command of RUN.txt including uv, which takes about 8 ms of it: original 1766 ms, final 133 ms (3 x 25 runs: 133, 135, 133; an earlier series had 166 with a minimum of 135). The times above are without uv.
