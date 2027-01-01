@@ -40,6 +40,7 @@ ENDINGS_BY_LETTER = {
 MIN_STEM = 3
 
 K1, B = 1.2, 0.75
+K1_PLUS_1 = K1 + 1
 TITLE_WEIGHT = 3
 RESULTS_PER_QUERY = 5
 EXCERPT_WORDS = 24
@@ -51,10 +52,11 @@ MAX_PROCESSES = 4
 
 # Named tuples, because importing dataclasses takes longer than reading the input.
 Document = namedtuple("Document", "id title author date text")
+NO_DOCUMENT = Document("", "", "", None, "")  # stands in the place of a removed one
 Query = namedtuple("Query", "id text terms author earliest latest")
-# What one term adds to the score of each document by number, the highest of these values, the
-# highest that RESULTS_PER_QUERY documents reach, and the documents as bits of an integer.
-TermScores = namedtuple("TermScores", "scores highest reached members")
+# What one term adds to the score of each document by number, the highest of these values, and the
+# documents as bits of an integer.
+TermScores = namedtuple("TermScores", "scores highest members")
 
 
 class Team:
@@ -138,6 +140,7 @@ class Index:
     def __init__(self) -> None:
         self.documents: list[Document] = []
         self.text_terms: list[list[str | None]] = []  # None for stop words
+        self.chunk_terms: list[list[tuple[str | None, ...]]] = []  # the same for each chunk
         self.lengths: list[int] = []
         # For each term the documents of this part that contain it, with the number of occurrences
         self.postings: dict[str, dict[int, int]] = defaultdict(dict)
@@ -155,9 +158,11 @@ class Index:
         self.before: list[int] = []  # for each place in by_day, the documents before it
         self.by_author: dict[str, int] = defaultdict(int)
 
-    def add(self, document: Document) -> None:
+    def add(self, document: Document, chunks: list[str]) -> None:
+        """Add a document, where `chunks` are the parts of its text between spaces."""
         number = len(self.documents)
-        text_terms = list_terms(document.text)
+        chunk_terms = list(map(CHUNK_TERMS.__getitem__, chunks))
+        text_terms = list(chain.from_iterable(chunk_terms))
         frequencies = Counter(text_terms)
         length = len(text_terms) - frequencies.pop(None, 0)
         for term in extract_terms(document.title):
@@ -167,8 +172,20 @@ class Index:
         for term, frequency in frequencies.items():
             postings[term][number] = frequency
         self.documents.append(document)
+        self.chunk_terms.append(chunk_terms)
         self.text_terms.append(text_terms)
         self.lengths.append(length)
+
+    def remove(self, number: int) -> None:
+        """Take a document out again. The others keep their numbers, and its place stays empty."""
+        document = self.documents[number]
+        for term in {*self.text_terms[number], *extract_terms(document.title)} - {None}:
+            del self.postings[term][number]
+            if not self.postings[term]:
+                del self.postings[term]
+        self.documents[number] = NO_DOCUMENT
+        self.text_terms[number] = []
+        self.lengths[number] = 0
 
     def finish(self, team: Team, terms: list[str] | None = None) -> None:
         """Exchange the statistics, and prepare what the searches need for every document.
@@ -177,7 +194,8 @@ class Index:
         """
         terms = list(self.postings) if terms is None else terms
         counts = [len(self.postings.get(term, ())) for term in terms]
-        own = [len(self.documents), sum(self.lengths), *counts]
+        size = len(self.documents) - self.documents.count(NO_DOCUMENT)
+        own = [size, sum(self.lengths), *counts]
         self.size, length, *counts = team.combine(own, lambda parts: list(map(sum, zip(*parts))))
         self.document_counts = dict(zip(terms, counts))
         self.average_length = average = length / self.size if self.size else 0.0
@@ -248,18 +266,19 @@ class ChunkTerms(dict):
 CHUNK_TERMS = ChunkTerms()
 
 
-def list_terms(text: str) -> list[str | None]:
-    """Return the term of every word, or None in the place of a stop word."""
-    return list(chain.from_iterable(map(CHUNK_TERMS.__getitem__, text.split())))
-
-
 def extract_terms(text: str) -> list[str]:
-    return [term for term in list_terms(text) if term is not None]
+    terms = chain.from_iterable(map(CHUNK_TERMS.__getitem__, text.split()))
+    return [term for term in terms if term is not None]
+
+
+def split(value: object) -> list[str]:
+    """Return the chunks between whitespace of a text field in composed form."""
+    return normalize("NFC", value).split() if isinstance(value, str) else []
 
 
 def clean(value: object) -> str:
     """Return a text field in composed form and on one line, or "" if it isn't text."""
-    return " ".join(normalize("NFC", value).split()) if isinstance(value, str) else ""
+    return " ".join(split(value))
 
 
 def parse_date(value: object) -> date | None:
@@ -269,9 +288,10 @@ def parse_date(value: object) -> date | None:
         return None
 
 
-def parse_document(record: dict) -> Document | None:
+def parse_document(record: dict, chunks: list[str] | None = None) -> Document | None:
+    """Return the document of a record. `chunks` is its text after `split`, if that is known."""
     get = record.get
-    doc_id, text = clean(get("id")), clean(get("text"))
+    doc_id, text = clean(get("id")), " ".join(split(get("text")) if chunks is None else chunks)
     if not doc_id or not text:
         return None
     return Document(
@@ -351,20 +371,24 @@ def build_index(
     """
     team = team or Team()
     left_out: Counter[str] = Counter()
-    documents: dict[str, Document] = {}
+    index = Index()
+    numbers: dict[str, int] = {}  # of the documents by id
     for path, start, stop in choose_parts(folder, team):
         for record in read_records(path, start, stop):
-            document = parse_document(record)
+            chunks = split(record.get("text"))
+            document = parse_document(record, chunks)
             if document is None:
                 left_out["malformed"] += 1
-            elif documents.setdefault(document.id, document) is not document:
+            elif document.id in numbers:
                 left_out["duplicate"] += 1
-    repeated = team.combine(list(documents), find_repeated)
-    index = Index()
-    for doc_id, document in documents.items():
-        if repeated.get(doc_id, team.number) == team.number:
-            index.add(document)
-        else:
+            else:
+                numbers[document.id] = len(numbers)
+                index.add(document, chunks)
+    # Few documents are repeated in another part, so it is faster to remove them afterwards
+    # than to wait for the ids of all parts before indexing.
+    for doc_id, first_member in team.combine(list(numbers), find_repeated).items():
+        if doc_id in numbers and first_member != team.number:
+            index.remove(numbers[doc_id])
             left_out["duplicate"] += 1
     index.finish(team, terms)
     return index, left_out
@@ -378,14 +402,12 @@ def score_term(index: Index, term: str) -> TermScores:
         rarity = math.log(1 + (index.size - count + 0.5) / (count + 0.5))
         factors = index.length_factors
         scores = {
-            number: rarity * frequency * (K1 + 1) / (frequency + factors[number])
+            number: rarity * frequency * K1_PLUS_1 / (frequency + factors[number])
             for number, frequency in index.postings.get(term, {}).items()
         }
-        ordered = sorted(scores.values())
         found = index.term_scores[term] = TermScores(
             scores=scores,
-            highest=ordered[-1] if ordered else 0.0,
-            reached=ordered[-RESULTS_PER_QUERY] if len(ordered) >= RESULTS_PER_QUERY else 0.0,
+            highest=max(scores.values(), default=0.0),
             members=sum(map(index.bits.__getitem__, scores)),
         )
     return found
@@ -409,7 +431,7 @@ def find_best(
 ) -> tuple[int, list[tuple[float, int, str, int]]]:
     """Return how many documents match, and the sort key and number of each of the best ones.
 
-    `limit` is at least RESULTS_PER_QUERY. The documents are scored term by term, beginning with
+    The documents are scored term by term, beginning with
     the term that can add the most, and only if they can still get among the best.
     """
     terms = [score_term(index, term) for term in query.terms]
@@ -417,27 +439,33 @@ def find_best(
     allowed = find_allowed(index, query)
     if allowed is not None:
         matching &= allowed
-    lowest = 0.0  # A document with a lower score isn't among the best.
-    if limit == RESULTS_PER_QUERY and allowed is None and terms:
-        lowest = max([term.reached for term in terms]) - ROUNDING
+    terms_in_order = terms
     found: dict[int, float] = {}
+    lowest = 0.0  # A document with a lower score isn't among the best.
     reachable = sum([term.highest for term in terms])
-    for term in sorted(terms, key=attrgetter("highest"), reverse=True):
+    terms = sorted(terms, key=attrgetter("highest"), reverse=True)
+    # Begin with the documents in which the first term counts most, to get a high `lowest` early.
+    steps = [(term, term.highest, 0.0) for term in terms]
+    if limit and terms:
+        first_scores = sorted(terms[0].scores.values())
+        if len(first_scores) > limit:
+            steps.insert(0, (terms[0], 0.0, first_scores[-limit]))
+    for term, highest, at_least in steps:
         if reachable < lowest:
             break
-        reachable -= term.highest  # what the terms after this one can add
-        needed = lowest - reachable
+        reachable -= highest  # what the terms after this one can add
+        needed = max(lowest - reachable, at_least)
         numbers = [n for n, x in term.scores.items() if x >= needed and n not in found]
         if allowed is not None:
             numbers = [n for n in numbers if allowed >> n & 1]
         totals = [0.0] * len(numbers)
         # Add in the order of the query and without `sum`, because both change the last digits.
-        for other in terms:
+        for other in terms_in_order:
             get = other.scores.get
             totals = [total + get(n, 0.0) for total, n in zip(totals, numbers)]
         found.update(zip(numbers, totals))
-        if limit and len(found) > limit:
-            lowest = max(lowest, sorted(found.values())[-limit] - ROUNDING)
+        if limit and len(found) >= limit:
+            lowest = sorted(found.values())[-limit] - ROUNDING
     days, documents = index.days, index.documents
     keys = [
         (-round(score, 6), -days[n], documents[n].id, n)
@@ -473,25 +501,30 @@ def find_best_window(length: int, positions: list[int], found: list[str]) -> int
     return best_start
 
 
-def make_excerpt(text: str, wanted: set[str], terms: list[str | None] | None = None) -> str:
+def make_excerpt(
+    text: str,
+    wanted: set[str],
+    chunk_terms: list[tuple[str | None, ...]] | None = None,
+    terms: list[str | None] | None = None,
+) -> str:
     """Return the best part of the text on one line, with the wanted words in square brackets.
 
-    `terms` is the result of `list_terms(text)`, if it is known already.
+    `chunk_terms` and `terms` are those that Index keeps for the text, if it is indexed.
     """
-    if terms is None:
-        terms = list_terms(text)
+    if chunk_terms is None or terms is None:
+        chunk_terms = list(map(CHUNK_TERMS.__getitem__, text.split()))
+        terms = list(chain.from_iterable(chunk_terms))
     if not terms:
         return "(no words)"
     positions = [position for position, term in enumerate(terms) if term in wanted]
     start = find_best_window(len(terms), positions, [terms[position] for position in positions])
     stop = min(start + EXCERPT_WORDS, len(terms))
     # Look for the words only in the chunks that hold the excerpt, and not in the whole text.
-    chunks = text.split()
-    words_until = list(accumulate(map(len, map(CHUNK_TERMS.__getitem__, chunks))))
+    words_until = list(accumulate(map(len, chunk_terms)))
     first_chunk = bisect_right(words_until, start)
     last_chunk = bisect_left(words_until, stop)
     skipped = start - (words_until[first_chunk - 1] if first_chunk else 0)
-    part = " ".join(chunks[first_chunk : last_chunk + 1])
+    part = " ".join(text.split(None, last_chunk + 1)[first_chunk : last_chunk + 1])
     words = list(islice(WORD.finditer(part), skipped, skipped + stop - start))
     pieces: list[str] = []
     position = words[0].start()
@@ -509,9 +542,12 @@ def describe_match(index: Index, number: int, score: float, wanted: set[str]) ->
     document = index.documents[number]
     title, author = document.title or "(untitled)", document.author or "(unknown)"
     day = document.date.isoformat() if document.date else "no date"
+    excerpt = make_excerpt(
+        document.text, wanted, index.chunk_terms[number], index.text_terms[number]
+    )
     return (
         f"{score:.4f} {document.id} | {title} | {author} | {day}\n"
-        f"     {make_excerpt(document.text, wanted, index.text_terms[number])}"
+        f"     {excerpt}"
     )
 
 
@@ -562,7 +598,8 @@ def count_years(index: Index) -> dict[str, dict[str, int]]:
     """Return how often each term is used in this member's texts of each year."""
     texts: dict[str, list[list[str | None]]] = defaultdict(list)
     for document, terms in zip(index.documents, index.text_terms):
-        texts[str(document.date.year) if document.date else "no date"].append(terms)
+        if document is not NO_DOCUMENT:
+            texts[str(document.date.year) if document.date else "no date"].append(terms)
     years = {year: dict(Counter(chain.from_iterable(found))) for year, found in texts.items()}
     for counts in years.values():
         counts.pop(None, None)

@@ -8,3 +8,5 @@ Times are medians of the whole command from INSTRUCTIONS.md on data/, 30 runs ea
    PYTHON_JIT=1: 172.2 -> 173.8 ms; PYTHONMALLOC=mimalloc: -> 170.2 ms (noise); PYTHONMALLOC=malloc: -> 196.4 ms; PYTHON_PYMALLOC_HUGEPAGES=1: -> 172.4 ms; none used.
 4. Matches counted with documents as bits of integers, and only documents scored that can reach the best five: 173.7 ms -> 170.1 ms, kept.
 5. One memo for chunks instead of two for chunks and words, prepared bits, one exchange for all top terms: 170.1 ms -> 164.3 ms, kept. Options -I -S of Python: 163.7 -> 163.4 ms, no gain, not used.
+6. Index each document right after parsing it, so that its text is split only once, and take the few repeated ones out again: 164.3 -> 165.6 ms, no gain alone; best-scored documents of the first term first, to get a high threshold early: no gain alone. Kept as the base for 7.
+7. Excerpts take the terms per chunk from the index and split only the beginning of the text; the sorted scores are made only for the first term of a query: 165.0 ms -> 153.8 ms, kept.
