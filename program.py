@@ -13,6 +13,7 @@ import marshal
 import os
 import sys
 import unicodedata
+from _bisect import bisect_left, bisect_right
 from _collections import _count_elements, defaultdict  # What Counter uses, without its import.
 from _json import make_scanner  # The C parser behind json.loads, without importing re.
 from datetime import date
@@ -180,6 +181,7 @@ class Index:
         self.postings: dict[str, dict[int, int]] = defaultdict(dict)
         self.year_counts: dict[str, dict[str, int]] = defaultdict(dict)
         self.numbers_by_author: dict[str, list[int]] = defaultdict(list)
+        self.numbers_by_folded_author: dict[str, list[int]] = defaultdict(list)
         self.weights: dict[str, TermWeights] = {}
         for number, document in enumerate(documents):
             self.add(number, document)
@@ -228,16 +230,15 @@ class Index:
             return 0, len(ranks)
         # A date has a negative rank, so a limit of -1 leaves out the documents without one.
         highest = -earliest.toordinal() if earliest else -1
-        start = sum(rank < -latest.toordinal() for rank in ranks) if latest else 0
-        return start, max(start, sum(rank <= highest for rank in ranks))
+        start = bisect_left(ranks, -latest.toordinal()) if latest else 0
+        return start, max(start, bisect_right(ranks, highest))
 
     def find_author(self, folded_name: str) -> list[int]:
-        return [
-            number
-            for name, numbers in self.numbers_by_author.items()
-            if fold(name) == folded_name
-            for number in numbers
-        ]
+        """Return the numbers of the documents by an author, whose name went through fold."""
+        if not self.numbers_by_folded_author:
+            for name, numbers in self.numbers_by_author.items():
+                self.numbers_by_folded_author[fold(name)] += numbers
+        return self.numbers_by_folded_author.get(folded_name, [])
 
 
 class TermWeights:
@@ -322,6 +323,10 @@ class TermTable(dict[str, "str | None | tuple[str | None, ...]"]):
         self.tuples: set[tuple[str | None, ...]] = set()
 
     def __missing__(self, token: str) -> str | None | tuple[str | None, ...]:
+        if token[:-1].isalnum() and not token.isalnum():
+            # Look up the word without its comma or full stop, which is often there already.
+            self[token] = term = self[token[:-1]]
+            return term
         terms = tuple([to_term(token[start:stop]) for start, stop in find_words(token)])
         if len(terms) == 1 and terms[0] != "":
             self[token] = terms[0]
