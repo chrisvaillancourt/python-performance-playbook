@@ -220,12 +220,16 @@ class Simulation:
         units_left = service.units_left
         by_position = self.by_position
         items = lines.items()
+        distances, positions = ranking or rank_sites(self.sites, place)
         best = None
         best_cost = limit = math.inf
-        for distance, position in zip(*(ranking or rank_sites(self.sites, place))):
+        i, count = 0, len(distances)  # An index is faster than `zip`, as we rarely get past 2.
+        while i < count:
+            distance = distances[i]
             if distance > limit:
                 break  # This one costs more than the best, and so do all that follow.
-            warehouse = by_position[position]
+            warehouse = by_position[positions[i]]
+            i += 1
             free = warehouse.free
             for sku, quantity in items:
                 if free[sku] - units_left < quantity:
@@ -244,32 +248,31 @@ class Simulation:
                     limit = cost + CLEARLY_KM
         if best is None:
             return False
-        free = best.free
-        for sku, quantity in items:
-            free[sku] -= quantity
         self.ship(order, best, best_distance, now)
         return True
 
     def ship(self, order: Order, warehouse: Warehouse, distance: float, now: int) -> None:
-        """Ship units that were already taken from the free ones."""
         ordered, _, _, _, express, lines, _ = order
         warehouse_id = warehouse.id
+        free = warehouse.free
+        movements = self.movements
         units = 0
         for sku, quantity in lines.items():
+            free[sku] -= quantity
             units += quantity
-            self.movements.append(
-                new_tuple(StockChange, (now, "shipment", warehouse_id, sku, -quantity))
-            )
+            movements.append(new_tuple(StockChange, (now, "shipment", warehouse_id, sku, -quantity)))
         warehouse.moved["shipment"] -= units
         start = warehouse.busy_until
         if start < now:
             start = now
         done = start + warehouse.seconds_per_line * len(lines) * SECOND
         warehouse.busy_until = done
-        arrival = done + round(distance / TRUCK_KM_PER_HOUR * 60) * MINUTE
-        warehouse.durations.append(arrival - ordered)
-        delay = arrival - ordered - SERVICES[express].promise
-        self.shipments.append(new_tuple(Shipment, (order, warehouse_id, arrival, delay)))
+        duration = done + round(distance / TRUCK_KM_PER_HOUR * 60) * MINUTE - ordered
+        warehouse.durations.append(duration)
+        delay = duration - SERVICES[express].promise
+        self.shipments.append(
+            new_tuple(Shipment, (order, warehouse_id, ordered + duration, delay))
+        )
 
     def reserve(self, order: Order) -> None:
         """Let the order wait in the warehouse that has the most of it."""
@@ -318,6 +321,8 @@ class Simulation:
                     del missing[sku], queue[order_id]
                     if not missing:
                         del warehouse.waiting[order_id]
+                        for name, units in held.items():  # `ship` takes them again.
+                            free[name] += units
                         self.ship(order, warehouse, distance_km(warehouse.place, order[3]), now)
 
     def expire_reservations(self, now: int) -> None:

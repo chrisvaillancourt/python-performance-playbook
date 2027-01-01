@@ -10,3 +10,6 @@ Times are medians of the whole program in ms, with `uv run` (about 20 of them), 
 | Simulate while 3 processes still parse parts of the file; replay everything if a line came too late. Units moved are summed up during the simulation | 431 | 411 | yes |
 | `NEAREST` 4, 5, 8; 4 workers; parts of 300 and 1200 KB | 411 | 397, 406, 407; 409; 407, 407 | no, noise |
 | Workers send complete rankings (distances, shared positions) and keep the known customers; parts of 300 KB; durations collected while shipping instead of in the report; no `contextlib` | 386 | 336 | yes |
+| Index instead of `zip` over the ranking; `ship` takes the units from the stock itself, which saves a loop | 282 | 270 | yes |
+| One long function for choosing and shipping | 283 | no faster in the simulation alone | no |
+| 2 workers; huge pages; mimalloc (again) | 270 | 275; 273; 270 | no |
