@@ -4,7 +4,7 @@ Usage: python program.py data/ (SPEC.md describes the input, the rules and the o
 
 The program is written for speed. Several processes parse the events, and compute the distances
 from each customer to all warehouses. They send columns of plain values to the main process, which
-replays the events one after the other.
+replays the events one after the other, and starts with that while the others still parse the rest.
 """
 
 # csv, json, dataclasses, statistics and pathlib would take longer to import than some steps of the
@@ -17,7 +17,9 @@ from _csv import reader as csv_reader
 from _json import make_scanner
 from bisect import bisect_right
 from collections import Counter, namedtuple
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from fcntl import F_SETPIPE_SZ, fcntl
 from heapq import heappop, heappush
 from itertools import repeat
 from math import asin, cos, pi, sin, sqrt
@@ -31,13 +33,16 @@ NO_TIME = timedelta()
 CHANGE_KINDS = ("delivery", "return", "correction")
 ROWS_SHOWN = 10
 ROUNDING_KM = 0.002  # costs that differ by more than this also differ after rounding
-PROCESSES = 4
-BYTES_WORTH_A_PROCESS = 100_000
-# The main process gets less to parse, since it also has to collect the results of the others.
-MAIN_SHARE = 0.20
+PARSERS = 3  # processes that parse events, next to the main process
+PART_BYTES = 400_000  # how much of the file they parse at a time
+PIPE_BYTES = 1 << 20  # the most that Linux allows by default
+# The events are replayed while the rest of the file is still read. An event may stand in the file
+# this much behind later ones. If there is a larger delay, the replay has to start again.
+HOLD_BACK = timedelta(minutes=20)
+EARLIEST = datetime.min.replace(tzinfo=UTC)
 
 type Place = tuple[float, float]  # latitude and longitude in degrees
-type Route = tuple[float, str, int]  # distance in km, id of the warehouse, minutes by truck
+type Routes = tuple[tuple[float, ...], tuple[str, ...]]  # distances in km, ids of the warehouses
 type Event = Order | StockChange
 
 
@@ -75,7 +80,7 @@ class Order:
         place: Place,
         service: Service,
         lines: dict[str, int],  # units of each product; orders may share this, so don't change it
-        routes: list[Route] | None = None,  # from all warehouses, if they are known already
+        routes: Routes | None = None,  # from all warehouses, if they are known already
     ) -> None:
         self.id = id
         self.time = time
@@ -127,9 +132,12 @@ class Warehouse:
         self.place = place
         self.seconds_per_line = seconds_per_line
         self.time_per_line = timedelta(seconds=seconds_per_line)
-        self.busy_until = datetime.min.replace(tzinfo=UTC)
+        self.busy_until = EARLIEST
         self.unreserved: dict[str, int] = dict(stock or {})  # what is in stock and not reserved
         self.reserved: dict[str, int] = Counter()
+        self.units_changed = dict.fromkeys(CHANGE_KINDS, 0)
+        self.units_shipped = 0
+        self.minutes: list[float] = []  # from the order to its arrival, for each shipment
         self.waiting: dict[str, WaitingOrder] = {}
         # the same waiting orders, for each product that they contain, the longest waiting first
         self.waiting_for: dict[str, dict[str, WaitingOrder]] = {}
@@ -162,14 +170,11 @@ def distance_km(start: Place, end: Place) -> float:
     return 2 * EARTH_RADIUS_KM * asin(sqrt(a))
 
 
-def find_routes(place: Place, warehouses: dict[str, Warehouse]) -> list[Route]:
+def find_routes(place: Place, warehouses: dict[str, Warehouse]) -> Routes:
     """Return the routes from all warehouses to a place, the shortest first."""
-    routes = []
-    for warehouse in warehouses.values():
-        distance = distance_km(warehouse.place, place)
-        routes.append((distance, warehouse.id, round(distance / TRUCK_KM_PER_HOUR * 60)))
+    routes = [(distance_km(w.place, place), w.id) for w in warehouses.values()]
     routes.sort()
-    return routes
+    return tuple(zip(*routes))
 
 
 class Simulation:
@@ -199,13 +204,13 @@ class Simulation:
         service = order.service
         units_left = service.units_left
         lines = order.lines.items()
+        warehouses = self.warehouses
         best = None
         best_cost = limit = float("inf")
-        for route in order.routes:
-            distance, warehouse_id, _ = route
+        for distance, warehouse_id in zip(*order.routes):
             if distance > limit:
                 break  # The rest is even farther away, and a backlog only adds to the cost.
-            warehouse = self.warehouses[warehouse_id]
+            warehouse = warehouses[warehouse_id]
             unreserved = warehouse.unreserved
             for sku, quantity in lines:
                 if unreserved.get(sku, 0) - units_left < quantity:
@@ -223,41 +228,44 @@ class Simulation:
                 else:
                     is_better = (round(cost, 3), warehouse_id) < (round(best_cost, 3), best.id)
                 if is_better:
-                    best, best_route, best_cost = warehouse, route, cost
+                    best, best_distance, best_cost = warehouse, distance, cost
                     limit = cost + ROUNDING_KM
         if best is None:
             return False
-        self.ship(order, best, best_route[2], now)
+        self.ship(order, best, best_distance, now)
         return True
 
-    def ship(self, order: Order, warehouse: Warehouse, truck_minutes: int, now: datetime) -> None:
+    def ship(self, order: Order, warehouse: Warehouse, distance: float, now: datetime) -> None:
         """Ship units that aren't reserved."""
         warehouse_id = warehouse.id
         unreserved = warehouse.unreserved
         lines = order.lines
         for sku, quantity in lines.items():
             unreserved[sku] -= quantity
+            warehouse.units_shipped += quantity
             self.movements.append((now, "shipment", warehouse_id, sku, -quantity))
         start = warehouse.busy_until
         if start < now:
             start = now
         warehouse.busy_until = done = start + warehouse.time_per_line * len(lines)
-        arrival = done + MINUTE * truck_minutes
-        delay = arrival - order.time - order.service.promise
+        arrival = done + MINUTE * round(distance / TRUCK_KM_PER_HOUR * 60)
+        duration = arrival - order.time
+        warehouse.minutes.append(duration / MINUTE)
+        delay = duration - order.service.promise
         self.shipments.append(Shipment(order, warehouse_id, arrival, delay))
 
     def reserve(self, order: Order) -> None:
         """Let the order wait in the warehouse that has the most of it."""
         now, service = order.time, order.service
 
-        def rank(route: Route) -> tuple[int, float, str]:
-            distance, warehouse_id, _ = route
+        def rank(route: tuple[float, str]) -> tuple[int, float, str]:
+            distance, warehouse_id = route
             warehouse = self.warehouses[warehouse_id]
             backlog = max(warehouse.busy_until - now, NO_TIME) / MINUTE
             cost = round(distance + backlog * service.km_per_backlog_minute, 3)
             return -warehouse.count_fillable(order), cost, warehouse_id
 
-        warehouse = self.warehouses[min(order.routes, key=rank)[1]]
+        warehouse = self.warehouses[min(zip(*order.routes), key=rank)[1]]
         waiting = WaitingOrder(order)
         warehouse.waiting[order.id] = waiting
         heappush(self.expirations, (now + service.patience, order.id, warehouse.id))
@@ -299,8 +307,8 @@ class Simulation:
             if not waiting.missing:
                 self.release(warehouse, waiting)
                 order = waiting.order
-                minutes = next(route[2] for route in order.routes if route[1] == warehouse.id)
-                self.ship(order, warehouse, minutes, now)
+                distances, warehouse_ids = order.routes
+                self.ship(order, warehouse, distances[warehouse_ids.index(warehouse.id)], now)
 
     def expire_reservations(self, now: datetime) -> None:
         """Give orders that have waited too long a last chance elsewhere, or cancel them."""
@@ -324,6 +332,7 @@ class Simulation:
             quantity = -unreserved
             change = (time, kind, warehouse_id, sku, quantity)
         warehouse.unreserved[sku] = unreserved + quantity
+        warehouse.units_changed[kind] += quantity
         self.movements.append(change)
         if quantity > 0:
             self.serve_waiting(warehouse, sku, time)
@@ -337,6 +346,11 @@ def parse_time(text: str) -> datetime:
     return time.replace(tzinfo=UTC) if time.tzinfo is None else time.astimezone(UTC)
 
 
+def utc_text(text: str, time: datetime) -> str:
+    """Return a text from which datetime.fromisoformat makes this time in UTC."""
+    return text if text[-1] == "Z" else time.isoformat()
+
+
 class JsonOptions:
     """What the scanner of the json module needs to know, with the values of json.loads."""
 
@@ -347,13 +361,26 @@ class JsonOptions:
     parse_constant = {"NaN": float("nan"), "Infinity": float("inf"), "-Infinity": -float("inf")}.get
 
 
-def parse_events(data: bytes, warehouses: dict[str, Warehouse]) -> tuple:
+class Memo:
+    """Values that a process has met already. Equal ones are made the same object.
+
+    marshal writes and reads an object only once, even if it is used in many places.
+    """
+
+    def __init__(self) -> None:
+        self.names: dict[str, str] = {}
+        self.single_lines: dict[tuple[str, int], dict[str, int]] = {}
+        self.place_numbers: dict[Place, int] = {}
+        self.orders_of_warehouses: dict[tuple[str, ...], tuple[str, ...]] = {}
+
+
+def parse_events(data: bytes, warehouses: dict[str, Warehouse], memo: Memo) -> tuple:
     """Parse whole lines of the file, and return their events sorted by time.
 
     The result can be sent to another process with marshal, which is faster than pickle, but knows
     only built-in types. It holds the number of malformed lines, for each event whether it is an
-    order, and the columns of the orders and of the stock changes. Equal values are made the same
-    object where that is cheap, because marshal writes and reads an object only once.
+    order, the columns of the orders and of the stock changes, and the places that are new in the
+    memo with their routes. The orders have only the number of their place.
     """
     if b"\r" in data:
         data = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
@@ -363,9 +390,9 @@ def parse_events(data: bytes, warehouses: dict[str, Warehouse]) -> tuple:
     scan = make_scanner(JsonOptions)
     malformed = 0
     events = []
-    names: dict[str, str] = {}
-    single_lines: dict[tuple[str, int], dict[str, int]] = {}
-    places: dict[Place, tuple[Place, list[Route]]] = {}
+    names, single_lines, place_numbers = memo.names, memo.single_lines, memo.place_numbers
+    new_places: list[Place] = []
+    new_routes: list[Routes] = []
     for text in texts:
         try:
             try:
@@ -399,13 +426,17 @@ def parse_events(data: bytes, warehouses: dict[str, Warehouse]) -> tuple:
                 time_text = record["time"]
                 time = parse_time(time_text)
                 place = float(record["latitude"]), float(record["longitude"])
-                known = places.get(place)
-                if known is None:
-                    known = places[place] = place, find_routes(place, warehouses)
-                place, routes = known
+                place_number = place_numbers.get(place)
+                if place_number is None:
+                    distances, warehouse_ids = find_routes(place, warehouses)
+                    same_order = memo.orders_of_warehouses.setdefault(warehouse_ids, warehouse_ids)
+                    place_number = place_numbers[place] = len(place_numbers)
+                    new_places.append(place)
+                    new_routes.append((distances, same_order))
                 customer = record.get("customer") or "(unknown)"
+                customer = names.setdefault(customer, customer)
                 is_express = bool(record.get("express"))
-                fields = order_id, time_text, customer, place, is_express, lines, routes
+                fields = order_id, utc_text(time_text, time), customer, place_number, is_express, lines
             else:
                 warehouse, quantity = record["warehouse"], int(record["quantity"])
                 is_positive = quantity > 0 or kind == "correction"
@@ -414,6 +445,7 @@ def parse_events(data: bytes, warehouses: dict[str, Warehouse]) -> tuple:
                 time_text, sku = record["time"], record["sku"]
                 time = parse_time(time_text)
                 sku = names.setdefault(sku, sku)
+                time_text = utc_text(time_text, time)
                 fields = time_text, kind, names.setdefault(warehouse, warehouse), sku, quantity
         except (KeyError, TypeError, ValueError, StopIteration):
             malformed += 1
@@ -423,41 +455,63 @@ def parse_events(data: bytes, warehouses: dict[str, Warehouse]) -> tuple:
     are_orders = [is_order for _, is_order, _ in events]
     orders = [fields for _, is_order, fields in events if is_order]
     changes = [fields for _, is_order, fields in events if not is_order]
-    return malformed, are_orders, list(zip(*orders)), list(zip(*changes))
+    places = new_places, new_routes
+    return malformed, are_orders, list(zip(*orders)), list(zip(*changes)), places
 
 
-def build_events(
-    are_orders: list[bool], orders: list[tuple], changes: list[tuple]
-) -> list[Event]:
-    """Make the objects for the columns that parse_events returns."""
-    next_order = next_change = None
-    if orders:
-        ids, times, customers, places, are_express, lines, routes = orders
-        services = map(SERVICES.__getitem__, are_express)
-        next_order = map(
-            Order, ids, map(parse_time, times), customers, places, services, lines, routes
-        ).__next__
-    if changes:
-        times, *columns = changes
-        next_change = map(StockChange, map(parse_time, times), *columns).__next__
-    return [next_order() if is_order else next_change() for is_order in are_orders]
+class EventBuilder:
+    """Makes the events from what parse_events returned in one process."""
+
+    def __init__(self) -> None:
+        self.places: list[Place] = []
+        self.routes: list[Routes] = []
+
+    def build(
+        self,
+        are_orders: list[bool],
+        orders: list[tuple],
+        changes: list[tuple],
+        new_places: tuple[list[Place], list[Routes]],
+    ) -> list[Event]:
+        self.places += new_places[0]
+        self.routes += new_places[1]
+        next_order = next_change = None
+        if orders:
+            ids, times, customers, place_numbers, are_express, lines = orders
+            next_order = map(
+                Order,
+                ids,
+                map(datetime.fromisoformat, times),
+                customers,
+                map(self.places.__getitem__, place_numbers),
+                map(SERVICES.__getitem__, are_express),
+                lines,
+                map(self.routes.__getitem__, place_numbers),
+            ).__next__
+        if changes:
+            times, *columns = changes
+            next_change = map(StockChange, map(datetime.fromisoformat, times), *columns).__next__
+        return [next_order() if is_order else next_change() for is_order in are_orders]
 
 
-def split_file(file: int, size: int) -> list[int]:
-    """Return the offsets at which the parts for the processes start and end."""
-    if size < PROCESSES * BYTES_WORTH_A_PROCESS:
-        return [0, size]
-    offsets = [0]
-    for number in range(PROCESSES - 1):
-        offset = int(size * (MAIN_SHARE + (1 - MAIN_SHARE) * number / (PROCESSES - 1)))
-        offset = max(offset, offsets[-1])
-        while block := os.pread(file, 65536, offset):  # Go on to the end of the line.
-            end = block.find(b"\n") + 1
-            offset += end or len(block)
-            if end:
+def split_file(file: int) -> list[tuple[int, int]]:
+    """Return where the parts of the file start and end. Each consists of whole lines."""
+    size = os.fstat(file).st_size
+    parts = []
+    start = 0
+    while start < size:
+        end = start + PART_BYTES
+        while end < size:  # Go on to the end of the line.
+            block = os.pread(file, 4096, end)
+            line_end = block.find(b"\n") + 1
+            if line_end:
+                end += line_end
                 break
-        offsets.append(offset)
-    return [*offsets, size]
+            end += len(block)
+        end = min(end, size)
+        parts.append((start, end))
+        start = end
+    return parts
 
 
 def read_part(file: int, start: int, end: int) -> bytes:
@@ -468,49 +522,107 @@ def read_part(file: int, start: int, end: int) -> bytes:
     return b"".join(blocks)
 
 
-def start_parser(file: int, start: int, end: int, warehouses: dict[str, Warehouse]) -> tuple[int, int]:
-    """Parse a part of the file in a new process. Return its id, and the pipe with the result."""
+def start_parser(
+    file: int, parts: list[tuple[int, int]], warehouses: dict[str, Warehouse]
+) -> tuple[int, BinaryIO]:
+    """Parse parts of the file in a new process. Return its id, and the pipe with the results."""
     receiver, sender = os.pipe()
     process = os.fork()  # No threads are running, and a fork starts faster than anything else.
     if process:
         os.close(sender)
-        return process, receiver
+        return process, open(receiver, "rb")
     status = 1
     try:
-        with open(sender, "wb", buffering=0) as pipe:
-            result = memoryview(marshal.dumps(parse_events(read_part(file, start, end), warehouses)))
-            while result:
-                result = result[pipe.write(result) :]
+        os.close(receiver)
+        try:
+            # With room for several results, this process can go on while the main one is busy.
+            fcntl(sender, F_SETPIPE_SZ, PIPE_BYTES)
+        except OSError:
+            pass
+        memo = Memo()
+        with open(sender, "wb") as pipe:
+            for start, end in parts:
+                result = marshal.dumps(parse_events(read_part(file, start, end), warehouses, memo))
+                pipe.write(len(result).to_bytes(8))
+                pipe.write(result)
+                pipe.flush()
         status = 0
+    except BrokenPipeError:
+        pass  # The main process doesn't need the rest.
     except BaseException as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr, flush=True)
     finally:
         os._exit(status)  # without the cleanup, which belongs to the main process
 
 
+def read_parts(path: str, warehouses: dict[str, Warehouse]) -> Iterator[tuple[list[Event], int]]:
+    """Yield the events of each part of the file, sorted by time, and the number of malformed lines."""
+    file = os.open(path, os.O_RDONLY)
+    parts = split_file(file)
+    if len(parts) <= 1:
+        for start, end in parts:
+            malformed, *columns = parse_events(read_part(file, start, end), warehouses, Memo())
+            yield EventBuilder().build(*columns), malformed
+        os.close(file)
+        return
+    # Each process gets every third part, so that the first parts are ready early.
+    parsers = [start_parser(file, parts[n::PARSERS], warehouses) for n in range(PARSERS)]
+    os.close(file)
+    builders = [EventBuilder() for _ in parsers]
+    try:
+        for number in range(len(parts)):
+            _, pipe = parsers[number % PARSERS]
+            result = pipe.read(int.from_bytes(pipe.read(8)))
+            if not result:
+                raise RuntimeError("a process that parses events has failed")
+            malformed, *columns = marshal.loads(result)
+            yield builders[number % PARSERS].build(*columns), malformed
+    finally:
+        for process, pipe in parsers:
+            pipe.close()
+            os.waitpid(process, 0)
+
+
 def read_events(path: str, warehouses: dict[str, Warehouse]) -> tuple[list[Event], int]:
     """Return the events in the order of their time, and the number of malformed lines."""
-    file = os.open(path, os.O_RDONLY)
-    offsets = split_file(file, os.fstat(file).st_size)
-    parsers = [
-        start_parser(file, start, end, warehouses)
-        for start, end in zip(offsets[1:], offsets[2:])
-    ]
-    malformed, *columns = parse_events(read_part(file, 0, offsets[1]), warehouses)
-    os.close(file)
-    events = build_events(*columns)
-    for process, receiver in parsers:
-        with open(receiver, "rb", buffering=0) as pipe:
-            result = pipe.readall()
-        _, status = os.waitpid(process, 0)
-        if status:
-            raise RuntimeError("a process that parses events has failed")
-        malformed_there, *columns = marshal.loads(result)
-        malformed += malformed_there
-        events += build_events(*columns)
-    # The parts are sorted already, which makes this fast. Equal times stay in the order of the file.
-    events.sort(key=attrgetter("time"))
+    events: list[Event] = []
+    malformed = 0
+    for more_events, more_malformed in read_parts(path, warehouses):
+        events += more_events
+        malformed += more_malformed
+    events.sort(key=attrgetter("time"))  # Equal times stay in the order of the file.
     return events, malformed
+
+
+def replay_while_reading(path: str, simulation: Simulation) -> tuple[int, int] | None:
+    """Replay the events of a file that is roughly in the order of time, while it is read.
+
+    Return the number of events and of malformed lines, or None if an event turned up too late.
+    """
+    get_time = attrgetter("time")
+    count = malformed = 0
+    replayed_until = EARLIEST
+    pending: list[Event] = []  # sorted by time, and in the order of the file for equal times
+    with closing(read_parts(path, simulation.warehouses)) as parts:
+        for events, more_malformed in parts:
+            malformed += more_malformed
+            if not events:
+                continue
+            count += len(events)
+            if events[0].time < replayed_until:
+                return None
+            pending += events
+            pending.sort(key=get_time)
+            horizon = max(pending[-1].time, EARLIEST + HOLD_BACK) - HOLD_BACK
+            ready = bisect_right(pending, horizon, key=get_time)
+            if ready:
+                for event in pending[:ready]:
+                    simulation.handle(event)
+                replayed_until = pending[ready - 1].time
+                del pending[:ready]
+    for event in pending:
+        simulation.handle(event)
+    return count, malformed
 
 
 def read_rows(path: str, *names: str) -> list[list[str | None]]:
@@ -561,27 +673,22 @@ def describe_orders(simulation: Simulation) -> list[str]:
     return lines
 
 
-def median_minutes(durations: list[timedelta]) -> float:
-    durations.sort()
-    middle = len(durations) // 2
-    if len(durations) % 2:
-        return durations[middle] / MINUTE
-    return (durations[middle - 1] / MINUTE + durations[middle] / MINUTE) / 2
+def median(numbers: list[float]) -> float:
+    numbers = sorted(numbers)
+    middle = len(numbers) // 2
+    if len(numbers) % 2:
+        return numbers[middle]
+    return (numbers[middle - 1] + numbers[middle]) / 2
 
 
 def describe_warehouses(simulation: Simulation) -> list[str]:
-    durations: dict[str, list[timedelta]] = {name: [] for name in simulation.warehouses}
-    for shipment in simulation.shipments:
-        durations[shipment.warehouse].append(shipment.arrival - shipment.order.time)
-    units: Counter[tuple[str, str]] = Counter()
-    for _, kind, warehouse_id, _, quantity in simulation.movements:
-        units[warehouse_id, kind] += quantity
     lines = ["Warehouses"]
     for warehouse_id, warehouse in sorted(simulation.warehouses.items()):
-        moved = ", ".join(f"{k} {units[warehouse_id, k]:+}" for k in (*CHANGE_KINDS, "shipment"))
-        taken = durations[warehouse_id]
-        typical = f"{median_minutes(taken):.0f} min" if taken else "-"
-        lines.append(f"  {warehouse_id}: {len(taken)} orders, median {typical}")
+        units = warehouse.units_changed | {"shipment": -warehouse.units_shipped}
+        moved = ", ".join(f"{kind} {number:+}" for kind, number in units.items())
+        minutes = warehouse.minutes
+        typical = f"{median(minutes):.0f} min" if minutes else "-"
+        lines.append(f"  {warehouse_id}: {len(minutes)} orders, median {typical}")
         lines.append(f"    {moved}, stock at the end {warehouse.stock.total()}")
     return lines
 
@@ -604,11 +711,16 @@ def describe_hours(movements: list[StockChange]) -> list[str]:
 def main() -> None:
     gc.disable()  # The program ends soon, and makes no cycles worth collecting.
     folder = sys.argv[1]
+    path = os.path.join(folder, "events.jsonl")
     simulation = Simulation(read_warehouses(folder))
-    events, malformed = read_events(os.path.join(folder, "events.jsonl"), simulation.warehouses)
-    for event in events:
-        simulation.handle(event)
-    report = [f"Events: {len(events)}, and {malformed} malformed", *describe_orders(simulation)]
+    counts = replay_while_reading(path, simulation)
+    if counts is None:  # Start again, and sort all events first.
+        simulation = Simulation(read_warehouses(folder))
+        events, malformed = read_events(path, simulation.warehouses)
+        for event in events:
+            simulation.handle(event)
+        counts = len(events), malformed
+    report = ["Events: {}, and {} malformed".format(*counts), *describe_orders(simulation)]
     report += describe_warehouses(simulation) + describe_hours(simulation.movements)
     print("\n".join(report), flush=True)
     os._exit(0)  # Freeing several hundred thousand objects one by one would take a while.
