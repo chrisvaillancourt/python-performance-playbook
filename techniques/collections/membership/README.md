@@ -24,25 +24,24 @@ Avoid `value in set(items)` inside the loop, which builds a set for each test. B
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 4 of 45 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 16 of 42 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| 2 strings | `list` | 21.2 µs ±1%, baseline | 22 µs ±1%, baseline | 23 µs ±1%, baseline |
-| 2 strings | `set` | 14.3 µs ±3%, 1.48× faster | 14.9 µs ±2%, 1.48× faster | 16.4 µs ±3%, 1.40× faster |
-| 10 strings | `list` | 61.2 µs ±1%, baseline | 61.9 µs ±1%, baseline | 65.5 µs ±1%, baseline |
-| 10 strings | `set` | 14 µs ±2%, 4.38× faster | 14.8 µs ±2%, 4.17× faster | 16.3 µs ±3%, 4.02× faster |
-| 100 strings | `list` | 478 µs ±1%, baseline | 478 µs ±1%, baseline | 508 µs ±13%, baseline |
-| 100 strings | `set` | 13.8 µs ±1%, 34.61× faster | 14.9 µs ±11%, 31.97× faster | 15.9 µs ±3%, 31.99× faster |
-| 100 strings | `set(items), built on each run` | 15 µs ±1%, 31.74× faster | 9.95 µs ±9%, 47.98× faster | 16.9 µs ±3%, 30.13× faster |
-| 2 strings, values split from a text | `list` | 41 µs ±0%, baseline | 38.5 µs ±8%, baseline | 52 µs ±2%, baseline |
-| 2 strings, values split from a text | `set` | 42.1 µs ±1%, 1.03× slower | 38.7 µs ±9%, within noise | 55.1 µs ±2%, 1.06× slower |
-| 10 strings, values split from a text | `list` | 81.8 µs ±1%, baseline | 83.4 µs ±1%, baseline | 93.3 µs ±2%, baseline |
-| 10 strings, values split from a text | `set` | 42.4 µs ±1%, 1.93× faster | 39.3 µs ±11%, 2.12× faster | 57.2 µs ±1%, 1.63× faster |
-| 2 enum members | `list` | 19.9 µs ±1%, baseline | 15.4 µs ±1%, baseline | 22.1 µs ±1%, baseline |
-| 2 enum members | `set` | 51.8 µs ±2%, 2.60× slower | 47.5 µs ±4%, 3.07× slower | 53.3 µs ±2%, 2.42× slower |
-| 2 enum members, written in place | `x in (Status.OPEN, Status.PAID)` | 34.2 µs ±1%, baseline | 27.8 µs ±2%, baseline | 36.2 µs ±1%, baseline |
-| 2 enum members, written in place | `x in {Status.OPEN, Status.PAID}` | 168 µs ±2%, 4.91× slower | 164 µs ±6%, 5.90× slower | 193 µs ±21%, 5.33× slower |
+| 2 strings | `list` | 272 µs ±1%, baseline | 223 µs ±2%, baseline | 302 µs ±1%, baseline |
+| 2 strings | `set` | 206 µs ±1%, 1.32× faster | 168 µs ±10%, 1.33× faster | 231 µs ±6%, 1.31× faster |
+| 10 strings | `list` | 678 µs ±3%, baseline | 645 µs ±11%, baseline | 761 µs ±15%, baseline |
+| 10 strings | `set` | 238 µs ±6%, 2.84× faster | 183 µs ±6%, 3.52× faster | 247 µs ±4%, 3.08× faster |
+| 100 strings | `list` | 4.8 ms ±1%, baseline | 4.75 ms ±1%, baseline | 5.24 ms ±14%, baseline |
+| 100 strings | `set` | 230 µs ±16%, 20.92× faster | 175 µs ±4%, 27.14× faster | 249 µs ±17%, 21.02× faster |
+| 2 strings, values split from a text | `list` | 571 µs ±4%, baseline | 540 µs ±15%, baseline | 662 µs ±2%, baseline |
+| 2 strings, values split from a text | `set` | 577 µs ±4%, within noise | 526 µs ±17%, within noise | 726 µs ±14%, within noise |
+| 10 strings, values split from a text | `list` | 1.11 ms ±24%, baseline | 961 µs ±5%, baseline | 1.16 ms ±17%, baseline |
+| 10 strings, values split from a text | `set` | 599 µs ±7%, 1.86× faster | 522 µs ±14%, 1.84× faster | 738 µs ±16%, 1.58× faster |
+| 2 enum members | `list` | 278 µs ±2%, baseline | 233 µs ±18%, baseline | 307 µs ±1%, baseline |
+| 2 enum members | `set` | 633 µs ±5%, 2.27× slower | 564 µs ±7%, 2.42× slower | 640 µs ±3%, 2.08× slower |
+| 2 enum members, written in place | `x in (Status.OPEN, Status.PAID)` | 405 µs ±0%, baseline | 341 µs ±11%, baseline | 445 µs ±6%, baseline |
+| 2 enum members, written in place | `x in {Status.OPEN, Status.PAID}` | 1.74 ms ±2%, 4.29× slower | 1.8 ms ±22%, 5.29× slower | 1.89 ms ±9%, 4.25× slower |
 
 Each run tests 10,000 values in random order, half of which are present.
 
