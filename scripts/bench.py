@@ -76,9 +76,11 @@ DEFAULT_BUILDS = ["gil", "jit", "ft"]
 # Reports what the interpreter is actually doing, not what was asked for. It runs the benchmark
 # once, because an extension without free-threading support turns the GIL back on when it loads.
 PROBE = """
-import json, platform, runpy, sys
+import json, os, platform, sys
 import pyperf, psutil
-bench = runpy.run_path(sys.argv[1])
+sys.path.insert(0, os.path.dirname(sys.argv[1]))
+import bench  # Not with runpy, because pickle has to find its functions and classes.
+bench = vars(bench)
 if not sys._is_gil_enabled():
     for variants in bench["CASES"].values() if "CASES" in bench else [bench["VARIANTS"]]:
         for func in variants.values():
@@ -95,8 +97,10 @@ print(json.dumps({
 # Runs each variant once to fill caches, then again with tracemalloc on. The collection in between
 # empties the free lists, which would otherwise hand out memory that tracemalloc doesn't see.
 PEAK_MEMORY = """
-import gc, json, runpy, sys, tracemalloc
-bench = runpy.run_path(sys.argv[1])
+import gc, json, os, sys, tracemalloc
+sys.path.insert(0, os.path.dirname(sys.argv[1]))
+import bench
+bench = vars(bench)
 peaks = []
 for case, variants in bench.get("CASES", {"": bench.get("VARIANTS")}).items():
     if bench["MEASURE_MEMORY"] is not True and case not in bench["MEASURE_MEMORY"]:
