@@ -3,7 +3,8 @@
 Usage: python program.py data/ (SPEC.md describes the input, the rules and the output)
 
 How it is made fast: several processes parse the events and compute the distances, and send back
-plain columns. The simulation runs in one process, and looks at the near warehouses first.
+plain columns. The simulation runs in one process, looks at the near warehouses first, and starts
+before all events are there: see `replay_while_reading`.
 Modules that take long to import (dataclasses, typing, pathlib, statistics) are avoided.
 """
 
@@ -13,13 +14,17 @@ import json
 import marshal
 import os
 import sys
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter, namedtuple
+from collections.abc import Iterator
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
+from fcntl import F_SETPIPE_SZ, fcntl
 from heapq import heappop, heappush
 from itertools import repeat
 from math import asin, cos, inf, radians, sin, sqrt
 from operator import attrgetter, itemgetter
+from signal import SIGKILL
 
 EARTH_RADIUS_KM = 6371.0
 TRUCK_KM_PER_HOUR = 60
@@ -30,8 +35,11 @@ MINUTE = 60 * SECOND
 HOUR = 60 * MINUTE
 CHANGE_KINDS = ("delivery", "return", "correction")
 ROWS_SHOWN = 10
-PROCESSES = 4
-BYTES_WORTH_A_PROCESS = 500_000  # below that, starting one takes longer than it saves
+PARSERS = 3  # processes, besides the one that simulates
+PIPE_BYTES = 1 << 20  # the most that Linux allows
+# A parsed part of this size fits into a pipe, so that no parser has to wait for the simulation.
+# A file that isn't larger is parsed without other processes.
+PART_BYTES = 700_000
 
 type Place = tuple[float, float]  # latitude and longitude in degrees
 type Event = Order | StockChange
@@ -305,11 +313,19 @@ def intern_text(value: object) -> object:
     return sys.intern(value) if type(value) is str else value
 
 
-def parse_part(path: str, start: int, end: int, warehouse_places: dict[str, Place]) -> tuple:
-    """Parse a part of the events into what `marshal` can send: see `build_events`."""
+def parse_part(
+    path: str,
+    start: int,
+    end: int,
+    warehouse_places: dict[str, Place],
+    routes: dict[Place, Route | None],
+) -> tuple:
+    """Parse a part of the events into what `marshal` can send: see `build_events`.
+
+    The `routes` that were found already are used again, and new ones are added.
+    """
     scan = json.JSONDecoder().scan_once  # what json.loads calls after some checks
     places = list(warehouse_places.values())
-    routes: dict[Place, Route | None] = {}
     skus: dict[str, str] = {}
     orders, order_times, changes, change_times = [], [], [], []
     order_positions, change_positions = [], []
@@ -391,42 +407,70 @@ def build_events(part: tuple) -> list[Event]:
     return list(map(events.__getitem__, by_time))
 
 
-def start_process(function, *arguments) -> tuple[int, int]:
-    """Run the function in a copy of this process. Return its id and a pipe with the result."""
-    reader, writer = os.pipe()
+def start_parser(
+    path: str, jobs: list[tuple[int, int, int]], number: int, places: dict[str, Place]
+) -> int:
+    """Parse every PARSERS-th part of the file in a copy of this process, and return its id.
+
+    Each job consists of the start and the end of a part, and of the pipe for the result.
+    """
     process = os.fork()
     if process:
-        os.close(writer)
-        return process, reader
+        return process
     status = 1
     try:
-        os.close(reader)
-        with open(writer, "wb") as pipe:
-            pipe.write(marshal.dumps(function(*arguments)))
+        for position, (_, _, writer) in enumerate(jobs):
+            if position % PARSERS != number:
+                os.close(writer)  # a pipe ends only when no process has it open
+        routes: dict[Place, Route | None] = {}
+        for start, end, writer in jobs[number::PARSERS]:
+            with open(writer, "wb", buffering=0) as pipe:
+                data = memoryview(marshal.dumps(parse_part(path, start, end, places, routes)))
+                while data:
+                    data = data[pipe.write(data) :]
         status = 0
     finally:
         os._exit(status)  # without the cleanup, which belongs to the first process
 
 
-def read_events(path: str, warehouses: dict[str, Warehouse]) -> tuple[list[Event], int]:
-    """Return the events in the order of their time, and the number of malformed lines."""
+def read_parts(path: str, warehouses: dict[str, Warehouse]) -> Iterator[tuple[list[Event], int]]:
+    """Yield the events of each part of the file by time, and the number of malformed lines."""
     places = {warehouse_id: warehouse.place for warehouse_id, warehouse in warehouses.items()}
     size = os.path.getsize(path)
-    count = min(PROCESSES, size // BYTES_WORTH_A_PROCESS + 1)
-    limits = [size * number // count for number in range(count + 1)]
-    others = [
-        start_process(parse_part, path, limits[number], limits[number + 1], places)
-        for number in range(1, count)
-    ]
-    parts = [parse_part(path, 0, limits[1], places)]
-    events = build_events(parts[0])
-    for process, reader in others:
-        with open(reader, "rb") as pipe:
-            parts.append(marshal.loads(pipe.read()))
-        os.waitpid(process, 0)
-        events += build_events(parts[-1])
+    if size <= PART_BYTES:
+        part = parse_part(path, 0, size, places, {})
+        yield build_events(part), part[-1]
+        return
+    jobs, readers = [], []
+    for start in range(0, size, PART_BYTES):
+        reader, writer = os.pipe()
+        with suppress(OSError):  # a smaller pipe works too
+            fcntl(writer, F_SETPIPE_SZ, PIPE_BYTES)
+        readers.append(reader)
+        jobs.append((start, min(start + PART_BYTES, size), writer))
+    processes = [start_parser(path, jobs, number, places) for number in range(PARSERS)]
+    for _, _, writer in jobs:
+        os.close(writer)
+    try:
+        for reader in readers:
+            with open(reader, "rb", buffering=0) as pipe:
+                part = marshal.loads(pipe.readall())
+            yield build_events(part), part[-1]
+    finally:  # also if the caller needs no more parts
+        for process in processes:
+            os.kill(process, SIGKILL)  # all that is needed has been read
+            os.waitpid(process, 0)
+
+
+def read_events(path: str, warehouses: dict[str, Warehouse]) -> tuple[list[Event], int]:
+    """Return the events in the order of their time, and the number of malformed lines."""
+    events: list[Event] = []
+    malformed = 0
+    for part, malformed_in_part in read_parts(path, warehouses):
+        events += part
+        malformed += malformed_in_part
     events.sort(key=attrgetter("time"))  # fast, because each part is sorted already
-    return events, sum(part[-1] for part in parts)
+    return events, malformed
 
 
 def read_warehouses(folder: str) -> dict[str, Warehouse]:
@@ -508,14 +552,50 @@ def describe_hours(movements: list[tuple[datetime, str, str, str, int]]) -> list
     return ["Busiest hours", *(f"  {hour:%Y-%m-%d %H:%M}: {n} units" for hour, n in busiest)]
 
 
+def replay_while_reading(path: str, simulation: Simulation) -> tuple[int, int] | None:
+    """Handle the events while the rest of the file is still being parsed.
+
+    The file is roughly in the order of time. So we guess that no later part has an event from
+    before the part that was read last, and handle what is older than that. Return the numbers of
+    events and malformed lines, or None if the guess was wrong and the simulation is useless.
+    """
+    handle, get_time = simulation.handle, attrgetter("time")
+    count = malformed = 0
+    waiting: list[Event] = []  # in the order of their time
+    handled_until = None
+    for part, malformed_in_part in read_parts(path, simulation.warehouses):
+        malformed += malformed_in_part
+        count += len(part)
+        if part:
+            newest = part[0].time
+            if handled_until is not None and newest < handled_until:
+                return None
+            waiting += part
+            waiting.sort(key=get_time)  # stable: at the same time, the position in the file counts
+            end = bisect_left(waiting, newest, key=get_time)
+            if end:
+                handled_until = waiting[end - 1].time
+                for event in waiting[:end]:
+                    handle(event)
+                del waiting[:end]
+    for event in waiting:
+        handle(event)
+    return count, malformed
+
+
 def main() -> None:
     gc.disable()  # nearly everything lives until the end, so there is nothing to collect
     folder = sys.argv[1]
+    path = os.path.join(folder, "events.jsonl")
     simulation = Simulation(read_warehouses(folder))
-    events, malformed = read_events(os.path.join(folder, "events.jsonl"), simulation.warehouses)
-    for event in events:
-        simulation.handle(event)
-    report = [f"Events: {len(events)}, and {malformed} malformed", *describe_orders(simulation)]
+    counts = replay_while_reading(path, simulation)
+    if counts is None:  # start again, with all events in their order
+        simulation = Simulation(read_warehouses(folder))
+        events, malformed = read_events(path, simulation.warehouses)
+        for event in events:
+            simulation.handle(event)
+        counts = len(events), malformed
+    report = [f"Events: {counts[0]}, and {counts[1]} malformed", *describe_orders(simulation)]
     report += describe_warehouses(simulation) + describe_hours(simulation.movements)
     print("\n".join(report), flush=True)
     os._exit(0)  # skips freeing several hundred thousand objects one by one
