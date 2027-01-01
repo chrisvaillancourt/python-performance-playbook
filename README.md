@@ -20,6 +20,8 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 
 ## Techniques
 
+<!-- table: Techniques -->
+
 | Topic | Technique | Reach for it when |
 |---|---|---|
 | Profiling | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) | Anything is slow and you don't know where the time goes |
@@ -105,6 +107,8 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Old advice | [`append` loops](techniques/old-advice/append-loops/README.md) | You consider turning loops into comprehensions |
 | Old advice | [Small idioms](techniques/old-advice/small-idioms/README.md) | You wonder about `{}` against `dict()` and the like |
 
+<!-- end -->
+
 What to cover next is in [BACKLOG.md](BACKLOG.md).
 
 ## Run a benchmark
@@ -114,6 +118,8 @@ uv python install 3.15 3.15t 3.14   # 3.14 only for the notes that compare with 
 uv run scripts/bench.py techniques/bytes/take-bytes                   # all three builds, a few minutes
 uv run scripts/bench.py techniques/bytes/take-bytes --min-time 0.05   # shorter timings, for many cases
 uv run scripts/bench.py techniques/bytes/take-bytes --fast            # rough numbers while iterating
+uv run scripts/bench.py techniques/bytes/* --write --skip-done        # a batch, with the tables written into the notes
+uv run scripts/bench.py techniques/bytes/take-bytes --history         # the ratios of all runs so far
 ```
 
 Numbers depend on the machine. Compare variants within one table, never times across tables.
@@ -126,9 +132,15 @@ Numbers depend on the machine. Compare variants within one table, never times ac
    releases.astral.sh
    docs.python.org
    peps.python.org
+   sqlite.org
+   docs.cython.org
+   mypyc.readthedocs.io
+   numba.readthedocs.io
+   cffi.readthedocs.io
+   pyperf.readthedocs.io
    ```
 
-   uv downloads Python 3.15 from the first one. The other two hold the documentation. None of them is on the default list.
+   uv downloads Python 3.15 from the first one. The others hold the documentation that the notes link to. None of them is on the default list.
 2. Make sure the [Claude GitHub App](https://github.com/apps/claude) can access this repository.
 3. Start a session at [claude.ai/code](https://claude.ai/code), or from this folder:
 

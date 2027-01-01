@@ -3,8 +3,18 @@
     uv run scripts/bench.py techniques/bytes/take-bytes
     uv run scripts/bench.py techniques/bytes/take-bytes --build gil --build jit
     uv run scripts/bench.py techniques/bytes/take-bytes --fast     # rough, for iterating
+    uv run scripts/bench.py techniques/io/* --min-time 0.05 --write --skip-done    # a batch
+    uv run scripts/bench.py techniques/bytes/take-bytes --history  # the ratios of all runs so far
 
-Builds run one after another, never in parallel, so they don't disturb each other's timings.
+Builds and techniques run one after another, never in parallel, so they don't disturb each other's
+timings. A second bench.py waits until the first one has finished.
+
+Every run is added to runs/<topic>/<name>.jsonl, with one time for each process that pyperf
+started. So a later run can be compared with it, also when its table wasn't published.
+
+The timings of a shared machine are worthless while other programs use it. The script tests that
+with a fixed loop before it starts, and the line above the table says how many timings vary by more
+than 10%. Use --wait-for-calm to let it wait for a better moment.
 
 A bench.py defines VARIANTS, or CASES to repeat the comparison for several inputs. It may also set:
 
@@ -18,18 +28,28 @@ Packages it needs go in inline script metadata (PEP 723) at the top of the file.
 """
 
 import argparse
+import fcntl
+import hashlib
 import json
 import os
 import platform
 import runpy
+import statistics
 import subprocess
 import sys
 import tempfile
+import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pyperf
+
+ROOT = Path(__file__).resolve().parent.parent
+RUNS = ROOT / "runs"
+NOISY = 0.10  # A timing that varies by more than this is called noisy.
 
 
 @dataclass(frozen=True)
@@ -76,6 +96,20 @@ for variants in bench["CASES"].values() if "CASES" in bench else [bench["VARIANT
         tracemalloc.stop()
 print(json.dumps(peaks))
 """
+
+
+# A loop that always does the same work, so that its time shows how busy the machine is.
+FIXED_LOOP = """
+import time
+times = []
+for _ in range(10):
+    start = time.perf_counter()
+    for i in range(200_000):
+        pass
+    times.append(time.perf_counter() - start)
+print(*times)
+"""
+MEMORY_TITLE = "Peak memory allocated by one call, from `tracemalloc`:"
 
 
 def python_command(build: Build, bench: Path) -> list[str]:
@@ -177,7 +211,7 @@ def build_rows(results: dict[Build, list[pyperf.Benchmark]]) -> list[list[str]]:
     for build, items in results.items():
         for item in items:
             verdict = "baseline" if item is items[0] else compare(items[0], item)
-            timing = f"{format_time(item.mean())} ±{item.stdev() / item.mean():.0%}"
+            timing = f"{format_time(item.mean())} ±{spread(item):.0%}"
             rows.append([build.label, f"`{item.get_name()}`", timing, verdict])
     return rows
 
@@ -200,33 +234,195 @@ def case_rows(results: dict[Build, list[pyperf.Benchmark]], across: bool) -> lis
                 continue
             base = first if across else baselines.setdefault((build, case), item)
             verdict = "baseline" if item is base else compare(base, item)
-            cells.append(f"{format_time(item.mean())} ±{item.stdev() / item.mean():.0%}, {verdict}")
+            cells.append(f"{format_time(item.mean())} ±{spread(item):.0%}, {verdict}")
         rows.append([*([case] if case else []), f"`{variant}`", *cells])
     return rows
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("technique", type=Path, help="folder that holds bench.py")
-    parser.add_argument("--build", action="append", choices=BUILDS, help="default: what it needs")
-    effort = parser.add_mutually_exclusive_group()
-    effort.add_argument("--fast", action="store_true", help="rough numbers; don't publish them")
-    effort.add_argument(
-        "--min-time",
-        type=float,
-        help="shortest timing in seconds (default: 0.1); 0.05 halves a run",
-    )
-    args = parser.parse_args()
+def machine_noise(processes: int = 8) -> float:
+    """Return how much slower a slow round of a fixed loop is than the fastest one.
 
-    bench = args.technique / "bench.py"
-    if not bench.is_file():
-        parser.error(f"{bench} does not exist")
-    settings = runpy.run_path(str(bench))
+    One round in ten may be slower still, because every machine has a hiccup now and then.
+    """
+    times: list[float] = []
+    for _ in range(processes):
+        command = [sys.executable, "-c", FIXED_LOOP]
+        result = subprocess.run(command, capture_output=True, text=True, check=True)
+        times += map(float, result.stdout.split())
+    return sorted(times)[len(times) * 9 // 10] / min(times) - 1
+
+
+def check_machine(wait_minutes: float) -> float:
+    """Warn if the machine is busy, after waiting up to some minutes for a calm moment."""
+    end = time.monotonic() + wait_minutes * 60
+    while (noise := machine_noise()) > 2 * NOISY and time.monotonic() < end:
+        print(f"the machine is busy (a fixed loop varies by {noise:.0%}), waiting", file=sys.stderr)
+        time.sleep(20)
+    if noise > 2 * NOISY:
+        print(
+            f"warning: a fixed loop varies by {noise:.0%}. Is something running?", file=sys.stderr
+        )
+    return noise
+
+
+@contextmanager
+def only_one() -> Generator[None]:
+    """Let other runs of this script wait, because two benchmarks at once spoil each other."""
+    with open(Path(tempfile.gettempdir()) / "playbook-bench.lock", "w") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("waiting for another benchmark to finish", file=sys.stderr)
+            fcntl.flock(file, fcntl.LOCK_EX)
+        yield
+
+
+def name_of(technique: Path) -> str:
+    return "/".join(technique.resolve().parts[-2:])
+
+
+def fingerprint(bench: Path) -> str:
+    return hashlib.sha256(bench.read_bytes()).hexdigest()[:12]
+
+
+def process_times(item: pyperf.Benchmark) -> list[float]:
+    """Return the middle time of each process, with four digits."""
+    runs = [run.values for run in item.get_runs() if run.values]
+    return [float(f"{statistics.median(values):.4g}") for values in runs]
+
+
+def save_run(
+    technique: Path,
+    kind: str,
+    noise: float,
+    versions: dict[Build, str],
+    results: dict[Build, list[pyperf.Benchmark]],
+) -> None:
+    rows = []
+    for build, items in results.items():
+        for item in items:
+            case, variant = labels(item)
+            row = {"build": build.label, "python": versions[build], "case": case}
+            rows.append(row | {"variant": variant, "times": process_times(item)})
+    run = {
+        "finished": f"{datetime.now(UTC):%Y-%m-%dT%H:%MZ}",
+        "kind": kind,
+        "machine": machine(),
+        "noise": round(noise, 2),
+        "bench": fingerprint(technique / "bench.py"),
+        "rows": rows,
+    }
+    file = (RUNS / name_of(technique)).with_suffix(".jsonl")
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with open(file, "a", encoding="utf-8") as lines:
+        lines.write(json.dumps(run, ensure_ascii=False) + "\n")
+
+
+def load_runs(technique: Path) -> list[dict]:
+    """Return the runs of a benchmark as it is now. Changing bench.py starts a new history."""
+    file = (RUNS / name_of(technique)).with_suffix(".jsonl")
+    if not file.exists():
+        return []
+    runs = [json.loads(line) for line in file.read_text("utf-8").splitlines()]
+    return [run for run in runs if run["bench"] == fingerprint(technique / "bench.py")]
+
+
+def history(technique: Path, across: bool) -> str:
+    """Show the ratio of each variant to its baseline in every run, the oldest first."""
+    runs = load_runs(technique)
+    ratios: dict[tuple[str, str, str], list[str]] = {}
+    for run in runs:
+        baselines: dict[tuple[str, str], float] = {}
+        for row in run["rows"]:
+            middle = statistics.median(row["times"])
+            key = (row["case"], row["variant"] if across else row["build"])
+            base = baselines.setdefault(key, middle)
+            cells = ratios.setdefault((row["case"], row["variant"], row["build"]), [])
+            cells.append("baseline" if base == middle else f"{base / middle:.2f}×")
+    rows = [
+        [case, f"`{variant}`", build, ", ".join(dict.fromkeys(cells))]
+        for (case, variant, build), cells in ratios.items()
+    ]
+    when = ", ".join([f"{run['finished']} ({run['kind']})" for run in runs])
+    title = f"Runs of this benchmark: {when or 'none yet'}"
+    above_one = "Above 1× the variant is faster than its baseline."
+    return f"{title}\n{above_one}\n\n{table(['Case', 'Variant', 'Build', 'Ratios'], rows)}"
+
+
+def put_into_note(note: str, report: str) -> str:
+    """Replace the output of an earlier run under `## Results`, and keep the text after it."""
+    heading = "\n## Results\n"
+    if heading not in note:
+        raise ValueError("the note has no heading `## Results`")
+    before, _, after = note.partition(heading)
+    lines = after.split("\n")
+    start = next((i for i, line in enumerate(lines) if line.startswith("CPython 3.")), None)
+    if start is None:
+        return f"{before}{heading}\n{report.strip()}\n{after}"
+    end = start
+    for i, line in enumerate(lines[start:], start):
+        if line.startswith("|"):
+            end = i
+        elif line not in ("", MEMORY_TITLE) and i > start:
+            break
+    return "\n".join(
+        [before + heading.rstrip("\n"), *lines[:start], report.strip(), *lines[end + 1 :]]
+    )
+
+
+def machine() -> str:
+    cores = os.process_cpu_count()
+    return f"{cpu_name()}, {cores} cores, {platform.system()} {platform.machine()}"
+
+
+def spread(item: pyperf.Benchmark) -> float:
+    return item.stdev() / item.mean()
+
+
+def describe(
+    settings: dict,
+    kind: str,
+    versions: dict[Build, str],
+    results: dict[Build, list[pyperf.Benchmark]],
+) -> str:
+    """Return the line about the machine and the tables, ready to paste into the note."""
     across = "BUILDS" in settings
+    items = [item for items in results.values() for item in items]
+    noisy = sum([spread(item) > NOISY for item in items])
+    python = ", ".join(sorted(set(versions.values())))
+    intro = f"CPython {python} on {machine()}. {date.today()}, {kind}."
+    if noisy:
+        verb = "varies" if noisy == 1 else "vary"
+        intro += f" {noisy} of {len(items)} timings {verb} by more than {NOISY:.0%}."
+    build_labels = [build.label for build in results]
+    names = [labels(item) for item in next(iter(results.values()))]
+    lead = ["Case", "Variant"] if names[0][0] else ["Variant"]
+    if across or names[0][0]:
+        timings = table([*lead, *build_labels], case_rows(results, across))
+    else:
+        header = ["Build", "Variant", "Mean ± std dev", "Against baseline"]
+        timings = table(header, build_rows(results))
+    return f"{intro}\n\n{timings}"
+
+
+def describe_memory(
+    bench: Path, builds: list[Build], results: dict[Build, list[pyperf.Benchmark]]
+) -> str:
+    names = [labels(item) for item in results[builds[0]]]
+    peaks = zip(*(measure_memory(build, bench) for build in builds), strict=True)
+    rows = [
+        [*([case] if case else []), f"`{variant}`", *map(format_size, sizes)]
+        for (case, variant), sizes in zip(names, peaks, strict=True)
+    ]
+    lead = ["Case", "Variant"] if names[0][0] else ["Variant"]
+    return f"{MEMORY_TITLE}\n\n{table([*lead, *[build.label for build in builds]], rows)}"
+
+
+def run_technique(technique: Path, args: argparse.Namespace) -> None:
+    bench = technique / "bench.py"
+    settings = runpy.run_path(str(bench))
     names = args.build or settings.get("BUILDS", DEFAULT_BUILDS)
     builds = [BUILDS[name] for name in names]
-    versions = {build: probe(build, bench) for build in builds}
-
     if args.fast:
         options, kind = ["--fast"], "rough (`--fast`)"
     elif args.min_time:
@@ -235,37 +431,80 @@ def main() -> None:
     else:
         options, kind = [], "full run"
 
+    if args.skip_done:
+        wanted = {build.label for build in builds}
+        for run in load_runs(technique):
+            if run["kind"] == kind and wanted <= {row["build"] for row in run["rows"]}:
+                print(f"{name_of(technique)}: done on {run['finished']}", file=sys.stderr)
+                return
+
+    noise = check_machine(args.wait_for_calm)
+    versions = {build: probe(build, bench) for build in builds}
     results = {}
     for build in builds:
-        print(f"measuring {build.label} ({versions[build]})", file=sys.stderr)
+        print(f"{name_of(technique)}: {build.label} ({versions[build]})", file=sys.stderr)
         results[build] = measure(build, bench, options)
+    save_run(technique, kind, noise, versions, results)
 
-    cores = os.process_cpu_count()
-    where = f"{cpu_name()}, {cores} cores, {platform.system()} {platform.machine()}"
-    print(
-        f"CPython {', '.join(sorted(set(versions.values())))} on {where}. {date.today()}, {kind}.\n"
-    )
-    build_labels = [build.label for build in builds]
-    names = [labels(item) for item in results[builds[0]]]
-    lead = ["Case", "Variant"] if names[0][0] else ["Variant"]
-    if across or names[0][0]:
-        print(table([*lead, *build_labels], case_rows(results, across)))
-    else:
-        print(
-            table(
-                ["Build", "Variant", "Mean ± std dev", "Against baseline"],
-                build_rows(results),
-            )
-        )
-
+    report = describe(settings, kind, versions, results)
     if settings.get("MEASURE_MEMORY"):
-        peaks = zip(*(measure_memory(build, bench) for build in builds), strict=True)
-        rows = [
-            [*([case] if case else []), f"`{variant}`", *map(format_size, sizes)]
-            for (case, variant), sizes in zip(names, peaks, strict=True)
-        ]
-        print("\nPeak memory allocated by one call, from `tracemalloc`:\n")
-        print(table([*lead, *build_labels], rows))
+        report += "\n\n" + describe_memory(bench, builds, results)
+    print(report)
+    if args.write:
+        note = technique / "README.md"
+        note.write_text(put_into_note(note.read_text("utf-8"), report), "utf-8")
+        print(f"wrote the table into {note}. Now check the numbers in the text", file=sys.stderr)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("techniques", type=Path, nargs="+", help="folders that hold a bench.py")
+    parser.add_argument("--build", action="append", choices=BUILDS, help="default: what it needs")
+    effort = parser.add_mutually_exclusive_group()
+    effort.add_argument("--fast", action="store_true", help="rough numbers; don't publish them")
+    effort.add_argument(
+        "--min-time",
+        type=float,
+        help="shortest timing in seconds (default: 0.1); 0.05 halves a run",
+    )
+    parser.add_argument("--write", action="store_true", help="put the table into the README.md")
+    parser.add_argument(
+        "--skip-done",
+        action="store_true",
+        help="skip a technique if runs/ has such a run of the same bench.py",
+    )
+    parser.add_argument(
+        "--wait-for-calm",
+        type=float,
+        default=0,
+        metavar="MINUTES",
+        help="wait up to this long before each technique if the machine is busy",
+    )
+    parser.add_argument("--history", action="store_true", help="only show the runs so far")
+    args = parser.parse_args()
+    for technique in args.techniques:
+        if not (technique / "bench.py").is_file():
+            parser.error(f"{technique / 'bench.py'} does not exist")
+    if args.write and args.fast:
+        parser.error("don't publish rough numbers: leave out --fast or --write")
+
+    if args.history:
+        for technique in args.techniques:
+            settings = runpy.run_path(str(technique / "bench.py"))
+            print(f"# {name_of(technique)}\n\n{history(technique, 'BUILDS' in settings)}\n")
+        return
+
+    failed = []
+    with only_one():
+        for technique in args.techniques:
+            try:
+                run_technique(technique, args)
+            except (subprocess.CalledProcessError, SystemExit) as error:
+                # One broken benchmark shouldn't cost the rest of a long batch.
+                print(f"{name_of(technique)} failed: {error}", file=sys.stderr)
+                failed.append(name_of(technique))
+    if failed:
+        sys.exit(f"failed: {', '.join(failed)}")
 
 
 if __name__ == "__main__":
