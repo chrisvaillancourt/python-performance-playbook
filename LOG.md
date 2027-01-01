@@ -11,3 +11,7 @@ Times are the median of 15 runs of the whole program on data/, started without u
 - Fewer calls for each line of an order, and whole numbers for the durations and hours in the report: 232 -> 227 ms (with `-I -S`), kept
 - Wrote `ship` out inside `ship_from_best` to save a call: 131 -> 130 ms for the replay alone, within noise, not kept
 - An order that must wait is compared with all warehouses in one loop, and only those with the most units get a cost: 141 -> 132 ms for the replay alone, kept
+- Blocks of 100, 150, 200 and 450 kB again, and 15 minutes held back in place of 30: 226 -> 224 to 227 ms, within noise, not kept
+- `PYTHON_JIT=1` and `PYTHONMALLOC=mimalloc` again: 225 -> 223 and 226 ms, within noise, not kept
+- The options `-I -S`, which skip the import of site: 225 -> 223 ms, kept in RUN.txt
+- Final check, taking turns with the original: 1543 -> 226 ms. The output is the same on data/ and on 29 other inputs (other seeds and sizes, scarce stock, shuffled, empty, `\r` line breaks)
