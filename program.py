@@ -3,8 +3,8 @@
 Usage: python program.py data/ (SPEC.md describes the input, the rules and the output)
 
 How it is made fast: child processes parse blocks of the events while this process already
-simulates those that are known. All times are whole microseconds since 1970 inside the program;
-the classes accept and return datetimes. Records are tuples, since these can be sent between
+simulates those that are known. All times are whole microseconds since 1970 inside the program,
+as floats, which are faster than integers of this size. The classes accept and return datetimes. Records are tuples, since these can be sent between
 processes with marshal. The events from a file stay plain tuples, which equal an Order or a
 StockChange with the same fields. Slow imports are avoided.
 """
@@ -29,7 +29,7 @@ EARTH_RADIUS_KM = 6371.0
 TRUCK_KM_PER_HOUR = 60
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 MICROSECOND = timedelta(microseconds=1)
-SECOND = 1_000_000
+SECOND = 1_000_000.0
 MINUTE = 60 * SECOND
 HOUR = 60 * MINUTE
 CHANGE_KINDS = ("delivery", "return", "correction")
@@ -53,8 +53,10 @@ KM_PER_BACKLOG_MINUTE = (0.5, 2.0)  # how much farther we drive to avoid a minut
 UNITS_LEFT = (2, 0)  # units of each product that such an order must leave in the warehouse
 
 
-def to_microseconds(time: datetime) -> int:
-    return (time - EPOCH) // MICROSECOND
+def to_microseconds(time: datetime) -> float:
+    """Return the time as a float, or as an integer where a float isn't exact (after 2255)."""
+    exact = (time - EPOCH) // MICROSECOND
+    return number if (number := float(exact)) == exact else exact
 
 
 class Order(tuple):
@@ -225,7 +227,7 @@ class Simulation:
         self.movements: list[StockChange] = []
         self.shipments: list[Shipment] = []
         self.canceled: list[Order] = []
-        self.expirations: list[tuple[int, str, str]] = []
+        self.expirations: list[tuple[float, str, str]] = []
 
     def handle(self, event: Event) -> None:
         now = event[0]
@@ -247,7 +249,7 @@ class Simulation:
             sequence = self.sequences[positions] = [warehouses[p] for p in positions]
         return zip(distances, sequence)
 
-    def ship_from_best(self, order: Order, now: int) -> bool:
+    def ship_from_best(self, order: Order, now: float) -> bool:
         """Ship the order if any warehouse has all of it, and return whether one had."""
         service = order[4]
         lines = order[5].items()
@@ -280,7 +282,7 @@ class Simulation:
         self.ship(order, best, best_distance, now)
         return True
 
-    def ship(self, order: Order, warehouse: Warehouse, distance: float, now: int) -> None:
+    def ship(self, order: Order, warehouse: Warehouse, distance: float, now: float) -> None:
         free, warehouse_id, lines = warehouse.free, warehouse.id, order[5]
         movements = self.movements
         for sku, quantity in lines.items():
@@ -311,7 +313,7 @@ class Simulation:
         for sku in order[5]:
             self.serve_waiting(warehouse, sku, now)
 
-    def serve_waiting(self, warehouse: Warehouse, sku: str, now: int) -> None:
+    def serve_waiting(self, warehouse: Warehouse, sku: str, now: float) -> None:
         """Reserve available units of a product for the waiting orders, the oldest first."""
         if sku not in warehouse.waiting_for:
             return
@@ -332,7 +334,7 @@ class Simulation:
                         distance = next(d for d, w in self.rank(order) if w is warehouse)
                         self.ship(order, warehouse, distance, now)
 
-    def expire_reservations(self, now: int) -> None:
+    def expire_reservations(self, now: float) -> None:
         """Give orders that have waited too long a last chance elsewhere, or cancel them."""
         while self.expirations and self.expirations[0][0] <= now:
             expiration, order_id, warehouse_id = heappop(self.expirations)
@@ -656,7 +658,7 @@ def describe_orders(simulation: Simulation) -> list[str]:
     return lines
 
 
-def median_minutes(durations: list[int]) -> float:
+def median_minutes(durations: list[float]) -> float:
     durations.sort()
     middle = len(durations) // 2
     if len(durations) % 2:
@@ -665,7 +667,7 @@ def median_minutes(durations: list[int]) -> float:
 
 
 def describe_warehouses(simulation: Simulation) -> list[str]:
-    durations: dict[str, list[int]] = {name: [] for name in simulation.warehouses}
+    durations: dict[str, list[float]] = {name: [] for name in simulation.warehouses}
     for order, warehouse_id, arrival in simulation.shipments:
         durations[warehouse_id].append(arrival - order[0])
     units = {kind: dict.fromkeys(simulation.warehouses, 0) for kind in CHANGE_KINDS}
@@ -688,7 +690,7 @@ def describe_warehouses(simulation: Simulation) -> list[str]:
 
 
 def describe_hours(movements: list[StockChange]) -> list[str]:
-    units: dict[int, int] = {}
+    units: dict[float, int] = {}
     quantities = list(map(itemgetter(4), movements))
     # The movements are in the order of time, so those of an hour follow each other.
     start = 0

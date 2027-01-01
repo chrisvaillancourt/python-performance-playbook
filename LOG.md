@@ -7,3 +7,5 @@ Times are the median of whole runs on data/ including `uv run`, in seconds. One 
 - Python 3.15t with three parser threads and queues instead of processes and marshal, as nothing has to be copied: before 0.283, after 0.346, because the simulation slows down when other threads own its objects. Not kept.
 - Events stay the plain tuples that marshal returns, customers are written once per block, and the report gets shipped units from the stock balance and hours by bisection instead of loops over all movements: before 0.281, after 0.263. Kept.
 - The parsers start before stock.csv is read, and the choice of a warehouse to wait in is a plain loop that rounds costs only for warehouses with the most units: before 0.263, after 0.255. Kept.
+- Results in shared memory instead of through the pipes, to save copies: before 0.252, after 0.252. Not kept, as it needs more code.
+- Times as floats instead of integers that need two digits inside Python, for which comparing, adding and sorting are slower: before 0.252, after 0.242. Kept.
