@@ -23,7 +23,7 @@ from math import asin, cos, radians, sin, sqrt
 from operator import attrgetter, itemgetter
 from sys import intern  # Equal interned strings are one object, which makes dicts faster.
 
-EARTH_RADIUS_KM = 6371.0
+EARTH_DIAMETER_KM = 2 * 6371.0
 TRUCK_KM_PER_HOUR = 60
 NO_TIME = timedelta()
 MINUTE = timedelta(minutes=1)
@@ -130,19 +130,20 @@ class Warehouse:
 
 
 def to_site(place: Place) -> tuple[float, float, float]:
-    """Return latitude and longitude in radians, and the cosine of the latitude."""
+    """Return half the latitude and half the longitude in radians, and the latitude's cosine."""
     phi = radians(place[0])
-    return phi, radians(place[1]), cos(phi)
+    return phi / 2, radians(place[1]) / 2, cos(phi)
 
 
 def distances_km(sites: list[tuple[float, float, float]], place: Place) -> list[float]:
     """Return the lengths of the great circles between the sites (see to_site) and a place."""
-    phi2, lambda2, cos_phi2 = to_site(place)
+    half_phi2, half_lambda2, cos_phi2 = to_site(place)
     return [
-        2 * EARTH_RADIUS_KM * asin(sqrt(
-            sin((phi2 - phi1) / 2) ** 2 + cos_phi1 * cos_phi2 * sin((lambda2 - lambda1) / 2) ** 2
+        EARTH_DIAMETER_KM * asin(sqrt(
+            sin(half_phi2 - half_phi1) ** 2
+            + cos_phi1 * cos_phi2 * sin(half_lambda2 - half_lambda1) ** 2
         ))
-        for phi1, lambda1, cos_phi1 in sites
+        for half_phi1, half_lambda1, cos_phi1 in sites
     ]  # fmt: skip
 
 
@@ -174,13 +175,16 @@ class Simulation:
         self.routes: dict[Place, Route] = {}  # may be filled in advance, see read_events
 
     def handle(self, event: Event) -> None:
-        if self.expirations and self.expirations[0][0] <= event.time:
-            self.expire_reservations(event.time)
+        time = event.time
+        if self.expirations and self.expirations[0][0] <= time:
+            self.expire_reservations(time)
         if isinstance(event, StockChange):
             self.change_stock(event)
-        elif event.id not in self.order_ids:
-            self.order_ids.add(event.id)
-            if not self.ship_from_best(event, event.time):
+            return
+        order_id = event.id
+        if order_id not in self.order_ids:
+            self.order_ids.add(order_id)
+            if not self.ship_from_best(event, time):
                 self.reserve(event)
 
     def route(self, place: Place) -> Route:
@@ -192,7 +196,7 @@ class Simulation:
         """Ship the order if any warehouse has all of it, and return whether one had."""
         _, _, _, place, service, lines = order
         _, _, km_per_backlog_minute, units_left = service
-        needs = [(sku, quantity + units_left) for sku, quantity in lines.items()]
+        needs = lines.items()
         warehouses = self.warehouses
         best = None
         best_cost = limit = float("inf")
@@ -201,8 +205,8 @@ class Simulation:
                 break  # All others are even farther away, and the cost is at least the distance.
             warehouse = warehouses[warehouse_id]
             free = warehouse.free
-            for sku, needed in needs:
-                if free.get(sku, 0) < needed:
+            for sku, quantity in needs:
+                if free.get(sku, 0) - units_left < quantity:
                     break
             else:
                 cost = distance  # from here on like Warehouse.cost
@@ -555,19 +559,21 @@ def describe_orders(simulation: Simulation) -> list[str]:
     return lines
 
 
-def median(values: list[float]) -> float:
-    values = sorted(values)
-    middle = len(values) // 2
-    return values[middle] if len(values) % 2 else (values[middle - 1] + values[middle]) / 2
+def median_minutes(durations: list[timedelta]) -> float:
+    ordered = sorted(durations, key=timedelta.total_seconds)  # Floats are compared faster.
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[middle] / MINUTE
+    return (ordered[middle - 1] / MINUTE + ordered[middle] / MINUTE) / 2
 
 
 def describe_warehouses(simulation: Simulation) -> list[str]:
     lines = ["Warehouses"]
     for warehouse_id, warehouse in sorted(simulation.warehouses.items()):
-        minutes = [duration / MINUTE for duration in warehouse.durations]
-        typical = f"{median(minutes):.0f} min" if minutes else "-"
+        durations = warehouse.durations
+        typical = f"{median_minutes(durations):.0f} min" if durations else "-"
         moved = ", ".join(f"{kind} {n:+}" for kind, n in warehouse.moved.items())
-        lines.append(f"  {warehouse_id}: {len(minutes)} orders, median {typical}")
+        lines.append(f"  {warehouse_id}: {len(durations)} orders, median {typical}")
         lines.append(f"    {moved}, stock at the end {warehouse.stock.total()}")
     return lines
 

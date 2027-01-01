@@ -4,3 +4,4 @@ Fri Jan  1 06:22:53 UTC 2027
 - Interned skus and ids, movements and durations added up by warehouse while shipping, hours found by bisection: 1730 -> 1420 ms. Kept.
 - Three child processes send their results in rounds over larger pipes while the parent parses a smaller part, so that it can rebuild events meanwhile: 1420 -> 1160 ms. Kept.
 - Tried the environment variables PYTHON_JIT=1 (1920 ms instead of 1550), PYTHONMALLOC=malloc (1980) and the options -S -E (no clear difference). Not kept.
+- Shortcuts in the loops (no list of needs, one access to the time, median by sorting floats) and half angles computed once for each place: 1160 -> about 1070 ms, close to the noise of +-10 %. Kept, compared with the original on 164 random inputs.
