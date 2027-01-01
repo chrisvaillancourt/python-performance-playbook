@@ -34,7 +34,9 @@ SECOND = 1_000_000  # Inside the simulation, times are integers, in microseconds
 MINUTE = 60 * SECOND
 HOUR = 60 * MINUTE
 CHANGE_KINDS = ("delivery", "return", "correction")
+MOVEMENT_KINDS = (*CHANGE_KINDS, "shipment")
 ROWS_SHOWN = 10
+ROUNDING_MARGIN = 0.002  # Costs that differ by more than this differ also when rounded.
 PARSERS = 3  # processes, besides the one that simulates
 PIPE_BYTES = 1 << 20  # the most that Linux allows
 # A parsed part of this size fits into a pipe, so that no parser has to wait for the simulation.
@@ -96,6 +98,7 @@ class Warehouse:
         self.place = place
         self.seconds_per_line = seconds_per_line
         self.busy_until = -inf
+        self.units_moved = dict.fromkeys(MOVEMENT_KINDS, 0)
         self.stock: Counter[str] = Counter() if stock is None else stock
         self.reserved: Counter[str] = Counter()
         self.waiting: dict[str, Order] = {}
@@ -162,17 +165,18 @@ class Simulation:
         best, best_cost, best_distance = None, inf, inf
         distances, ranking = order.plan[1]
         for distance, position in zip(distances, ranking):
-            # The others are farther, and a backlog only adds to the cost. The margin is for
-            # the rounding of the cost.
-            if distance > best_cost + 0.001:
+            # The others are farther, and a backlog only adds to the cost.
+            if distance > best_cost + ROUNDING_MARGIN:
                 break
             warehouse = warehouses[position]
             cost = distance
             if warehouse.busy_until > now_us:
                 cost += (warehouse.busy_until - now_us) / MINUTE * km_per_backlog_minute
-            cost = round(cost, 3)
-            if cost > best_cost or (cost == best_cost and warehouse.id > best.id):
-                continue
+            # round() is slow, so it is called only if it can change the result.
+            if cost >= best_cost - ROUNDING_MARGIN:
+                rounded, best_rounded = round(cost, 3), round(best_cost, 3)
+                if rounded > best_rounded or (rounded == best_rounded and warehouse.id > best.id):
+                    continue
             stock, reserved = warehouse.stock, warehouse.reserved
             for sku, quantity in needs:
                 if stock.get(sku, 0) - reserved.get(sku, 0) - units_left < quantity:
@@ -189,9 +193,12 @@ class Simulation:
     ) -> None:
         lines = order.lines
         warehouse_id, stock, movements = warehouse.id, warehouse.stock, self.movements
+        units = 0
         for sku, quantity in lines.items():
             stock[sku] -= quantity
             movements.append((now, "shipment", warehouse_id, sku, -quantity))
+            units += quantity
+        warehouse.units_moved["shipment"] -= units
         ready = warehouse.busy_until
         if ready < now_us:
             ready = now_us
@@ -278,6 +285,7 @@ class Simulation:
         if quantity < 0:
             quantity = max(quantity, warehouse.reserved.get(sku, 0) - in_stock)
         stock[sku] = in_stock + quantity
+        warehouse.units_moved[kind] += quantity
         self.movements.append((time, kind, warehouse_id, sku, quantity))
         self.serve_waiting(warehouse, sku, time)
 
@@ -525,12 +533,9 @@ def describe_warehouses(simulation: Simulation) -> list[str]:
     times: dict[str, list[int]] = {name: [] for name in simulation.warehouses}
     for _, warehouse_id, duration in simulation.shipments:
         times[warehouse_id].append(duration)
-    units = {(name, k): 0 for name in simulation.warehouses for k in (*CHANGE_KINDS, "shipment")}
-    for _, kind, warehouse_id, _, quantity in simulation.movements:
-        units[warehouse_id, kind] += quantity
     lines = ["Warehouses"]
     for warehouse_id, warehouse in sorted(simulation.warehouses.items()):
-        moved = ", ".join(f"{k} {units[warehouse_id, k]:+}" for k in (*CHANGE_KINDS, "shipment"))
+        moved = ", ".join(f"{kind} {units:+}" for kind, units in warehouse.units_moved.items())
         taken = times[warehouse_id]
         typical = f"{median_minutes(taken):.0f} min" if taken else "-"
         lines.append(f"  {warehouse_id}: {len(taken)} orders, median {typical}")
