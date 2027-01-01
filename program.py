@@ -23,8 +23,9 @@ from _json import make_scanner
 from bisect import bisect_left
 from datetime import date
 from itertools import groupby
+from operator import itemgetter
 
-lazy from collections.abc import Iterator
+lazy from collections.abc import Iterator, Sequence
 lazy from pathlib import Path
 
 STOPWORDS = frozenset(
@@ -171,8 +172,9 @@ class Index:
         self.lengths: list[int] = []
         self.postings: dict[str, dict[int, int]] = {}
         self.term_scores: dict[str, dict[int, float]] = {}  # filled by score_term
+        self.length_norms: list[float] = []  # filled by score_term
         self.numbers_by_author: dict[str, set[int]] = {}  # by folded name
-        self.year_counts: dict[str, dict[str | None, int]] = {}  # None stands for stop words
+        self.year_counts: dict[str, dict[str, int]] = {}  # without titles
         self.document_counts: dict[str, int] = {}  # by term
         # The rest describes the whole collection and not only the part of this member.
         self.collection_size = 0
@@ -181,12 +183,12 @@ class Index:
 
         postings = self.postings
         for number, document in enumerate(documents):
-            terms = look_up_terms(document.chunks)
+            terms = extract_terms(document.chunks)
             year = str(document.date.year) if document.date else "no date"
             count_elements(self.year_counts.setdefault(year, {}), terms)
-            frequencies: dict[str | None, int] = {}
+            frequencies: dict[str, int] = {}
             count_elements(frequencies, terms)
-            length = len(terms) - frequencies.pop(None, 0)
+            length = len(terms)
             for term in extract_terms(document.title):
                 frequencies[term] = frequencies.get(term, 0) + TITLE_WEIGHT
                 length += TITLE_WEIGHT
@@ -248,27 +250,26 @@ def find_words(text: str) -> list[str]:
 class TermTable(dict[str, "str | None | tuple[str | None, ...]"]):
     """The term for each chunk of text without whitespace, worked out when it is first needed.
 
-    Nearly all chunks contain one word, like `(Word),`. For the others, like `x-ray` or `-`, the
-    value is a tuple with the terms of all their words, and they are also listed in `irregular`.
+    Nearly all chunks contain one word, like `(Word),`, and have its term or None for a stop word.
+    The others, like `x-ray` or `-`, have a tuple with the terms of all their words and are also
+    listed in `irregular`, and so are words with an empty term, which mustn't be taken for None.
     """
 
     def __init__(self) -> None:
         self.irregular: set[str] = set()
 
     def __missing__(self, chunk: str) -> str | None | tuple[str | None, ...]:
-        word = chunk.strip(PUNCTUATION)
-        lowered = word.lower()
-        if word.isalnum() and word.isascii() and lowered != chunk:
-            value = self[lowered]  # shares the work for `Word`, `word,` and so on
+        word = chunk.lower().strip(PUNCTUATION)
+        if word != chunk and word.isalnum() and word.isascii():
+            value = self[word]  # shares the work for `Word`, `word,` and so on
         else:
-            words = [word] if word.isalnum() else find_words(chunk)
-            if len(words) == 1:
-                value = to_term(words[0])
-                if value is not None:
-                    value = sys.intern(value)  # Identical strings are compared faster.
-            else:
-                value = tuple(map(to_term, words))
+            terms = tuple(map(to_term, find_words(chunk)))
+            if len(terms) != 1 or terms[0] == "":
+                value = terms
                 self.irregular.add(chunk)
+            else:
+                # Identical strings are compared faster.
+                value = sys.intern(terms[0]) if terms[0] else None
         self[chunk] = value
         return value
 
@@ -276,9 +277,10 @@ class TermTable(dict[str, "str | None | tuple[str | None, ...]"]):
 TERMS = TermTable()
 
 
-def look_up_terms(chunks: list[str]) -> list[str | None]:
+def look_up_terms(chunks: list[str]) -> Sequence[str | None]:
     """Return the term of each word in the chunks, with None for stop words."""
-    terms = list(map(TERMS.__getitem__, chunks))
+    # An itemgetter is the fastest way to look up many keys, but returns no tuple for a single one.
+    terms = itemgetter(*chunks)(TERMS) if len(chunks) > 1 else [TERMS[chunk] for chunk in chunks]
     if TERMS.irregular and not TERMS.irregular.isdisjoint(chunks):
         flat: list[str | None] = []
         for term in terms:
@@ -290,8 +292,13 @@ def look_up_terms(chunks: list[str]) -> list[str | None]:
     return terms
 
 
-def extract_terms(text: str) -> list[str]:
-    return [term for term in look_up_terms(text.split()) if term is not None]
+def extract_terms(text: str | list[str]) -> list[str]:
+    """Return the terms of a text, which may already be split at whitespace, without stop words."""
+    chunks = text.split() if isinstance(text, str) else text
+    terms = look_up_terms(chunks)
+    if "" in terms:
+        return [term for term in terms if term is not None]
+    return list(filter(None, terms))
 
 
 def compose(value: object) -> str:
@@ -456,12 +463,13 @@ def score_term(index: Index, term: str) -> dict[int, float]:
     if scores is None:
         count = index.collection_counts.get(term, 0)
         rarity = math.log(1 + (index.collection_size - count + 0.5) / (count + 0.5))
-        lengths, average_length = index.lengths, index.average_length
+        if not index.length_norms:
+            index.length_norms = [
+                K1 * (1 - B + B * length / index.average_length) for length in index.lengths
+            ]
+        norms, factor = index.length_norms, K1 + 1
         scores = index.term_scores[term] = {
-            number: rarity
-            * frequency
-            * (K1 + 1)
-            / (frequency + K1 * (1 - B + B * lengths[number] / average_length))
+            number: rarity * frequency * factor / (frequency + norms[number])
             for number, frequency in index.postings.get(term, {}).items()
         }
     return scores
@@ -469,16 +477,15 @@ def score_term(index: Index, term: str) -> dict[int, float]:
 
 def score_documents(index: Index, terms: list[str]) -> dict[int, float]:
     """Return the BM25 score of every document that contains at least one of the terms."""
-    if not terms:
-        return {}
-    scores = score_term(index, terms[0]).copy()
-    for term in terms[1:]:
-        for number, score in score_term(index, term).items():
-            if number in scores:
-                scores[number] += score
-            else:
-                scores[number] = score
-    return scores
+    total: dict[int, float] = {}
+    for term in terms:
+        scores = score_term(index, term)
+        # Few documents have several of the terms, so most scores can be taken over as they are.
+        both = total.keys() & scores.keys()
+        previous, total = total, total | scores
+        for number in both:
+            total[number] = previous[number] + scores[number]
+    return total
 
 
 def apply_filters(index: Index, query: Query, scores: dict[int, float]) -> dict[int, float]:
@@ -514,15 +521,18 @@ def search(index: Index, query: Query, limit: int | None = None) -> Matches:
     return matches
 
 
-def find_best_window(terms: list[str | None], wanted: set[str]) -> int:
+def find_best_window(terms: Sequence[str | None], wanted: set[str]) -> int:
     """Return the first word of the excerpt with the most different, then the most, wanted terms."""
     best_start, best_quality = 0, (0, 0)
     positions = [position for position, term in enumerate(terms) if term in wanted]
     last_start = max(0, len(terms) - EXCERPT_WORDS)
+    different = len({terms[position] for position in positions})
     for position in positions:
         start = max(0, min(position - LEAD_WORDS, last_start))
         first = bisect_left(positions, start)
         count = bisect_left(positions, start + EXCERPT_WORDS, first) - first
+        if count <= best_quality[1] and best_quality[0] == different:
+            continue  # This can't be better.
         quality = (len({terms[other] for other in positions[first : first + count]}), count)
         if quality > best_quality:
             best_start, best_quality = start, quality
@@ -653,8 +663,6 @@ def describe_collection(index: Index, left_out: dict[str, int], team: Team) -> l
     """Return the statistics in the first process."""
     authors: dict[str, int] = {}
     count_elements(authors, [document.author for document in index.documents if document.author])
-    for counts in index.year_counts.values():
-        counts.pop(None, None)
     year_totals = {year: sum(counts.values()) for year, counts in index.year_counts.items()}
     common_by_year = most_common_of_all(index.year_counts, 5, team)
     common_terms = most_common_of_all({"all": index.document_counts}, 10, team)
