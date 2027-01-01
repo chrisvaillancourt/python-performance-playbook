@@ -3,3 +3,4 @@ Times are the median of 10-20 runs of the whole command including `uv run`; `pyt
 1. Rewrite: 4 forked processes, lookup table from whitespace-separated chunks to terms, JSON scanner without the json module, no re/dataclasses/typing/pathlib, top 5 rounded only, scores per term cached, excerpts only for the winners: 2025 -> 217 ms, kept.
 2. Postings only for terms of the queries, documents numbered in tie order (date filter = number range), two-step term lookup via the lower-case word, excerpt assembled from the whitespace chunks, only candidates for the top terms per year exchanged between processes: 217 -> 185 ms, kept.
 3. Term lookup with itemgetter and filter(None), scores of a query merged with dict/set operators, length norms computed once, windows that can't win skipped: 185 -> 182 ms, kept.
+4. Excerpts from the split text, lower bound for the top 5 from the documents with several terms, prefilled postings: 182 -> 172 ms, kept.

@@ -170,7 +170,6 @@ class Index:
         self.documents = documents = sorted(documents, key=tie_breaker)
         self.days = [tie_breaker(document)[0] for document in documents]
         self.lengths: list[int] = []
-        self.postings: dict[str, dict[int, int]] = {}
         self.term_scores: dict[str, dict[int, float]] = {}  # filled by score_term
         self.length_norms: list[float] = []  # filled by score_term
         self.numbers_by_author: dict[str, set[int]] = {}  # by folded name
@@ -181,7 +180,11 @@ class Index:
         self.average_length = 0.0
         self.collection_counts: dict[str, int] = {}  # like document_counts, for the wanted terms
 
-        postings = self.postings
+        if wanted is None:
+            wanted = set()
+            for document in documents:
+                wanted.update(extract_terms(document.title), extract_terms(document.chunks))
+        postings = self.postings = {term: {} for term in wanted}
         for number, document in enumerate(documents):
             terms = extract_terms(document.chunks)
             year = str(document.date.year) if document.date else "no date"
@@ -194,11 +197,8 @@ class Index:
                 length += TITLE_WEIGHT
             self.lengths.append(length)
             count_elements(self.document_counts, frequencies)
-            for term in frequencies if wanted is None else wanted.intersection(frequencies):
-                if term in postings:
-                    postings[term][number] = frequencies[term]
-                else:
-                    postings[term] = {number: frequencies[term]}
+            for term in wanted.intersection(frequencies):
+                postings[term][number] = frequencies[term]
             self.numbers_by_author.setdefault(fold(document.author), set()).add(number)
 
 
@@ -475,9 +475,13 @@ def score_term(index: Index, term: str) -> dict[int, float]:
     return scores
 
 
-def score_documents(index: Index, terms: list[str]) -> dict[int, float]:
-    """Return the BM25 score of every document that contains at least one of the terms."""
+def score_documents(index: Index, terms: list[str]) -> tuple[dict[int, float], set[int]]:
+    """Return the BM25 score of every document that contains at least one of the terms.
+
+    The second value is the set of the documents that contain several of them.
+    """
     total: dict[int, float] = {}
+    several: set[int] = set()
     for term in terms:
         scores = score_term(index, term)
         # Few documents have several of the terms, so most scores can be taken over as they are.
@@ -485,7 +489,8 @@ def score_documents(index: Index, terms: list[str]) -> dict[int, float]:
         previous, total = total, total | scores
         for number in both:
             total[number] = previous[number] + scores[number]
-    return total
+        several |= both
+    return total, several
 
 
 def apply_filters(index: Index, query: Query, scores: dict[int, float]) -> dict[int, float]:
@@ -509,11 +514,16 @@ class Matches(list[tuple[Document, float]]):
 
 def search(index: Index, query: Query, limit: int | None = None) -> Matches:
     """Return the documents that match the query with their scores, the best first."""
-    scores = apply_filters(index, query, score_documents(index, query.terms))
+    scores, several = score_documents(index, query.terms)
+    scores = apply_filters(index, query, scores)
     total = len(scores)
     if limit is not None and total > limit:
         # Rounding is slow, so it is done only for scores that can be among the best afterwards.
-        lowest = sorted(scores.values(), reverse=True)[limit - 1] - 2e-6
+        # The documents with several terms are few and good, so they give a close lower bound.
+        sample = [scores[number] for number in several if number in scores]
+        if len(sample) < limit:
+            sample = scores.values()
+        lowest = sorted(sample, reverse=True)[limit - 1] - 2e-6
         scores = {number: score for number, score in scores.items() if score >= lowest}
     ranked = sorted([(-round(score, 6), number) for number, score in scores.items()])
     matches = Matches([(index.documents[number], -score) for score, number in ranked[:limit]])
@@ -549,14 +559,17 @@ def split_between_words(text: str) -> list[str]:
     return pieces
 
 
-def make_excerpt(text: str, wanted: set[str]) -> str:
-    """Return the best part of the text on one line, with the wanted words in square brackets."""
-    pieces, separator = text.split(" "), " "
+def make_excerpt(text: str | list[str], wanted: set[str]) -> str:
+    """Return the best part of the text on one line, with the wanted words in square brackets.
+
+    The text may already be split at the spaces.
+    """
+    pieces, separator = text.split(" ") if isinstance(text, str) else text, " "
     terms = look_up_terms(pieces)
     if not terms:
         return "(no words)"
     if not TERMS.irregular.isdisjoint(pieces):
-        pieces, separator = split_between_words(text), ""
+        pieces, separator = split_between_words(" ".join(pieces)), ""
     start = find_best_window(terms, wanted)
     stop = min(start + EXCERPT_WORDS, len(terms))
     pieces = pieces[start:stop]  # Each piece has one word, so they have the numbers of the terms.
@@ -575,7 +588,7 @@ def describe_match(document: Document, wanted: set[str]) -> tuple[str, str]:
     """Return what the report says about a match after its score, and the excerpt."""
     title, author = document.title or "(untitled)", document.author or "(unknown)"
     day = document.date.isoformat() if document.date else "no date"
-    return f"{document.id} | {title} | {author} | {day}", make_excerpt(document.text, wanted)
+    return f"{document.id} | {title} | {author} | {day}", make_excerpt(document.chunks, wanted)
 
 
 def answer_queries(index: Index, queries: list[Query], team: Team) -> list[str]:
