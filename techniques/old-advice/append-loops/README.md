@@ -25,16 +25,20 @@ The more work each item needs, the less the kind of loop matters.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 14 of 30 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| an expression, `x * 2` | `append loop` | 15.5 µs ±1%, baseline | 10.6 µs ±1%, baseline | 25 µs ±2%, baseline |
-| an expression, `x * 2` | `comprehension` | 12 µs ±1%, 1.29× faster | 9.11 µs ±1%, 1.17× faster | 14.5 µs ±0%, 1.73× faster |
-| an expression, `x * 2` | `map(lambda)` | 24.3 µs ±1%, 1.57× slower | 27.5 µs ±1%, 2.58× slower | 26.1 µs ±1%, 1.04× slower |
-| a built-in, `str(x)` | `append loop` | 37.7 µs ±1%, baseline | 31.9 µs ±1%, baseline | 44.7 µs ±3%, baseline |
-| a built-in, `str(x)` | `comprehension` | 34.2 µs ±1%, 1.10× faster | 30.8 µs ±2%, 1.04× faster | 39.1 µs ±2%, 1.14× faster |
-| a built-in, `str(x)` | `map(str)` | 32.1 µs ±2%, 1.18× faster | 31.9 µs ±1%, within noise | 34.8 µs ±2%, 1.29× faster |
+| a list of `x * 2` | `append loop` | 22 µs ±9%, baseline | 15.6 µs ±8%, baseline | 30.7 µs ±7%, baseline |
+| a list of `x * 2` | `comprehension` | 19.4 µs ±19%, within noise | 14.5 µs ±4%, within noise | 21.3 µs ±9%, 1.44× faster |
+| a list of `x * 2` | `map(lambda)` | 35.9 µs ±21%, 1.63× slower | 36.4 µs ±15%, 2.33× slower | 34.4 µs ±16%, within noise |
+| a list of `str(x)` | `append loop` | 47.9 µs ±18%, baseline | 38.2 µs ±16%, baseline | 50.1 µs ±5%, baseline |
+| a list of `str(x)` | `comprehension` | 46.4 µs ±20%, within noise | 38.9 µs ±24%, within noise | 46.4 µs ±15%, within noise |
+| a list of `str(x)` | `map(str)` | 39.2 µs ±9%, within noise | 42.9 µs ±21%, within noise | 38.9 µs ±2%, 1.29× faster |
+| a set of `x * 2` | `add loop` | 31.2 µs ±24%, baseline | 24.6 µs ±16%, baseline | 36.1 µs ±2%, baseline |
+| a set of `x * 2` | `comprehension` | 21.7 µs ±8%, 1.44× faster | 19.6 µs ±4%, 1.25× faster | 24 µs ±1%, 1.50× faster |
+| a dict of `x * 2` | `out[x] = ... loop` | 32.2 µs ±26%, baseline | 31.9 µs ±9%, baseline | 35.9 µs ±1%, baseline |
+| a dict of `x * 2` | `comprehension` | 29.7 µs ±22%, within noise | 24.1 µs ±7%, 1.32× faster | 36.2 µs ±5%, within noise |
 
 Each run handles 1,000 integers.
 

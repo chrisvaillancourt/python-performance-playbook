@@ -25,22 +25,24 @@ Some announced gains didn't show up. The changelog says that sorting randomly or
 
 ## Results
 
-CPython 3.14.11, 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.14.11, 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 34 of 42 timings vary by more than 10%.
 
 | Variant | 3.14 | default | free-threaded |
 |---|---|---|---|
-| `json.dumps(list of strings)` | 105 µs ±2%, baseline | 58 µs ±2%, 1.81× faster | 59.3 µs ±0%, 1.77× faster |
-| `json.loads(list of strings)` | 60 µs ±1%, baseline | 57.7 µs ±2%, 1.04× faster | 62.6 µs ±2%, 1.04× slower |
-| `copy.deepcopy(records)` | 202 µs ±3%, baseline | 188 µs ±1%, 1.07× faster | 203 µs ±1%, within noise |
-| `sorted(random integers)` | 979 µs ±1%, baseline | 987 µs ±1%, within noise | 980 µs ±1%, within noise |
-| `hash.hexdigest()` | 137 ns ±2%, baseline | 132 ns ±2%, within noise | 139 ns ±2%, within noise |
-| `binascii.hexlify(64 KiB)` | 29.9 µs ±5%, baseline | 5.04 µs ±2%, 5.93× faster | 5.3 µs ±2%, 5.64× faster |
-| `bytes.translate(table)` | 16.8 µs ±2%, baseline | 12 µs ±2%, 1.39× faster | 12.6 µs ±3%, 1.33× faster |
-| `for line in binary file` | 286 µs ±3%, baseline | 302 µs ±2%, 1.05× slower | 364 µs ±2%, 1.27× slower |
-| `RawIOBase.readall()` | 38.4 µs ±4%, baseline | 31.7 µs ±4%, 1.21× faster | 15.4 µs ±2%, 2.49× faster |
-| `date.today()` | 380 ns ±2%, baseline | 82.2 ns ±3%, 4.62× faster | 88.6 ns ±2%, 4.29× faster |
-| `partial(f, key=...)(key=...)` | 144 ns ±3%, baseline | 113 ns ±2%, 1.27× faster | 151 ns ±1%, 1.05× slower |
-| `csv.Sniffer().sniff(text)` | 2.56 ms ±2%, baseline | 691 µs ±2%, 3.70× faster | 787 µs ±2%, 3.25× faster |
+| `json.dumps(list of strings)` | 123 µs ±20%, baseline | 66.7 µs ±9%, 1.85× faster | 67.2 µs ±12%, 1.84× faster |
+| `json.dumps(strings with a quote)` | 140 µs ±24%, baseline | 105 µs ±18%, within noise | 90 µs ±1%, 1.55× faster |
+| `json.dumps(records)` | 124 µs ±19%, baseline | 101 µs ±18%, within noise | 93.6 µs ±8%, within noise |
+| `json.loads(list of strings)` | 76.8 µs ±19%, baseline | 67.9 µs ±19%, within noise | 73.1 µs ±16%, within noise |
+| `copy.deepcopy(records)` | 313 µs ±21%, baseline | 244 µs ±24%, within noise | 235 µs ±22%, within noise |
+| `sorted(random integers)` | 1.18 ms ±12%, baseline | 1.17 ms ±12%, within noise | 1.12 ms ±14%, within noise |
+| `hash.hexdigest()` | 184 ns ±23%, baseline | 154 ns ±14%, within noise | 156 ns ±14%, within noise |
+| `binascii.hexlify(64 KiB)` | 43.2 µs ±27%, baseline | 5.37 µs ±4%, 8.03× faster | 5.6 µs ±5%, 7.71× faster |
+| `bytes.hex(64 KiB)` | 51.7 µs ±27%, baseline | 5.97 µs ±19%, 8.66× faster | 5.42 µs ±1%, 9.53× faster |
+| `bytes.translate(table)` | 20.8 µs ±19%, baseline | 13 µs ±8%, 1.59× faster | 16.4 µs ±24%, within noise |
+| `for line in binary file` | 333 µs ±11%, baseline | 357 µs ±15%, within noise | 428 µs ±17%, within noise |
+| `date.today()` | 541 ns ±22%, baseline | 107 ns ±26%, 5.04× faster | 105 ns ±26%, 5.17× faster |
+| `partial(f, key=...)(key=...)` | 178 ns ±23%, baseline | 154 ns ±19%, within noise | 164 ns ±4%, within noise |
+| `csv.Sniffer().sniff(text)` | 3.06 ms ±21%, baseline | 829 µs ±15%, 3.69× faster | 878 µs ±16%, 3.48× faster |
 
 Every variant is compared with itself on 3.14.
 

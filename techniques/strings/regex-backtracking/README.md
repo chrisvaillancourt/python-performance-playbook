@@ -30,16 +30,24 @@ Possessive quantifiers came with Python 3.11.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 14 of 38 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| matches | `(?:\w+\s?)+:` | 229 ns ±2%, baseline | 215 ns ±1%, baseline | 233 ns ±2%, baseline |
-| matches | `(?:\w++\s?)++:` | 217 ns ±2%, 1.06× faster | 205 ns ±1%, 1.05× faster | 206 ns ±2%, 1.13× faster |
-| matches | `\w[\w\s]*:` | 159 ns ±1%, 1.43× faster | 150 ns ±1%, 1.43× faster | 155 ns ±2%, 1.51× faster |
-| fails after 18 characters | `(?:\w+\s?)+:` | 8.98 ms ±1%, baseline | 8.88 ms ±1%, baseline | 9.34 ms ±2%, baseline |
-| fails after 18 characters | `(?:\w++\s?)++:` | 165 ns ±1%, 54568.75× faster | 158 ns ±1%, 56335.69× faster | 160 ns ±2%, 58398.78× faster |
-| fails after 18 characters | `\w[\w\s]*:` | 145 ns ±0%, 61946.76× faster | 141 ns ±2%, 62981.22× faster | 136 ns ±2%, 68850.55× faster |
+| matches | `(?:\w+\s?)+:` | 248 ns ±4%, baseline | 266 ns ±25%, baseline | 276 ns ±20%, baseline |
+| matches | `(?:\w++\s?)++:` | 233 ns ±1%, 1.07× faster | 234 ns ±10%, within noise | 226 ns ±12%, within noise |
+| matches | `\w[\w\s]*:` | 174 ns ±1%, 1.43× faster | 167 ns ±2%, 1.59× faster | 159 ns ±2%, 1.73× faster |
+| matches | `re2: (?:\w+\s?)+:` | 2.38 µs ±2%, 9.60× slower | 2.44 µs ±8%, 9.16× slower | not available |
+| fails after 18 characters | `(?:\w+\s?)+:` | 9.74 ms ±8%, baseline | 9.53 ms ±2%, baseline | 9.94 ms ±5%, baseline |
+| fails after 18 characters | `(?:\w++\s?)++:` | 186 ns ±5%, 52410.30× faster | 178 ns ±3%, 53456.05× faster | 167 ns ±2%, 59502.94× faster |
+| fails after 18 characters | `\w[\w\s]*:` | 190 ns ±24%, 51233.11× faster | 174 ns ±23%, 54623.89× faster | 145 ns ±2%, 68764.36× faster |
+| fails after 18 characters | `re2: (?:\w+\s?)+:` | 1.07 µs ±3%, 9107.55× faster | 1.04 µs ±5%, 9130.95× faster | not available |
+| nothing to find in 1,000 characters | `safe.search(text)` | 2.37 ms ±13%, baseline | 2.23 ms ±3%, baseline | 3.18 ms ±18%, baseline |
+| nothing to find in 1,000 characters | `safe.fullmatch(text)` | 5.46 µs ±5%, 433.43× faster | 7.16 µs ±24%, 311.79× faster | 7.44 µs ±6%, 426.91× faster |
+| nothing to find in 1,000 characters | `re2: slow.search(text)` | 2.42 µs ±2%, 979.71× faster | 2.55 µs ±19%, 874.62× faster | not available |
+| nothing to find in 10,000 characters | `safe.search(text)` | 256 ms ±22%, baseline | 252 ms ±22%, baseline | 337 ms ±16%, baseline |
+| nothing to find in 10,000 characters | `safe.fullmatch(text)` | 54.2 µs ±1%, 4719.14× faster | 55.2 µs ±4%, 4573.40× faster | 80.4 µs ±18%, 4191.36× faster |
+| nothing to find in 10,000 characters | `re2: slow.search(text)` | 14.6 µs ±3%, 17507.03× faster | 14.5 µs ±1%, 17354.92× faster | not available |
 
 ## Sources
 
