@@ -42,8 +42,8 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | test a flag | `BOTH & WRITE, integers` | 12.7 µs ±14%, baseline | 8.62 µs ±7%, baseline | 13.6 µs ±3%, baseline |
 | test a flag | `READ_WRITE & Access.WRITE` | 275 µs ±7%, 21.69× slower | 264 µs ±14%, 30.68× slower | 285 µs ±3%, 20.97× slower |
 | test a flag | `Access.WRITE in READ_WRITE` | 56.5 µs ±3%, 4.45× slower | 47.3 µs ±6%, 5.49× slower | 64.9 µs ±22%, 4.78× slower |
-| combine two flags and test one | `READ | WRITE, integers` | 19.1 µs ±7%, baseline | 12.8 µs ±1%, baseline | 20.5 µs ±17%, baseline |
-| combine two flags and test one | `Access.READ | Access.WRITE` | 538 µs ±4%, 28.21× slower | 540 µs ±12%, 42.21× slower | 604 µs ±19%, 29.45× slower |
+| combine two flags and test one | `READ \| WRITE, integers` | 19.1 µs ±7%, baseline | 12.8 µs ±1%, baseline | 20.5 µs ±17%, baseline |
+| combine two flags and test one | `Access.READ \| Access.WRITE` | 538 µs ±4%, 28.21× slower | 540 µs ±12%, 42.21× slower | 604 µs ±19%, 29.45× slower |
 | combine two flags and test one | `IntFlag` | 690 µs ±5%, 36.15× slower | 784 µs ±18%, 61.28× slower | 859 µs ±22%, 41.92× slower |
 
 Each variant does its operation 1,000 times. In the case "text to member", the same strings are used again and again, and Python remembers the hash of each. `status._value_` avoids the Python code behind `value`. It is documented, but meant for code inside an enum class, so keep it for the rare case where a profile shows `value`.

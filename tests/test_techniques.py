@@ -66,6 +66,20 @@ def test_note_is_complete_and_indexed(folder: Path) -> None:
     assert link in (ROOT / "GUIDE.md").read_text()
 
 
+def test_every_row_of_a_table_has_the_same_number_of_cells() -> None:
+    """A `|` inside a cell ends it, even in backticks. It has to be written as `\\|`."""
+    broken = []
+    pages = [*ROOT.glob("techniques/**/*.md"), *ROOT.glob("case-studies/**/*.md")]
+    for page in [*ROOT.glob("*.md"), *pages]:
+        columns = 0
+        for number, line in enumerate(page.read_text("utf-8").splitlines(), 1):
+            cells = len(re.findall(r"(?<!\\)\|", line)) if line.startswith("|") else 0
+            columns = columns if cells and columns else cells
+            if cells != columns:
+                broken.append(f"{page.relative_to(ROOT)}:{number}")
+    assert broken == []
+
+
 def test_tables_are_made_from_the_notes() -> None:
     """If this fails, run `uv run scripts/guide.py`."""
     command = [sys.executable, ROOT / "scripts" / "guide.py", "--check"]

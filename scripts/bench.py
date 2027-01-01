@@ -3,7 +3,7 @@
     uv run scripts/bench.py techniques/bytes/take-bytes
     uv run scripts/bench.py techniques/bytes/take-bytes --build gil --build jit
     uv run scripts/bench.py techniques/bytes/take-bytes --fast     # rough, for iterating
-    uv run scripts/bench.py techniques/io/* --min-time 0.05 --write --skip-done    # a batch
+    uv run scripts/bench.py techniques/io/* --min-time 0.05 --processes 10 --write --skip-done
     uv run scripts/bench.py techniques/bytes/take-bytes --history  # the ratios of all runs so far
 
 Builds and techniques run one after another, never in parallel, so they don't disturb each other's
@@ -20,9 +20,12 @@ A bench.py defines VARIANTS, or CASES to repeat the comparison for several input
 
     BUILDS = ["py314", "gil"]    measure these builds, and compare each variant with itself on the
                                  first one instead of with the first variant
-    MEASURE_MEMORY = True        add a table of the peak memory each variant allocates
+    MEASURE_MEMORY = True        add a table of the peak memory each variant allocates. A list of
+                                 cases in place of True limits the table to them
     GIL_ONLY = ["orjson>=3.13"]  packages without a free-threaded wheel. They are left out of that
                                  build, and bench.py leaves out the variants that need them
+    GIL_RETURNS = True           an extension turns the GIL back on, and the note says so. Without
+                                 this, such a benchmark is refused on the free-threaded build
 
 Packages it needs go in inline script metadata (PEP 723) at the top of the file.
 """
@@ -68,15 +71,22 @@ BUILDS = {
 }
 DEFAULT_BUILDS = ["gil", "jit", "ft"]
 
-# Reports what the interpreter is actually doing, not what was asked for.
+# Reports what the interpreter is actually doing, not what was asked for. It runs the benchmark
+# once, because an extension without free-threading support turns the GIL back on when it loads.
 PROBE = """
-import json, platform, sys
-import pyperf, psutil  # an extension without free-threading support would turn the GIL back on
+import json, platform, runpy, sys
+import pyperf, psutil
+bench = runpy.run_path(sys.argv[1])
+if not sys._is_gil_enabled():
+    for variants in bench["CASES"].values() if "CASES" in bench else [bench["VARIANTS"]]:
+        for func in variants.values():
+            func()
 jit = getattr(sys, "_jit", None)
 print(json.dumps({
     "version": platform.python_version(),
     "jit": bool(jit and jit.is_enabled()),
     "gil": sys._is_gil_enabled(),
+    "gil_returns": bench.get("GIL_RETURNS", False),
 }))
 """
 
@@ -86,13 +96,15 @@ PEAK_MEMORY = """
 import gc, json, runpy, sys, tracemalloc
 bench = runpy.run_path(sys.argv[1])
 peaks = []
-for variants in bench["CASES"].values() if "CASES" in bench else [bench["VARIANTS"]]:
-    for func in variants.values():
+for case, variants in bench.get("CASES", {"": bench.get("VARIANTS")}).items():
+    if bench["MEASURE_MEMORY"] is not True and case not in bench["MEASURE_MEMORY"]:
+        continue
+    for variant, func in variants.items():
         func()
         gc.collect()
         tracemalloc.start()
         func()
-        peaks.append(tracemalloc.get_traced_memory()[1])
+        peaks.append([case, variant, tracemalloc.get_traced_memory()[1]])
         tracemalloc.stop()
 print(json.dumps(peaks))
 """
@@ -129,20 +141,22 @@ def python_env(build: Build) -> dict[str, str]:
     return env | {"PYTHON_JIT": "1" if build.jit else "0"}
 
 
-def probe(build: Build, bench: Path) -> str:
-    """Return the exact version, or exit if the build isn't in the state its label claims."""
+def probe(build: Build, bench: Path) -> tuple[str, str]:
+    """Return the version and a remark, or exit if the build isn't what its label claims."""
     result = subprocess.run(
-        [*python_command(build, bench), "-c", PROBE],
+        [*python_command(build, bench), "-c", PROBE, str(bench)],
         env=python_env(build),
         capture_output=True,
         text=True,
     )
     if result.returncode != 0:
         sys.exit(f"{build.label}: could not start {build.python}\n{result.stderr}")
-    state = json.loads(result.stdout)
-    if state["jit"] != build.jit or state["gil"] == build.free_threaded:
+    state = json.loads(result.stdout.splitlines()[-1])
+    gil_returned = build.free_threaded and state["gil"]
+    if state["jit"] != build.jit or (gil_returned and not state["gil_returns"]):
         sys.exit(f"{build.label}: interpreter is in the wrong state: {state}")
-    return state["version"]
+    remark = "In some free-threaded rows, an extension turned the GIL back on."
+    return state["version"], remark if gil_returned else ""
 
 
 def measure(build: Build, bench: Path, options: list[str]) -> list[pyperf.Benchmark]:
@@ -155,23 +169,29 @@ def measure(build: Build, bench: Path, options: list[str]) -> list[pyperf.Benchm
         return pyperf.BenchmarkSuite.load(str(output)).get_benchmarks()
 
 
-def measure_memory(build: Build, bench: Path) -> list[int]:
+def measure_memory(build: Build, bench: Path) -> dict[tuple[str, str], int]:
     command = [*python_command(build, bench), "-c", PEAK_MEMORY, str(bench)]
     result = subprocess.run(command, env=python_env(build), check=True, stdout=subprocess.PIPE)
-    return json.loads(result.stdout)
+    peaks = json.loads(result.stdout.splitlines()[-1])
+    return {(case, variant): size for case, variant, size in peaks}
+
+
+def three_digits(value: float) -> str:
+    """Write 9.996 as 10 and 1010 as 1010, where `:.3g` alone would say 1.01e+03."""
+    return f"{value:.0f}" if value >= 999.5 else f"{value:.3g}"
 
 
 def format_time(seconds: float) -> str:
     for unit, scale in (("s", 1), ("ms", 1e3), ("µs", 1e6)):
-        if seconds * scale >= 1:
-            return f"{seconds * scale:.3g} {unit}"
-    return f"{seconds * 1e9:.3g} ns"
+        if seconds * scale >= 0.9995:
+            return f"{three_digits(seconds * scale)} {unit}"
+    return f"{three_digits(seconds * 1e9)} ns"
 
 
 def format_size(size: int) -> str:
     for unit, scale in (("MiB", 2**20), ("KiB", 2**10)):
         if size >= scale:
-            return f"{size / scale:.3g} {unit}"
+            return f"{three_digits(size / scale)} {unit}"
     return f"{size} B"
 
 
@@ -200,7 +220,9 @@ def labels(item: pyperf.Benchmark) -> tuple[str, str]:
 
 
 def table(header: list[str], rows: list[list[str]]) -> str:
-    lines = [f"| {' | '.join(line)} |" for line in (header, *rows)]
+    """Write a Markdown table. A `|` inside a cell would end it, even in backticks."""
+    escaped = [[cell.replace("|", "\\|") for cell in line] for line in (header, *rows)]
+    lines = [f"| {' | '.join(line)} |" for line in escaped]
     lines.insert(1, "|---" * len(header) + "|")
     return "\n".join(lines)
 
@@ -216,6 +238,16 @@ def build_rows(results: dict[Build, list[pyperf.Benchmark]]) -> list[list[str]]:
     return rows
 
 
+def all_variants(results: dict[Build, list[pyperf.Benchmark]]) -> list[tuple[str, str, str]]:
+    """Return name, case and variant of each benchmark, also of those that some builds lack."""
+    longest = max(results.values(), key=len)
+    names = {item.get_name(): labels(item) for item in longest}
+    for items in results.values():
+        for item in items:
+            names.setdefault(item.get_name(), labels(item))
+    return [(name, case, variant) for name, (case, variant) in names.items()]
+
+
 def case_rows(results: dict[Build, list[pyperf.Benchmark]], across: bool) -> list[list[str]]:
     """One row for each case and variant, with a column for each build.
 
@@ -224,14 +256,14 @@ def case_rows(results: dict[Build, list[pyperf.Benchmark]], across: bool) -> lis
     """
     baselines: dict[tuple[Build, str], pyperf.Benchmark] = {}
     rows = []
-    for first in next(iter(results.values())):
-        case, variant = labels(first)
-        cells = []
+    for name, case, variant in all_variants(results):
+        cells, first = [], None
         for build, items in results.items():
-            item = next((item for item in items if item.get_name() == first.get_name()), None)
+            item = next((item for item in items if item.get_name() == name), None)
             if item is None:
                 cells.append("not available")
                 continue
+            first = first or item
             base = first if across else baselines.setdefault((build, case), item)
             verdict = "baseline" if item is base else compare(base, item)
             cells.append(f"{format_time(item.mean())} ±{spread(item):.0%}, {verdict}")
@@ -383,6 +415,7 @@ def describe(
     settings: dict,
     kind: str,
     versions: dict[Build, str],
+    remarks: list[str],
     results: dict[Build, list[pyperf.Benchmark]],
 ) -> str:
     """Return the line about the machine and the tables, ready to paste into the note."""
@@ -394,10 +427,11 @@ def describe(
     if noisy:
         verb = "varies" if noisy == 1 else "vary"
         intro += f" {noisy} of {len(items)} timings {verb} by more than {NOISY:.0%}."
+    intro = " ".join([intro, *remarks])
     build_labels = [build.label for build in results]
-    names = [labels(item) for item in next(iter(results.values()))]
-    lead = ["Case", "Variant"] if names[0][0] else ["Variant"]
-    if across or names[0][0]:
+    has_cases = bool(labels(items[0])[0])
+    lead = ["Case", "Variant"] if has_cases else ["Variant"]
+    if across or has_cases:
         timings = table([*lead, *build_labels], case_rows(results, across))
     else:
         header = ["Build", "Variant", "Mean ± std dev", "Against baseline"]
@@ -408,13 +442,15 @@ def describe(
 def describe_memory(
     bench: Path, builds: list[Build], results: dict[Build, list[pyperf.Benchmark]]
 ) -> str:
-    names = [labels(item) for item in results[builds[0]]]
-    peaks = zip(*(measure_memory(build, bench) for build in builds), strict=True)
-    rows = [
-        [*([case] if case else []), f"`{variant}`", *map(format_size, sizes)]
-        for (case, variant), sizes in zip(names, peaks, strict=True)
-    ]
-    lead = ["Case", "Variant"] if names[0][0] else ["Variant"]
+    peaks = [measure_memory(build, bench) for build in builds]
+    rows = []
+    for _, case, variant in all_variants(results):
+        sizes = [peak.get((case, variant)) for peak in peaks]
+        if not any(sizes):
+            continue  # MEASURE_MEMORY names other cases.
+        cells = ["not available" if size is None else format_size(size) for size in sizes]
+        rows.append([*([case] if case else []), f"`{variant}`", *cells])
+    lead = ["Case", "Variant"] if rows[0][0][0] != "`" else ["Variant"]
     return f"{MEMORY_TITLE}\n\n{table([*lead, *[build.label for build in builds]], rows)}"
 
 
@@ -423,13 +459,15 @@ def run_technique(technique: Path, args: argparse.Namespace) -> None:
     settings = runpy.run_path(str(bench))
     names = args.build or settings.get("BUILDS", DEFAULT_BUILDS)
     builds = [BUILDS[name] for name in names]
+    options, kind = [], "full run"
     if args.fast:
         options, kind = ["--fast"], "rough (`--fast`)"
-    elif args.min_time:
-        options = [f"--min-time={args.min_time}"]
-        kind = f"full run, {args.min_time * 1000:.0f} ms timings"
-    else:
-        options, kind = [], "full run"
+    if args.min_time:
+        options.append(f"--min-time={args.min_time}")
+        kind += f", {args.min_time * 1000:.0f} ms timings"
+    if args.processes:
+        options.append(f"--processes={args.processes}")
+        kind += f", {args.processes} processes"
 
     if args.skip_done:
         wanted = {build.label for build in builds}
@@ -439,14 +477,16 @@ def run_technique(technique: Path, args: argparse.Namespace) -> None:
                 return
 
     noise = check_machine(args.wait_for_calm)
-    versions = {build: probe(build, bench) for build in builds}
+    states = {build: probe(build, bench) for build in builds}
+    versions = {build: version for build, (version, _) in states.items()}
+    remarks = [remark for _, remark in states.values() if remark]
     results = {}
     for build in builds:
         print(f"{name_of(technique)}: {build.label} ({versions[build]})", file=sys.stderr)
         results[build] = measure(build, bench, options)
     save_run(technique, kind, noise, versions, results)
 
-    report = describe(settings, kind, versions, results)
+    report = describe(settings, kind, versions, remarks, results)
     if settings.get("MEASURE_MEMORY"):
         report += "\n\n" + describe_memory(bench, builds, results)
     print(report)
@@ -466,6 +506,12 @@ def main() -> None:
         "--min-time",
         type=float,
         help="shortest timing in seconds (default: 0.1); 0.05 halves a run",
+    )
+    parser.add_argument(
+        "--processes",
+        type=int,
+        help="fresh processes for each variant (default: 20, or what bench.py says). "
+        "10 is enough for a long batch",
     )
     parser.add_argument("--write", action="store_true", help="put the table into the README.md")
     parser.add_argument(

@@ -46,6 +46,13 @@ def test_a_first_table_goes_below_the_heading() -> None:
         bench.put_into_note("# Title\n", REPORT)
 
 
+def test_numbers_and_cells_are_readable() -> None:
+    times = [bench.format_time(seconds) for seconds in (1.5, 0.9996, 0.0123, 9.996e-6, 9.999e-7)]
+    assert times == ["1.5 s", "1 s", "12.3 ms", "10 µs", "1 µs"]
+    assert [bench.format_size(size) for size in (512, 1010 * 1024)] == ["512 B", "1010 KiB"]
+    assert bench.table(["Variant"], [["`a | b`"]]) == "| Variant |\n|---|\n| `a \\| b` |"
+
+
 @pytest.mark.parametrize("note", sorted(ROOT.glob("techniques/*/*/README.md")), ids=str)
 def test_every_note_can_take_a_new_table(note: Path) -> None:
     """Writing the same table again must change nothing."""

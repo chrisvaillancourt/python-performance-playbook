@@ -30,14 +30,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 INDEX = "Techniques"
 TABLE = re.compile(r"(<!-- table: (.+?) -->\n\n(\|.*\|)\n\|[-|]+\|\n)(?:\|.*\n)*(\n<!-- end -->)")
-LINK = re.compile(r"\]\(([^):#]+)((?:#[^)]*)?)\)")
+LINK = re.compile(r"`[^`]*`|\]\(([^):#]+)((?:#[^)]*)?)\)")
 Rows = dict[str, list[tuple[int, str, list[str]]]]
 
 
 def from_root(cell: str, folder: str) -> str:
-    """Turn the links of a cell, which start at the note, into links that start at the root."""
+    """Turn the links of a cell, which start at the note, into links that start at the root.
+
+    Code such as `handlers[name](x)` looks like a link, but stays as it is.
+    """
 
     def change(match: re.Match[str]) -> str:
+        if match[1] is None:
+            return match[0]
         return f"]({posixpath.normpath(posixpath.join(folder, match[1]))}{match[2]})"
 
     return LINK.sub(change, cell)
