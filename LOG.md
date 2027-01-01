@@ -9,3 +9,9 @@ Times are the median (and minimum) of several runs of the whole program on data/
 - The same with the size before each message, marshal.loads and a 1 MB pipe buffer: 363 -> 266 ms (259). Kept.
 - Ship with one loop over the lines instead of two; total of each hour with bisect, sum and map. Another process describes the warehouses after the simulation: 266 -> 280 ms, because both processes copy the memory pages they touch. Not kept.
 - The same without the other process: 266 -> 253 ms (249). Kept.
+- Parts of 80 kB, 150 kB or 600 kB instead of 300 kB: 256 -> 264, 263 and 261 ms; 4 parsers instead of 3: 295 ms, as the simulation then shares its CPU. Not kept.
+- Python options -I -S or -S -E: 256 -> 253 ms. Kept for later, see below.
+- Small parts first, then growing, for an early start: 256 -> 256 ms alone. Kept, because it helps with the next changes.
+- Send equal customer names once: 256 -> 252 ms. Kept.
+- Map the file into memory instead of reading and copying it before the parsers start; median of floats instead of big integers, which sort slower: 252 -> 242 ms (240). Kept.
+- No json.loads for odd lines, because importing json is slow: 242 -> 242 ms (238). Kept.

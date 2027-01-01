@@ -27,6 +27,7 @@ from io import BufferedReader
 from fcntl import F_SETPIPE_SZ, fcntl
 from heapq import heappop, heappush
 from math import asin, cos, radians, sin, sqrt
+from mmap import ACCESS_READ, mmap
 from operator import itemgetter
 
 EARTH_RADIUS_KM = 6371.0
@@ -43,7 +44,8 @@ ROWS_SHOWN = 10
 # costs that are closer to each other than this.
 ROUNDING_KM = 0.002
 PARSERS = 3  # processes that parse, beside the main process that simulates
-BYTES_PER_PART = 300_000
+FIRST_PART_BYTES = 60_000  # small, so that the simulation can start early
+MAX_PART_BYTES = 400_000
 SIZE_BYTES = 8  # for the size of a message, which is sent before it
 # How much later than the events before it an event may be in the file without a restart.
 EXPECTED_DISORDER = 20 * MINUTE
@@ -391,6 +393,15 @@ class ScannerSettings:
     memo: dict[str, str] = {}
 
 
+def parse_odd_line(scan: Callable, line: str) -> object:
+    """Return the value of a line that is broken, isn't an object, or has spaces around it."""
+    line = line.strip(" \t")
+    value, stop = scan(line, 0)
+    if stop != len(line):
+        raise ValueError("there is something after the value")
+    return value
+
+
 def parse_lines(
     data: bytes, starts: dict[str, Place], shared: dict, routes: dict[Place, Route]
 ) -> tuple[list[tuple], int]:
@@ -409,18 +420,16 @@ def parse_lines(
     share = shared.setdefault
     events: list[tuple] = []
     malformed = 0
-    begin, size = 0, len(text)
-    while begin < size:
+    begin, text_end = 0, len(text)
+    while begin < text_end:
         end = text.index("\n", begin)
         try:
-            try:
+            if text[begin] == "{":
                 record, stop = scan(text, begin)
-            except (StopIteration, ValueError):
+            else:
                 stop = -1
-            if stop != end:  # The line is broken, or has spaces around the value.
-                from json import loads
-
-                record = loads(text[begin:end])
+            if stop != end:
+                record = parse_odd_line(scan, text[begin:end])
             kind = record["type"]
             if kind == "order":
                 lines = record["lines"]
@@ -441,6 +450,8 @@ def parse_lines(
                     raise ValueError("an order needs an id, and a positive quantity of something")
                 ticks = to_ticks(parse_time(record["time"]))
                 customer = record.get("customer") or "(unknown)"
+                if type(customer) is str:
+                    customer = share(customer, customer)
                 place = float(record["latitude"]), float(record["longitude"])
                 route = routes.get(place)
                 if route is None:
@@ -455,33 +466,39 @@ def parse_lines(
                     raise ValueError(f"not a valid {kind} of {quantity} units in {warehouse}")
                 ticks = to_ticks(parse_time(record["time"]))
                 events.append((ticks, kind, warehouse, record["sku"], quantity))
-        except (KeyError, TypeError, ValueError):
+        except (StopIteration, KeyError, TypeError, ValueError):
             malformed += 1
         begin = end + 1
     events.sort(key=itemgetter(0))
     return events, malformed
 
 
-def split_lines(data: bytes) -> list[bytes]:
-    """Split the data after line ends into parts of about the same size."""
+def split_lines(data: bytes | mmap) -> list[slice]:
+    """Split the data after line ends into parts that grow up to MAX_PART_BYTES."""
     parts = []
+    size = FIRST_PART_BYTES
     begin = 0
     while begin < len(data):
-        end = data.find(b"\n", begin + BYTES_PER_PART) + 1 or len(data)
-        parts.append(data[begin:end])
+        end = data.find(b"\n", begin + size) + 1 or len(data)
+        parts.append(slice(begin, end))
         begin = end
+        size = min(size * 5 // 4, MAX_PART_BYTES)
     return parts
 
 
-def parse_parts(parts: list[bytes], starts: dict[str, Place]) -> Iterator[tuple[list[tuple], int]]:
+def parse_parts(
+    data: bytes | mmap, parts: list[slice], starts: dict[str, Place]
+) -> Iterator[tuple[list[tuple], int]]:
     """Return what parse_lines returns for each part, in their order."""
     shared: dict[object, object] = {}
     routes: dict[Place, Route] = {}
     for part in parts:
-        yield parse_lines(part, starts, shared, routes)
+        yield parse_lines(data[part], starts, shared, routes)
 
 
-def start_parser(parts: list[bytes], starts: dict[str, Place]) -> tuple[int, BufferedReader]:
+def start_parser(
+    data: bytes | mmap, parts: list[slice], starts: dict[str, Place]
+) -> tuple[int, BufferedReader]:
     """Return the id of a new process that parses the parts, and the pipe with its results."""
     receiver, sender = os.pipe()
     process = os.fork()
@@ -489,10 +506,11 @@ def start_parser(parts: list[bytes], starts: dict[str, Place]) -> tuple[int, Buf
         try:
             os.close(receiver)
             with open(sender, "wb") as pipe:
-                for result in parse_parts(parts, starts):
+                for result in parse_parts(data, parts, starts):
                     message = marshal.dumps(result)
                     pipe.write(len(message).to_bytes(SIZE_BYTES))
                     pipe.write(message)
+                    pipe.flush()
         except BaseException:
             sys.excepthook(*sys.exc_info())
             os._exit(1)
@@ -503,10 +521,10 @@ def start_parser(parts: list[bytes], starts: dict[str, Place]) -> tuple[int, Buf
 
 
 def parse_in_parallel(
-    parts: list[bytes], starts: dict[str, Place]
+    data: bytes | mmap, parts: list[slice], starts: dict[str, Place]
 ) -> Iterator[tuple[list[tuple], int]]:
     """Do the same as parse_parts, in other processes that take turns."""
-    parsers = [start_parser(parts[number::PARSERS], starts) for number in range(PARSERS)]
+    parsers = [start_parser(data, parts[number::PARSERS], starts) for number in range(PARSERS)]
     for number in range(len(parts)):
         pipe = parsers[number % PARSERS][1]
         size = int.from_bytes(pipe.read(SIZE_BYTES))
@@ -524,12 +542,15 @@ def read_events(
     Each part of the file is passed to `preview` as soon as it is parsed.
     """
     with open(path, "rb") as file:
-        parts = split_lines(file.read())
+        # Mapped into memory, so that the parsers can read their parts at the same time.
+        is_empty = os.fstat(file.fileno()).st_size == 0
+        data = b"" if is_empty else mmap(file.fileno(), 0, access=ACCESS_READ)
+    parts = split_lines(data)
     starts = {warehouse.id: warehouse.place for warehouse in warehouses.values()}
     parse = parse_in_parallel if len(parts) >= PARSERS else parse_parts
     events: list[Event] = []
     malformed = 0
-    for rows, bad_lines in parse(parts, starts):
+    for rows, bad_lines in parse(data, parts, starts):
         part = [new_tuple(Order if len(row) == 7 else StockChange, row) for row in rows]
         events += part
         malformed += bad_lines
@@ -618,18 +639,19 @@ def describe_orders(simulation: Simulation) -> list[str]:
     return lines
 
 
-def median_minutes(ticks: list[int]) -> float:
-    ticks.sort()
-    middle = len(ticks) // 2
-    if len(ticks) % 2:
-        return ticks[middle] / MINUTE
-    return (ticks[middle - 1] / MINUTE + ticks[middle] / MINUTE) / 2
+def median(numbers: list[float]) -> float:
+    """Do the same as statistics.median, which takes long to import."""
+    numbers.sort()
+    middle = len(numbers) // 2
+    if len(numbers) % 2:
+        return numbers[middle]
+    return (numbers[middle - 1] + numbers[middle]) / 2
 
 
 def describe_warehouses(simulation: Simulation) -> list[str]:
-    durations: dict[str, list[int]] = {name: [] for name in simulation.warehouses}
+    minutes: dict[str, list[float]] = {name: [] for name in simulation.warehouses}
     for order, warehouse_id, arrival in simulation.shipments:
-        durations[warehouse_id].append(arrival - order[0])
+        minutes[warehouse_id].append((arrival - order[0]) / MINUTE)
     units: dict[str, dict[str, int]] = {
         kind: dict.fromkeys(simulation.warehouses, 0) for kind in (*CHANGE_KINDS, "shipment")
     }
@@ -638,9 +660,9 @@ def describe_warehouses(simulation: Simulation) -> list[str]:
     lines = ["Warehouses"]
     for warehouse_id, warehouse in sorted(simulation.warehouses.items()):
         moved = ", ".join(f"{kind} {moves[warehouse_id]:+}" for kind, moves in units.items())
-        ticks = durations[warehouse_id]
-        typical = f"{median_minutes(ticks):.0f} min" if ticks else "-"
-        lines.append(f"  {warehouse_id}: {len(ticks)} orders, median {typical}")
+        durations = minutes[warehouse_id]
+        typical = f"{median(durations):.0f} min" if durations else "-"
+        lines.append(f"  {warehouse_id}: {len(durations)} orders, median {typical}")
         lines.append(f"    {moved}, stock at the end {warehouse.stock.total()}")
     return lines
 
