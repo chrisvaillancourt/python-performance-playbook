@@ -19,3 +19,6 @@ Times are the median of 10 runs of the whole program, with `uv run`. The origina
 | Distances sent as packed doubles, unpacked one by one | 400,000 floats less to make | 0.263 | 0.265 | no |
 | First parts of 100 kB, then 400 kB; or 100, 200, then 400 kB | The simulation waited 15 ms for the first parts | 0.264 | 0.265 to 0.270 | no: it waited later instead |
 | `distance_km` without unpacking and `map` | The parsers spend a third of their time on routes, which take 3.1 µs in place of 4.0 | 0.262 and 0.271 | 0.262 and 0.261 | yes |
+| Four parsers again | The simulation is faster now | 0.265 | 0.303 | no: five busy processes on four CPUs |
+
+Final check, with nothing else on the machine: the original took 1.430 s and the final program 0.265 s (medians of 5 and 15 runs).

@@ -307,7 +307,7 @@ def parse_time(text: str) -> datetime:
 
 
 def read_lines(path: str, start: int, end: int) -> list[str]:
-    """Return the lines that begin in this part of the file, which ends may be anywhere."""
+    """Return the lines that begin in this part of the file, whose ends may be anywhere."""
     with open(path, "rb") as file:
         if start:
             file.seek(start - 1)
