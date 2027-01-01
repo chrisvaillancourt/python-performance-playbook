@@ -9,3 +9,5 @@ Times are the median of whole runs on data/ including `uv run`, in seconds. One 
 - The parsers start before stock.csv is read, and the choice of a warehouse to wait in is a plain loop that rounds costs only for warehouses with the most units: before 0.263, after 0.255. Kept.
 - Results in shared memory instead of through the pipes, to save copies: before 0.252, after 0.252. Not kept, as it needs more code.
 - Times as floats instead of integers that need two digits inside Python, for which comparing, adding and sorting are slower: before 0.252, after 0.242. Kept.
+- Shipments keep their duration, so the report doesn't have to look into each order: before 0.237, after 0.239 in an interleaved comparison, but the fastest run and the report alone (orders 7.7 -> 3.8 ms) got better. Kept.
+- Distances are sent as packed bytes instead of 8 numbers per order: before 0.239, after 0.229. Kept.

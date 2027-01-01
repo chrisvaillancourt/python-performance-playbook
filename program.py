@@ -17,6 +17,7 @@ import os
 import sys
 from _csv import reader as read_csv  # the C parts of csv and json, which import much faster
 from _json import make_scanner
+from _struct import Struct, pack
 from bisect import bisect_left
 from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, datetime, timedelta
@@ -42,8 +43,9 @@ ASSUMED_LATENESS = 30 * MINUTE  # see EarlyStart
 
 type Place = tuple[float, float]  # latitude and longitude in degrees
 type Event = Order | StockChange | tuple  # a plain tuple has the same fields
-# the distances of all warehouses, the nearest first, and the positions of these warehouses
-type Ranking = tuple[tuple[float, ...], tuple[int, ...]]
+# The distances of all warehouses, the nearest first, and the positions of these warehouses. The
+# distances are packed as 8 bytes each, which are sent faster than single numbers.
+type Ranking = tuple[bytes, tuple[int, ...]]
 
 # The kinds of shipping are positions in the tuples with their rules.
 STANDARD, EXPRESS = 0, 1
@@ -94,7 +96,7 @@ class StockChange(tuple):
 
 
 class Shipment(tuple):
-    """A tuple of the order, the id of the warehouse and the arrival in microseconds."""
+    """A tuple of the order, the id of the warehouse and the time from order to arrival."""
 
     __slots__ = ()
     warehouse = property(itemgetter(1))
@@ -105,13 +107,13 @@ class Shipment(tuple):
 
     @property
     def arrival(self) -> datetime:
-        return EPOCH + self[2] * MICROSECOND
+        return EPOCH + (self[0][0] + self[2]) * MICROSECOND
 
     @property
     def delay(self) -> timedelta:
         """Return how late the order arrives, which is negative if it arrives early."""
-        order, _, arrival = self
-        return (arrival - order[0] - PROMISE[order[4]]) * MICROSECOND
+        order, _, duration = self
+        return (duration - PROMISE[order[4]]) * MICROSECOND
 
 
 class Units(dict):
@@ -214,13 +216,14 @@ def distance_km(start: Place, end: Place) -> float:
 def rank_warehouses(places: list[Place], customer: Place) -> Ranking:
     distances = [distance_km(place, customer) for place in places]
     positions = sorted(range(len(places)), key=distances.__getitem__)
-    return tuple([distances[position] for position in positions]), tuple(positions)
+    return pack(f"{len(places)}d", *sorted(distances)), tuple(positions)
 
 
 class Simulation:
     def __init__(self, warehouses: dict[str, Warehouse]) -> None:
         self.warehouses = warehouses
         self.places = [warehouse.place for warehouse in warehouses.values()]
+        self.unpack_distances = Struct(f"{len(warehouses)}d").unpack
         # the warehouses in the sequence of a ranking, for each that has occurred
         self.sequences: dict[tuple[int, ...], list[Warehouse]] = {}
         self.order_ids: set[str] = set()
@@ -247,7 +250,7 @@ class Simulation:
         if sequence is None:
             warehouses = list(self.warehouses.values())
             sequence = self.sequences[positions] = [warehouses[p] for p in positions]
-        return zip(distances, sequence)
+        return zip(self.unpack_distances(distances), sequence)
 
     def ship_from_best(self, order: Order, now: float) -> bool:
         """Ship the order if any warehouse has all of it, and return whether one had."""
@@ -293,7 +296,7 @@ class Simulation:
             start = now
         warehouse.busy_until = end = start + warehouse.microseconds_per_line * len(lines)
         arrival = end + round(distance / TRUCK_KM_PER_HOUR * 60) * MINUTE
-        self.shipments.append(Shipment((order, warehouse_id, arrival)))
+        self.shipments.append(Shipment((order, warehouse_id, arrival - order[0])))
 
     def reserve(self, order: Order) -> None:
         """Let the order wait in the warehouse that has the most of it."""
@@ -642,7 +645,9 @@ def describe_orders(simulation: Simulation) -> list[str]:
     late = [
         (-lateness, shipment[0][1], shipment)
         for shipment in simulation.shipments
-        if (lateness := shipment[2] - shipment[0][0] - PROMISE[shipment[0][4]]) > 0
+        # The first condition spares most orders the second one, which takes longer.
+        if shipment[2] > PROMISE[EXPRESS]
+        and (lateness := shipment[2] - PROMISE[shipment[0][4]]) > 0
     ]
     late.sort(key=itemgetter(0, 1))
     waiting = sum(len(warehouse.waiting) for warehouse in simulation.warehouses.values())
@@ -668,8 +673,8 @@ def median_minutes(durations: list[float]) -> float:
 
 def describe_warehouses(simulation: Simulation) -> list[str]:
     durations: dict[str, list[float]] = {name: [] for name in simulation.warehouses}
-    for order, warehouse_id, arrival in simulation.shipments:
-        durations[warehouse_id].append(arrival - order[0])
+    for _, warehouse_id, duration in simulation.shipments:
+        durations[warehouse_id].append(duration)
     units = {kind: dict.fromkeys(simulation.warehouses, 0) for kind in CHANGE_KINDS}
     for movement in simulation.movements:
         if movement[1] != "shipment":
