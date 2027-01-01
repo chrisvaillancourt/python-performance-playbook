@@ -17,3 +17,7 @@ Times are medians of the whole program on data/ (15 runs or more, one at a time)
 - Replacing ". " and ", " by spaces before splitting, for fewer different tokens: measured alone, 13 ms for the replacing against 2 ms saved. Not built.
 - Queries with an author score only the documents of this author: 159.6 -> 156.6 ms in turns. Kept.
 - Skipping excerpt windows with fewer matches than the best has different terms: 156.6 -> 156.4 ms (noise). Not kept.
+- gc.disable() before the other imports: 155.0 -> 154.6 ms (noise); share of the main process 0.24: 155.9. Neither kept.
+- Interned terms: 154.4 -> 156.5 ms, and filling the postings with zip and map on top: 157.2 ms. Neither kept.
+
+Final, with uv run and the command in RUN.txt: final 168 ms, original 2426 ms. Output compared with the original on data/, four other generated collections and 16 random collections with odd input.
