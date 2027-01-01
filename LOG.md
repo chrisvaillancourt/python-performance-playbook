@@ -11,3 +11,5 @@ Times are the median of the whole program on data/, started with `uv run`. The o
 - Python options (-I -S, -S -E -O, -X frozen_modules=on): 0.482 s -> 0.479 to 0.488 s, only noise, not kept (no RUN.txt).
 - Read the file in small blocks, gave the processes unequal shares so that the first one doesn't wait, and summed movements in one pass: 0.48 s -> 0.47 s, kept.
 - Ranking: multiplication instead of ** 2, distances no longer sorted or zipped; local variables in the search: 0.469 s -> 0.436 s, kept.
+- Late orders collected while shipping, medians from floats, faster CSV columns, child processes reaped at the end: 0.450 s -> 0.444 s, kept.
+- PYTHONMALLOC=mimalloc, PYTHON_PYMALLOC_HUGEPAGES=1, and -I -S again: 0.444 s -> 0.441 s each, within the noise, not kept (no RUN.txt).

@@ -192,6 +192,7 @@ class Simulation:
         # Plain tuples with the fields of StockChange, which take a fraction of the time to make
         self.movements: list[tuple[datetime, str, str, str, int]] = []
         self.shipments: list[Shipment] = []
+        self.late: list[Shipment] = []
         self.canceled: list[Order] = []
         self.expirations: list[tuple[datetime, str, str]] = []
 
@@ -263,7 +264,11 @@ class Simulation:
         ready = start + warehouse.seconds_per_line * len(lines) * MICROSECONDS_PER_SECOND
         warehouse.busy_until = ready
         travel = round(distance / TRUCK_KM_PER_HOUR * 60) * MICROSECONDS_PER_MINUTE
-        self.shipments.append(Shipment(order, warehouse_id, ready + travel - order.ticks))
+        duration = ready + travel - order.ticks
+        shipment = Shipment(order, warehouse_id, duration)
+        self.shipments.append(shipment)
+        if duration > order.service.promise:
+            self.late.append(shipment)
 
     def release(self, order: Order, warehouse: Warehouse) -> None:
         """End the waiting of the order, and free the units that it holds."""
@@ -475,19 +480,19 @@ def read_events(path: str, warehouses: dict[str, Warehouse]) -> tuple[list[Event
     parsers = [start_parser(path, *part, warehouses) for part in pairwise(bounds[1:])]
     times, rows, malformed = parse_lines(read_lines(path, 0, bounds[1]), warehouses)
     events = make_events(times, rows)
-    for pid, pipe in parsers:
+    for _, pipe in parsers:
         with pipe:
             result = pipe.read()
-        if os.waitpid(pid, 0)[1]:
-            raise RuntimeError("a process that parses events has failed")
         texts, rows, more_malformed = marshal.loads(result)
         events += make_events(map(datetime.fromisoformat, texts), rows)
         malformed += more_malformed
+    if any([os.waitpid(pid, 0)[1] for pid, _ in parsers]):
+        raise RuntimeError("a process that parses events has failed")
     events.sort(key=attrgetter("time"))  # fast, as each part is sorted already
     return events, malformed
 
 
-def read_csv(path: str, columns: list[str]) -> list[list[str | None]]:
+def read_csv(path: str, columns: list[str]) -> list[tuple[str | None, ...]]:
     """Return the given columns of each row, with None where the row is too short."""
     with open(path, "rb") as file:
         text = file.read().decode("utf-8").removeprefix("\ufeff")
@@ -495,10 +500,9 @@ def read_csv(path: str, columns: list[str]) -> list[list[str | None]]:
     header = next(rows, columns)
     positions = [header.index(column) for column in columns]
     width = max(positions) + 1
+    pick = itemgetter(*positions)
     return [
-        [row[i] if i < len(row) else None for i in positions]
-        if len(row) < width
-        else [row[i] for i in positions]
+        pick(row if len(row) >= width else row + [None] * (width - len(row)))
         for row in rows
         if row
     ]
@@ -519,8 +523,7 @@ def read_warehouses(folder: str) -> dict[str, Warehouse]:
 
 
 def describe_orders(simulation: Simulation) -> list[str]:
-    late = [s for s in simulation.shipments if s.duration > s.order.service.promise]
-    late.sort(key=lambda shipment: (-shipment.delay, shipment.order.id))
+    late = sorted(simulation.late, key=lambda shipment: (-shipment.delay, shipment.order.id))
     waiting = sum(len(warehouse.waiting) for warehouse in simulation.warehouses.values())
     lines = [
         f"Orders: {len(simulation.shipments)} shipped, {len(late)} of them late, "
@@ -533,25 +536,22 @@ def describe_orders(simulation: Simulation) -> list[str]:
     return lines
 
 
-def median_minutes(durations: list[int]) -> float:
-    """Return the median in minutes, without statistics.median, which is slow to import."""
-    durations = sorted(durations)
-    middle = len(durations) // 2
-    upper = durations[middle] / MICROSECONDS_PER_MINUTE
-    if len(durations) % 2:
-        return upper
-    return (durations[middle - 1] / MICROSECONDS_PER_MINUTE + upper) / 2
+def median(values: list[float]) -> float:
+    """Return the same as statistics.median, which is slow to import."""
+    values = sorted(values)
+    middle = len(values) // 2
+    return values[middle] if len(values) % 2 else (values[middle - 1] + values[middle]) / 2
 
 
 def describe_warehouses(simulation: Simulation, units: dict[str, dict[str, int]]) -> list[str]:
-    durations: dict[str, list[int]] = {name: [] for name in simulation.warehouses}
+    minutes: dict[str, list[float]] = {name: [] for name in simulation.warehouses}
     for shipment in simulation.shipments:
-        durations[shipment.warehouse].append(shipment.duration)
+        minutes[shipment.warehouse].append(shipment.duration / MICROSECONDS_PER_MINUTE)
     lines = ["Warehouses"]
     for warehouse_id, warehouse in sorted(simulation.warehouses.items()):
         moved = ", ".join(f"{kind} {units[kind][warehouse_id]:+}" for kind in units)
-        taken = durations[warehouse_id]
-        typical = f"{median_minutes(taken):.0f} min" if taken else "-"
+        taken = minutes[warehouse_id]
+        typical = f"{median(taken):.0f} min" if taken else "-"
         lines.append(f"  {warehouse_id}: {len(taken)} orders, median {typical}")
         lines.append(f"    {moved}, stock at the end {warehouse.stock.total()}")
     return lines
