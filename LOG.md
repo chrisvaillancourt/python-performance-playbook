@@ -14,3 +14,8 @@ All times are medians of 15 runs of the whole command in ms, `uv run` included (
 - Main process counts the different terms while the others search, and gets a smaller share (0.85) of the documents. 171 -> 171, within noise, but the last step got about 3 ms shorter, kept.
 - `-I -S` (no site module; an empty script takes 17 instead of 20 ms in quiet minutes), simpler merging of results. 157 -> 156, kept.
 - glibc MALLOC_TOP_PAD_ and MALLOC_MMAP_THRESHOLD_, PYTHON_PYMALLOC_HUGEPAGES=1: 171 -> 166 and 172, medians equal, not kept.
+- Exact scores only for promising documents from 10 matches on, and rarities looked up once for each query. 162 -> 161, within noise (search in one process 12.0 -> 11.4), kept.
+- FIRST_SHARE 0.7 and 1.0 instead of 0.85: 173 and 163 against 161, not kept.
+- Each process indexes all its documents first and then removes repeated ids, so that it waits once less for the others, and so that the program uses build_index() like the tests. 130 -> 130, kept.
+- Final comparison, runs taking turns: original median 1790 (fastest 1777), final program median 164 (fastest 129). In quiet minutes the runs take about 130, in the noisy ones 150 to 170.
+- Output compared with that of the original for data/, three other generated collections and several hundred small random ones with odd characters, broken lines, repeated ids and filters: the same.

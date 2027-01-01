@@ -4,7 +4,7 @@ Usage: python program.py data/ (SPEC.md describes the input, the rules and the o
 
 The documents are divided among PROCESSES processes, this one and forks of it. Each of them runs
 work_on_part() on its own documents. Where a step needs to know something about all documents,
-work_on_part() yields what it knows, and gets back what combine() made of the parts.
+work_on_part() yields what it knows, and gets back what main() made of all the parts.
 """
 
 import gc
@@ -156,7 +156,10 @@ class Document:
     again costs less than the memory for all of them.
     """
 
-    __slots__ = ("author", "composed_text", "date", "frequencies", "id", "length", "regular", "terms", "title")
+    __slots__ = (
+        *("author", "composed_text", "date", "frequencies"),
+        *("id", "length", "regular", "terms", "title"),
+    )
 
     def __init__(self, id: str, title: str, author: str, date: date | None, text: object) -> None:
         self.id = id
@@ -312,6 +315,18 @@ class Index:
         self.lanes: dict[str, int] = {}  # See add_lanes().
         self.numbers_by_author: dict[str, set[int]] = {}
 
+    def remove(self, ids: set[str]) -> None:
+        """Remove the documents with these ids. This has to happen before the first search."""
+        for document in self.documents:
+            if document.id in ids:
+                self.size -= 1
+                self.total_length -= document.length
+                for term in document.frequencies:
+                    self.document_counts[term] -= 1
+                    if not self.document_counts[term]:
+                        del self.document_counts[term]
+        self.documents = [document for document in self.documents if document.id not in ids]
+
     def use_totals(self, size: int, total_length: int, document_counts: dict[str, int]) -> None:
         """Let the scores be those for a larger collection of which this is a part."""
         self.size, self.total_length = size, total_length
@@ -349,13 +364,15 @@ class Index:
     def length_part(self, document: Document) -> float:
         return K1 * (1 - B + B * document.length / self.average_length)
 
-    def score(self, document: Document, terms: list[str]) -> float:
-        """Return the BM25 score of the document."""
+    def score(self, document: Document, weights: list[tuple[str, float]]) -> float:
+        """Return the BM25 score of the document for terms with their rarities."""
         length_part = self.length_part(document)
+        frequencies = document.frequencies
         total = 0.0
-        for term in terms:
-            if frequency := document.frequencies.get(term):
-                total += self.rarities[term] * frequency * (K1 + 1) / (frequency + length_part)
+        for term, rarity in weights:
+            if term in frequencies:
+                frequency = frequencies[term]
+                total += rarity * frequency * (K1 + 1) / (frequency + length_part)
         return total
 
     def numbers_that_pass(self, query: Query) -> range | list[int]:
@@ -387,15 +404,15 @@ def day_number(document: Document) -> int:
 
 
 def build_index(
-    folder: str | os.PathLike[str],
+    folder: str | os.PathLike[str], part: int = 0, parts: int = 1
 ) -> tuple[Index, dict[str, int]]:
-    """Index the documents of a folder, and count the records left out."""
-    documents, left_out = read_documents(folder)
+    """Index the documents of a folder, or a part of them, and count the records left out."""
+    documents, left_out = read_documents(folder, part, parts)
     return Index(documents), left_out
 
 
 def read_documents(
-    folder: str | os.PathLike[str], part: int = 0, parts: int = 1
+    folder: str | os.PathLike[str], part: int, parts: int
 ) -> tuple[list[Document], dict[str, int]]:
     """Read a part of the documents, and count the records left out."""
     documents: dict[str, Document] = {}
@@ -475,12 +492,13 @@ def search(index: Index, query: Query, limit: int | None = None) -> Matches:
     """Return all documents that match the query, or only the best of them."""
     numbers, flags, total = find_matches(index, query)
     candidates = None
-    if limit is not None and total > 4 * limit:
+    if limit is not None and total > 2 * limit:
         candidates = find_promising(index, query.terms, numbers, limit)
     if candidates is None:
         candidates = compress(numbers, flags)
-    documents, terms = index.documents, query.terms
-    ranked = sorted([(-round(index.score(documents[n], terms), 6), n) for n in candidates])
+    documents = index.documents
+    weights = [(term, index.rarities[term]) for term in query.terms]
+    ranked = sorted([(-round(index.score(documents[n], weights), 6), n) for n in candidates])
     matches = Matches([(documents[number], -score) for score, number in ranked[:limit]])
     matches.total = total
     return matches
@@ -584,14 +602,15 @@ def count_terms_by_year(index: Index) -> tuple[dict[str, dict[str, int]], dict[s
 
 
 def work_on_part(folder: str, queries: list[Query], part: int):
-    """Do the work for a part of the documents, as a generator that talks to combine()."""
-    documents, left_out = read_documents(os.path.join(folder, "documents"), part, PROCESSES)
-    repeated = yield [document.id for document in documents]
+    """Do the work for a part of the documents, as a generator.
+
+    What it yields and gets back is described at the top of this file.
+    """
+    index, left_out = build_index(os.path.join(folder, "documents"), part, PROCESSES)
+    repeated = yield [document.id for document in index.documents]
     if repeated[part]:
-        drop = set(repeated[part])
-        documents = [document for document in documents if document.id not in drop]
-        left_out["duplicate"] += len(drop)
-    index = Index(documents)
+        index.remove(set(repeated[part]))
+        left_out["duplicate"] += len(repeated[part])
 
     wanted = {term for query in queries for term in query.terms}
     authors: dict[str, int] = {}
@@ -688,7 +707,9 @@ def combine_results(parts: list[tuple]) -> tuple[list[int], list[list[tuple]], d
     return match_counts, best, candidates
 
 
-def describe_collection(summary: dict, different_terms: int, tables: dict[str, dict[str, int]]) -> list[str]:
+def describe_collection(
+    summary: dict, different_terms: int, tables: dict[str, dict[str, int]]
+) -> list[str]:
     size, length = summary["size"]["documents"], summary["size"]["length"]
     left_out = summary["left_out"]
     years = [
