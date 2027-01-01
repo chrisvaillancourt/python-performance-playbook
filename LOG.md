@@ -14,3 +14,4 @@ Times are the median of 10-20 runs of the whole command including `uv run`; `pyt
 12. Options and environment again (-S -E, mimalloc, huge pages): 160 -> 160 ms, not kept.
 13. First term of a query handled apart when merging scores: 157 -> 159 ms, not kept.
 14. Postings filled in a plain loop over the frequencies instead of a set intersection: 161 -> 159 ms, kept.
+15. Author filter applied before the scores are added up: 161 -> 158 ms, kept.

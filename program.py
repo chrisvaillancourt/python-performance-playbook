@@ -499,15 +499,18 @@ def score_term(index: Index, term: str) -> dict[int, float]:
     return scores
 
 
-def score_documents(index: Index, terms: list[str]) -> tuple[dict[int, float], set[int]]:
-    """Return the BM25 score of every document that contains at least one of the terms.
+def score_documents(index: Index, query: Query) -> tuple[dict[int, float], set[int]]:
+    """Return the BM25 score of every document by the author that contains one of the terms.
 
     The second value is the set of the documents that contain several of them.
     """
     total: dict[int, float] = {}
     several: set[int] = set()
-    for term in terms:
+    by_author = index.numbers_by_author.get(query.author, set())
+    for term in query.terms:
         scores = score_term(index, term)
+        if query.author:  # Filtering by author first leaves little to add up.
+            scores = {number: scores[number] for number in by_author & scores.keys()}
         # Few documents have several of the terms, so most scores can be taken over as they are.
         both = total.keys() & scores.keys()
         sums = [(number, total[number] + scores[number]) for number in both]
@@ -518,11 +521,8 @@ def score_documents(index: Index, terms: list[str]) -> tuple[dict[int, float], s
     return total, several
 
 
-def apply_filters(index: Index, query: Query, scores: dict[int, float]) -> dict[int, float]:
-    """Return the scores of the documents that pass the filters of the query."""
-    if query.author:
-        numbers = index.numbers_by_author.get(query.author, set())
-        scores = {number: scores[number] for number in numbers.intersection(scores)}
+def apply_date_filters(index: Index, query: Query, scores: dict[int, float]) -> dict[int, float]:
+    """Return the scores of the documents in the range of dates of the query."""
     if query.earliest or query.latest:
         # See Index: the days are negative and ascending, and 0 if there is no date.
         first = bisect_left(index.days, -(query.latest or date.max).toordinal())
@@ -540,8 +540,8 @@ class Matches(list[tuple[Document, float]]):
 
 def search(index: Index, query: Query, limit: int | None = None) -> Matches:
     """Return the documents that match the query with their scores, the best first."""
-    scores, several = score_documents(index, query.terms)
-    scores = apply_filters(index, query, scores)
+    scores, several = score_documents(index, query)
+    scores = apply_date_filters(index, query, scores)
     total = len(scores)
     if limit is not None and total > limit:
         # Rounding is slow, so it is done only for scores that can be among the best afterwards.
