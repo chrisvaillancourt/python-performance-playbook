@@ -6,3 +6,5 @@ Times are medians of `python program.py data/` in ms, without the 9 ms that `uv 
 - Switched off the cyclic garbage collector, which went through the growing index again and again. 190 -> 184. Kept.
 - Python options: `-I -S` 184 -> 178, kept for RUN.txt. The JIT on top of that (`-X jit=1` has no effect, PYTHON_JIT=1 -> 188) didn't help. Not kept.
 - Removed common punctuation and capitals from a text before splitting it, to have fewer different tokens: 184 -> 193, str.replace costs more than it saves. Not kept.
+- Computed the weights in one pass over the documents instead of collecting postings first (measured together with the next one).
+- Skipped common terms in the search once they couldn't change the best 5 any more: 182 -> 187. The words of a query are too equally rare. Not kept.

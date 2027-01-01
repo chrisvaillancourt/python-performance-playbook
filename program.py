@@ -50,6 +50,8 @@ TITLE_WEIGHT = 3
 RESULTS_PER_QUERY = 5
 EXCERPT_WORDS = 24
 LEAD_WORDS = 4
+# Scores that differ by more than this can't be equal after rounding to 6 decimals.
+SCORE_MARGIN = 2e-6
 
 PROCESSES = 4
 
@@ -147,8 +149,8 @@ def read_part(source: int, limit: int) -> bytes:
 class Index:
     """The documents by number, with their terms.
 
-    The index may hold only a share of a collection. The scores depend on the collection, which
-    describe_collection() sets.
+    The index may hold only a share of a collection. The weights depend on the whole collection,
+    so that weigh_terms() has to be called with its figures before a search.
     """
 
     def __init__(self) -> None:
@@ -160,7 +162,6 @@ class Index:
         self.document_counts: dict[str, int] = {}
         self.terms_by_year: dict[str, list[str | None]] = {}
         self.authors: dict[str, set[int]] = {}  # the documents by folded name
-        self.postings: dict[str, dict[int, int]] = {}
         self.weights: dict[str, dict[int, float]] = {}
 
     def add(self, document: Document) -> None:
@@ -182,28 +183,22 @@ class Index:
         self.frequencies.append(frequencies)
         self.lengths.append(length)
 
-    def find_postings(self, terms: set[str]) -> None:
-        """Collect the documents that contain the terms, which is faster for many at once."""
-        postings = {term: {} for term in terms}
-        for number, frequencies in enumerate(self.frequencies):
-            for term in terms.intersection(frequencies):
-                postings[term][number] = frequencies[term]
-        self.postings |= postings
-
-    def describe_collection(
-        self, size: int, average_length: float, document_counts: dict[str, int]
+    def weigh_terms(
+        self, terms: set[str], size: int, average_length: float, document_counts: dict[str, int]
     ) -> None:
-        """Compute what each term that has postings adds to the score of each document."""
-        if not average_length:
-            return
-        norms = [K1 * (1 - B + B * length / average_length) for length in self.lengths]
-        for term, postings in self.postings.items():
+        """Compute what each of the terms adds to the score of each document that contains it."""
+        factors = {}
+        for term in terms:
             count = document_counts.get(term, 0)
             rarity = log(1 + (size - count + 0.5) / (count + 0.5))
-            self.weights[term] = {
-                number: rarity * frequency * (K1 + 1) / (frequency + norms[number])
-                for number, frequency in postings.items()
-            }
+            factors[term] = rarity, self.weights.setdefault(term, {})
+        for number, frequencies in enumerate(self.frequencies):
+            if found := terms.intersection(frequencies):
+                norm = K1 * (1 - B + B * self.lengths[number] / average_length)
+                for term in found:
+                    rarity, weights = factors[term]
+                    frequency = frequencies[term]
+                    weights[number] = rarity * frequency * (K1 + 1) / (frequency + norm)
 
     def find_author(self, name: str) -> set[int]:
         """Return the documents of an author, whose name has to be folded."""
@@ -440,10 +435,10 @@ def build_index(folder: Path | str, team: Team | None = None) -> tuple[Index, di
     for document in documents.values():
         index.add(document)
     if team.size == 1:
-        index.find_postings(set(index.document_counts))
         size = len(index.documents)
         average_length = sum(index.lengths) / size if size else 0.0
-        index.describe_collection(size, average_length, index.document_counts)
+        counts = index.document_counts
+        index.weigh_terms(set(counts), size, average_length, counts)
     return index, left_out
 
 
@@ -453,12 +448,12 @@ def score_documents(index: Index, query: Query) -> dict[int, float]:
     if not found:
         return {}
     scores = found[0]
-    if len(found) > 1:
-        scores = scores.copy()
-        get = scores.get
-        for weights in found[1:]:
-            for number, weight in weights.items():
-                scores[number] = get(number, 0.0) + weight
+    for weights in found[1:]:
+        # Merge the dictionaries at once, and then correct the few documents that are in both.
+        merged = scores | weights
+        for number in scores.keys() & weights.keys():
+            merged[number] = scores[number] + weights[number]
+        scores = merged
     if query.author:
         scores = {number: scores[number] for number in index.find_author(query.author) & scores.keys()}
     if query.earliest or query.latest:
@@ -478,7 +473,7 @@ def search(index: Index, query: Query, limit: int | None = None) -> Matches:
     candidates = scores.items()
     if limit is not None and len(scores) > limit:
         # Rounding is slow, so leave out first what stays behind the limit in any case.
-        enough = sorted(scores.values())[-limit] - 2e-6
+        enough = sorted(scores.values())[-limit] - SCORE_MARGIN
         candidates = [item for item in candidates if item[1] >= enough]
 
     def rank(match: tuple[Document, float]) -> tuple[float, int, str]:
@@ -665,14 +660,12 @@ def main() -> None:
     records = list(read_records(f"{folder}/queries.jsonl"))
     queries = [query for record in records if (query := parse_query(record))]
     wanted = {term for query in queries for term in query.terms}
-    index.find_postings(wanted)
-
-    counts = {term: len(postings) for term, postings in index.postings.items()}
+    counts = {term: index.document_counts.get(term, 0) for term in wanted}
     shares = team.gather((len(index.documents), sum(index.lengths), counts))
     size = sum(share[0] for share in shares)
     average_length = sum(share[1] for share in shares) / size if size else 0.0
     collection = size, average_length, add_up([share[2] for share in shares])
-    index.describe_collection(*team.broadcast(collection))
+    index.weigh_terms(wanted, *team.broadcast(collection))
 
     answers = answer_queries(team, index, queries)
     years = describe_years(team, index)
