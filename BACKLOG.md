@@ -82,9 +82,19 @@ Claims to test. They come from the 3.15 release notes and from earlier measureme
 - [ ] What SQLite loses in a real power failure, with `synchronous=NORMAL` and on a disk that is mounted with barriers
 - [ ] orjson and Numba on the free-threaded build, once they have wheels for it
 - [ ] Zstandard dictionaries on messages from a real service
-- [ ] Several agents with and without the guide on several programs. In one run of each on one program, the agent without it did better. The guide's section on the order of work was written after that and hasn't been tested
+- [x] Several agents with and without the guide on several programs. Twenty agents and two programs showed no measurable difference
 
 ## Leads from the reviews of January 2027
 
 - [ ] The noisiest tables on a quiet machine: the calls since 3.14, text encodings, aggregation, `frozendict` and enums
 - [ ] Threads and processes on four real cores. On the shared virtual CPUs, the same test gained between 2 and 3.4×
+
+## Leads from the test with twenty agents
+
+Measured by the agents in single programs, so they need a benchmark:
+
+- [ ] Let the serial part of a program start while other processes still parse. In one of the two programs, the seven fastest of ten did that
+- [ ] `marshal` in place of `pickle` for results of plain tuples, lists and numbers. Calling `marshal.load` on a pipe was slow, and sending the length first and then `marshal.loads` was fast
+- [ ] Floats or integers in place of `datetime` and `timedelta` in a hot simulation, and floats against integers above 2**30
+- [ ] Lines that the sampling profiler blames wrongly, such as one that only calls a function
+- [ ] The guide with tasks where a model's knowledge is likely to fail: new features, threads that share data, wrong common advice, programs too large to rewrite, and smaller models

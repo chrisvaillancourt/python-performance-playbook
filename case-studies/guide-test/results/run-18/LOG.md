@@ -1,0 +1,13 @@
+Fri Jan  1 06:22:47 UTC 2027
+- Restructured the whole program: 4 forked processes with a share of the documents each, terms cached per token, no slow imports (re, json, dataclasses, pathlib), pruned search, windows from hit positions: 2750 ms -> 220 ms, kept
+- Dates by bisection, authors folded once, tokens with a comma looked up without it: 220 -> 185 ms, kept
+- Terms looked up by UTF-8 tokens that bytes.translate folded and cut (half as many different tokens), terms of a text kept for its excerpts, flat merge of results: 182 -> 164 ms, kept
+- Statistics sent before the search, only the document counts of query terms exchanged, process 0 gets a slightly smaller share, search bounded by the 5th best weight of a single term, endings grouped by last letter, excerpt windows skipped that can't win: 164-168 -> 166-169 ms, within noise. Kept, because it avoids work that grows with the collection
+- Limit for filtered searches from the weights of the first term, sums with map: 171 -> 169 ms, within noise, kept
+- Share of process 0 of 0.65, 0.75 and 0.85 instead of 0.95: 181, 178, 176 against 171 ms, not kept
+- PYTHON_JIT=1: 173 -> 177 ms, not kept
+- PYTHON_PYMALLOC_HUGEPAGES=1: 173 -> 174 ms, PYTHONMALLOC=malloc: 182 -> 205 ms, mimalloc: 182 -> 182 ms, not kept
+- Options -I -S: 171 -> 169 ms at the median and the same minimum, not kept, so no RUN.txt
+- Weights computed with map instead of a comprehension, report lines without sorting: 174 -> 174 ms, not kept
+- 5 processes instead of 4: 171 -> 223 ms, not kept
+- Postings only for the terms of the queries: 174 -> 172 ms at the median and the same minimum, not kept

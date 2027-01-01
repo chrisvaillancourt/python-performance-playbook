@@ -9,12 +9,16 @@ Techniques for writing fast Python on CPython 3.15. Each one comes with a benchm
 Point the agent at the guide from the `AGENTS.md` or `CLAUDE.md` of your project:
 
 ```md
-Before you optimize Python code, read
+When you optimize Python code, profile first. Before you change a hot line, look it up in
 https://raw.githubusercontent.com/chrisvaillancourt/python-performance-playbook/main/GUIDE.md
-and the notes it links to for the code at hand. Profile first, and measure the result.
+and read the note it links to, above all its section "Don't use it when". Measure the result.
 ```
 
-## Case study
+Use the guide for looking things up, not as reading for every task. In [a test with twenty agents](case-studies/guide-test/README.md), those who had read all of it first didn't write faster programs than those without it.
+
+## Case studies
+
+[Does the guide help a coding agent?](case-studies/guide-test/README.md) Twenty agents, two programs, and no measurable difference.
 
 [One program, step by step](case-studies/daily-report/README.md): what each tip from the guide did for a report over logs, CSV and JSON, which of them did nothing, and how far two coding agents got, one with the guide and one without.
 
