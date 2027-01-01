@@ -211,8 +211,9 @@ class Index:
                 length += TITLE_WEIGHT
             self.lengths.append(length)
             count_elements(self.document_counts, frequencies)
-            for term in wanted.intersection(frequencies):
-                postings[term][number] = frequencies[term]
+            for term, frequency in frequencies.items():
+                if term in postings:
+                    postings[term][number] = frequency
             self.numbers_by_author.setdefault(fold(document.author), set()).add(number)
 
 

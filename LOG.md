@@ -11,3 +11,6 @@ Times are the median of 10-20 runs of the whole command including `uv run`; `pyt
 9. Excerpts cut from the raw text, with only their own whitespace put into order, and no search for empty terms in each text: 177 -> 168 ms, kept.
 10. Endings looked up by last letter and a short way for words that are folded already: 167 -> 162 ms, kept.
 11. bisect and operator replaced by their C modules, flat tuples for merging the best matches: 163 -> 161 ms, kept.
+12. Options and environment again (-S -E, mimalloc, huge pages): 160 -> 160 ms, not kept.
+13. First term of a query handled apart when merging scores: 157 -> 159 ms, not kept.
+14. Postings filled in a plain loop over the frequencies instead of a set intersection: 161 -> 159 ms, kept.
