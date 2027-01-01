@@ -28,19 +28,19 @@ You can start with a plain attribute and turn it into a property later without c
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 6 of 27 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 2 of 27 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| read | `plain attribute` | 10.2 µs ±3%, baseline | 6.5 µs ±1%, baseline | 11.9 µs ±7%, baseline |
-| read | `__slots__` | 10.2 µs ±4%, within noise | 6.09 µs ±2%, 1.07× faster | 12.2 µs ±14%, within noise |
-| read | `@property` | 18.2 µs ±2%, 1.78× slower | 14.6 µs ±1%, 2.24× slower | 20 µs ±1%, 1.68× slower |
-| read | `@cached_property, computed before` | 16.9 µs ±1%, 1.66× slower | 14.9 µs ±9%, 2.30× slower | 18.5 µs ±2%, 1.56× slower |
-| read | `plain attribute, after vars(obj)` | 16 µs ±0%, 1.56× slower | 13.7 µs ±10%, 2.11× slower | 18.9 µs ±22%, 1.60× slower |
-| read | `__getattr__` | 46.7 µs ±2%, 4.58× slower | 45.2 µs ±1%, 6.96× slower | 56.2 µs ±21%, 4.74× slower |
-| write | `plain attribute` | 7.67 µs ±7%, baseline | 5.31 µs ±1%, baseline | 19.2 µs ±1%, baseline |
-| write | `__slots__` | 8.82 µs ±11%, within noise | 4.5 µs ±1%, 1.18× faster | 19.9 µs ±9%, within noise |
-| write | `@property` | 34.4 µs ±1%, 4.49× slower | 34.9 µs ±12%, 6.57× slower | 45.3 µs ±17%, 2.35× slower |
+| read | `plain attribute` | 10 µs ±1%, baseline | 6.51 µs ±1%, baseline | 11.7 µs ±1%, baseline |
+| read | `__slots__` | 10.1 µs ±1%, within noise | 6.09 µs ±2%, 1.07× faster | 11.7 µs ±0%, within noise |
+| read | `@property` | 18 µs ±1%, 1.79× slower | 15.4 µs ±18%, 2.37× slower | 19.9 µs ±1%, 1.70× slower |
+| read | `@cached_property, computed before` | 16.9 µs ±1%, 1.69× slower | 14.8 µs ±1%, 2.27× slower | 19.4 µs ±19%, 1.66× slower |
+| read | `plain attribute, after vars(obj)` | 15.9 µs ±0%, 1.59× slower | 13.5 µs ±0%, 2.07× slower | 18.1 µs ±0%, 1.55× slower |
+| read | `__getattr__` | 45.8 µs ±1%, 4.57× slower | 45.6 µs ±4%, 7.01× slower | 52.8 µs ±1%, 4.52× slower |
+| write | `plain attribute` | 7.37 µs ±2%, baseline | 5.31 µs ±1%, baseline | 19.2 µs ±0%, baseline |
+| write | `__slots__` | 8.26 µs ±2%, 1.12× slower | 4.47 µs ±1%, 1.19× faster | 19.6 µs ±6%, within noise |
+| write | `@property` | 34.1 µs ±1%, 4.63× slower | 34.2 µs ±1%, 6.43× slower | 43.1 µs ±0%, 2.25× slower |
 
 Each run reads or writes the attribute of 1,000 objects.
 

@@ -35,27 +35,27 @@ Python remembers the answer for a class, but only if it is yes, and only if all 
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 25 of 51 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 6 of 51 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| protocol with attributes, all match | `isinstance(item, Priced)` | 3.09 ms ±10%, baseline | 3.25 ms ±22%, baseline | 4.1 ms ±26%, baseline |
-| protocol with attributes, all match | `isinstance(item, Product), the class` | 32.6 µs ±17%, 95.07× faster | 27 µs ±22%, 120.51× faster | 32.6 µs ±1%, 125.94× faster |
-| protocol with attributes, all match | `hasattr for each member` | 85.1 µs ±5%, 36.35× faster | 66 µs ±2%, 49.22× faster | 91.8 µs ±1%, 44.71× faster |
-| protocol with attributes, none match | `isinstance(item, Priced)` | 1.5 ms ±5%, baseline | 1.53 ms ±18%, baseline | 1.8 ms ±9%, baseline |
-| protocol with attributes, none match | `isinstance(item, Product), the class` | 40.2 µs ±23%, 37.28× faster | 30 µs ±1%, 50.91× faster | 41.3 µs ±1%, 43.55× faster |
-| protocol with attributes, class with slots | `isinstance(item, Priced)` | 190 µs ±8%, baseline | 200 µs ±25%, baseline | 253 µs ±1%, baseline |
-| protocol with attributes, class with slots | `isinstance(item, SlotProduct), the class` | 31.1 µs ±1%, 6.10× faster | 29.5 µs ±26%, 6.79× faster | 34.7 µs ±20%, 7.30× faster |
-| protocol with only methods, all match | `isinstance(item, HasTotal)` | 203 µs ±25%, baseline | 179 µs ±16%, baseline | 292 µs ±21%, baseline |
-| protocol with only methods, all match | `isinstance(item, Product), the class` | 33.5 µs ±24%, 6.07× faster | 24.5 µs ±5%, 7.32× faster | 35.3 µs ±23%, 8.26× faster |
-| protocol with only methods, none match | `isinstance(item, HasTotal)` | 1.59 ms ±19%, baseline | 1.41 ms ±5%, baseline | 1.8 ms ±11%, baseline |
-| protocol with only methods, none match | `isinstance(item, Product), the class` | 37.3 µs ±4%, 42.54× faster | 31.5 µs ±18%, 44.71× faster | 41.4 µs ±3%, 43.48× faster |
-| protocol with only methods, none match | `hasattr(item, "total")` | 37.2 µs ±2%, 42.65× faster | 30.9 µs ±8%, 45.50× faster | 39.8 µs ±1%, 45.14× faster |
-| three types, one function each | `singledispatch` | 218 µs ±21%, baseline | 198 µs ±1%, baseline | 280 µs ±18%, baseline |
-| three types, one function each | `if isinstance(...)` | 62.8 µs ±30%, 3.47× faster | 37.3 µs ±1%, 5.32× faster | 55.9 µs ±0%, 5.02× faster |
-| three types, one function each | `match item: case Product()` | 74.2 µs ±29%, 2.94× faster | 40 µs ±2%, 4.97× faster | 61.4 µs ±2%, 4.56× faster |
-| three types, one function each | `dict of functions by type(item)` | 61.4 µs ±18%, 3.54× faster | 38.6 µs ±1%, 5.14× faster | 56.2 µs ±3%, 4.99× faster |
-| three types, one function each | `item.cost(), a method of each class` | 38.7 µs ±27%, 5.63× faster | 25.8 µs ±14%, 7.68× faster | 35.2 µs ±2%, 7.98× faster |
+| protocol with attributes, all match | `isinstance(item, Priced)` | 2.89 ms ±2%, baseline | 2.78 ms ±2%, baseline | 3.45 ms ±2%, baseline |
+| protocol with attributes, all match | `isinstance(item, Product), the class` | 30 µs ±1%, 96.17× faster | 23.2 µs ±1%, 119.45× faster | 32.4 µs ±1%, 106.36× faster |
+| protocol with attributes, all match | `hasattr for each member` | 80.4 µs ±2%, 35.90× faster | 64.6 µs ±1%, 42.98× faster | 91.6 µs ±1%, 37.64× faster |
+| protocol with attributes, none match | `isinstance(item, Priced)` | 1.46 ms ±4%, baseline | 1.36 ms ±4%, baseline | 1.72 ms ±1%, baseline |
+| protocol with attributes, none match | `isinstance(item, Product), the class` | 35.6 µs ±1%, 40.97× faster | 29.1 µs ±1%, 46.82× faster | 41.3 µs ±1%, 41.56× faster |
+| protocol with attributes, class with slots | `isinstance(item, Priced)` | 180 µs ±1%, baseline | 173 µs ±17%, baseline | 255 µs ±1%, baseline |
+| protocol with attributes, class with slots | `isinstance(item, SlotProduct), the class` | 30.2 µs ±1%, 5.97× faster | 23.5 µs ±1%, 7.35× faster | 32.5 µs ±1%, 7.84× faster |
+| protocol with only methods, all match | `isinstance(item, HasTotal)` | 181 µs ±1%, baseline | 168 µs ±3%, baseline | 254 µs ±2%, baseline |
+| protocol with only methods, all match | `isinstance(item, Product), the class` | 30.5 µs ±1%, 5.94× faster | 23.4 µs ±1%, 7.16× faster | 32.3 µs ±1%, 7.84× faster |
+| protocol with only methods, none match | `isinstance(item, HasTotal)` | 1.45 ms ±1%, baseline | 1.38 ms ±2%, baseline | 1.73 ms ±3%, baseline |
+| protocol with only methods, none match | `isinstance(item, Product), the class` | 35.9 µs ±1%, 40.49× faster | 30.3 µs ±15%, 45.65× faster | 41.1 µs ±1%, 42.09× faster |
+| protocol with only methods, none match | `hasattr(item, "total")` | 36.6 µs ±2%, 39.76× faster | 31.8 µs ±15%, 43.48× faster | 39.5 µs ±0%, 43.77× faster |
+| three types, one function each | `singledispatch` | 189 µs ±1%, baseline | 207 µs ±15%, baseline | 256 µs ±1%, baseline |
+| three types, one function each | `if isinstance(...)` | 50.8 µs ±1%, 3.72× faster | 37.6 µs ±7%, 5.50× faster | 58.6 µs ±19%, 4.37× faster |
+| three types, one function each | `match item: case Product()` | 53.8 µs ±1%, 3.52× faster | 39.5 µs ±0%, 5.23× faster | 60.9 µs ±0%, 4.21× faster |
+| three types, one function each | `dict of functions by type(item)` | 50.9 µs ±1%, 3.72× faster | 39.5 µs ±13%, 5.23× faster | 55.3 µs ±1%, 4.63× faster |
+| three types, one function each | `item.cost(), a method of each class` | 30.2 µs ±3%, 6.26× faster | 25.4 µs ±9%, 8.16× faster | 34.9 µs ±1%, 7.34× faster |
 
 Each variant checks 1,000 objects.
 

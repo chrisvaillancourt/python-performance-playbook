@@ -27,24 +27,24 @@ Slots save about 40 to 50 bytes for each record, so the share gets smaller with 
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 32 of 42 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 3 of 42 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| 1,000 records, two fields | `class` | 61.1 µs ±15%, baseline | 87 µs ±24%, baseline | 85.3 µs ±24%, baseline |
-| 1,000 records, two fields | `@dataclass` | 60.3 µs ±8%, within noise | 73.7 µs ±26%, within noise | 76.4 µs ±2%, within noise |
-| 1,000 records, two fields | `@dataclass(slots=True)` | 56.9 µs ±22%, within noise | 66.1 µs ±24%, within noise | 75.2 µs ±17%, within noise |
-| 1,000 records, two fields | `@dataclass(slots=True, frozen=True)` | 134 µs ±2%, 2.19× slower | 162 µs ±27%, 1.86× slower | 156 µs ±18%, 1.83× slower |
-| 1,000 records, two fields | `msgspec.Struct, frozen=True` | 42.7 µs ±14%, 1.43× faster | 50.5 µs ±28%, 1.72× faster | 50.7 µs ±27%, 1.68× faster |
-| 1,000 records, two fields | `NamedTuple` | 105 µs ±3%, 1.72× slower | 123 µs ±25%, within noise | 108 µs ±5%, within noise |
-| 1,000 records, two fields | `dict` | 50.2 µs ±4%, within noise | 48.1 µs ±16%, 1.81× faster | 55 µs ±1%, 1.55× faster |
-| 1,000 records, two fields | `tuple` | 19 µs ±26%, 3.22× faster | 14.7 µs ±21%, 5.93× faster | 18 µs ±19%, 4.73× faster |
-| 1,000 records, ten fields | `@dataclass` | 126 µs ±30%, baseline | 89.1 µs ±12%, baseline | 205 µs ±1%, baseline |
-| 1,000 records, ten fields | `@dataclass(slots=True)` | 97.2 µs ±13%, within noise | 84.7 µs ±26%, within noise | 214 µs ±9%, within noise |
-| 300,000 records, two fields | `class` | 72.5 ms ±20%, baseline | 67.7 ms ±18%, baseline | 90.5 ms ±13%, baseline |
-| 300,000 records, two fields | `@dataclass(slots=True)` | 67.6 ms ±20%, within noise | 53.2 ms ±12%, within noise | 76 ms ±22%, within noise |
-| 300,000 records, two fields | `@dataclass(slots=True, frozen=True)` | 93.5 ms ±24%, within noise | 101 ms ±23%, within noise | 96 ms ±4%, within noise |
-| 300,000 records, two fields | `msgspec.Struct, frozen=True` | 26.9 ms ±21%, 2.69× faster | 23.3 ms ±23%, 2.90× faster | 46.8 ms ±12%, 1.94× faster |
+| 1,000 records, two fields | `class` | 64.7 µs ±34%, baseline | 57 µs ±1%, baseline | 80.8 µs ±23%, baseline |
+| 1,000 records, two fields | `@dataclass` | 57.7 µs ±1%, within noise | 58 µs ±8%, within noise | 74.8 µs ±1%, within noise |
+| 1,000 records, two fields | `@dataclass(slots=True)` | 52.4 µs ±3%, within noise | 51 µs ±1%, 1.12× faster | 69.8 µs ±1%, within noise |
+| 1,000 records, two fields | `@dataclass(slots=True, frozen=True)` | 132 µs ±1%, 2.05× slower | 130 µs ±1%, 2.27× slower | 145 µs ±1%, 1.80× slower |
+| 1,000 records, two fields | `msgspec.Struct, frozen=True` | 40 µs ±2%, 1.62× faster | 39 µs ±1%, 1.46× faster | 42.3 µs ±1%, 1.91× faster |
+| 1,000 records, two fields | `NamedTuple` | 104 µs ±1%, 1.61× slower | 108 µs ±2%, 1.89× slower | 103 µs ±1%, 1.27× slower |
+| 1,000 records, two fields | `dict` | 49.5 µs ±14%, within noise | 44.7 µs ±1%, 1.27× faster | 54 µs ±1%, 1.50× faster |
+| 1,000 records, two fields | `tuple` | 14.3 µs ±0%, 4.53× faster | 13.5 µs ±4%, 4.21× faster | 16.4 µs ±1%, 4.92× faster |
+| 1,000 records, ten fields | `@dataclass` | 96.4 µs ±0%, baseline | 85.4 µs ±1%, baseline | 200 µs ±1%, baseline |
+| 1,000 records, ten fields | `@dataclass(slots=True)` | 89.6 µs ±6%, 1.08× faster | 73.4 µs ±1%, 1.16× faster | 197 µs ±2%, within noise |
+| 300,000 records, two fields | `class` | 54.6 ms ±3%, baseline | 55.7 ms ±5%, baseline | 66 ms ±7%, baseline |
+| 300,000 records, two fields | `@dataclass(slots=True)` | 45.9 ms ±7%, 1.19× faster | 47.4 ms ±10%, 1.17× faster | 57.9 ms ±5%, 1.14× faster |
+| 300,000 records, two fields | `@dataclass(slots=True, frozen=True)` | 73.5 ms ±2%, 1.34× slower | 73.1 ms ±7%, 1.31× slower | 84.2 ms ±2%, 1.28× slower |
+| 300,000 records, two fields | `msgspec.Struct, frozen=True` | 18.1 ms ±2%, 3.02× faster | 18 ms ±2%, 3.10× faster | 35.9 ms ±3%, 1.84× faster |
 
 Peak memory allocated by one call, from `tracemalloc`:
 
