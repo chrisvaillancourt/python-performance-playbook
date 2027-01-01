@@ -8,7 +8,7 @@ import uvloop
 uvloop.run(main())  # in place of asyncio.run(main())
 ```
 
-The operating system does a good part of the work. In a check by hand, with a `Protocol`, 10,000 echoes needed 39 ms in the kernel with either loop. Only the rest got faster, from 21 to 7 ms. With streams it was 48 and 49 ms in the kernel, and 60 against 33 ms outside. The machine was busier than for the table, so compare these numbers only with each other. Calls into the kernel are expensive in a virtual machine like this one. Where they cost less, uvloop's share of the gain should be larger.
+The operating system does a good part of the work. In a run of [kernel_time.py](kernel_time.py), with a `Protocol`, 10,000 echoes needed 39 ms in the kernel with either loop. Only the rest got faster, from 21 to 7 ms. With streams it was 48 and 49 ms in the kernel, and 60 against 33 ms outside. The machine was busier than for the table, so compare these numbers only with each other. Calls into the kernel are expensive in a virtual machine like this one. Where they cost less, uvloop's share of the gain should be larger.
 
 ## Use it when
 

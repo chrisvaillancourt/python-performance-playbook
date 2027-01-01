@@ -25,7 +25,7 @@ The reason is the reference count. Taking an object out of a list adds a referen
 - **Plain values are the trap.** Large integers, floats and strings that were made at run time are counted everywhere except in local variables. Numbers and strings written in the source code are safe, and so are `None`, `True` and integers up to 1,024. A tuple or `frozenset` of plain values behaves like one of them.
 - **A list or a dict counts everything it hands out**, even functions. So a shared `HANDLERS[name](x)` doesn't scale, while `if name == "start": start(x)` does.
 - **A dict or set also counts its keys.** To compare a key with yours, it takes a reference to its own. `sys.intern` prevents that, because interned strings are never counted.
-- **Local variables are safe to read and to calculate with.** Storing the object in a list, a dict or an attribute counts it again: four threads that appended a shared float to lists of their own got 0.4 times as much done as one, and 2.9 times with a small integer, in a check by hand.
+- **Local variables are safe to read and to calculate with.** Storing the object in a list, a dict or an attribute counts it again: four threads that appended a shared float to lists of their own got 0.4 times as much done as one, and 2.9 times with a small integer, in a run of [storing.py](storing.py).
 - **Globals are safe for lists, dicts, instances and functions.** The interpreter stops counting those when several threads use them through a global name.
 
 ## What to do about it
