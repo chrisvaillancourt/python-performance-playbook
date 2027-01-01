@@ -224,19 +224,6 @@ def stem(word: str) -> str:
     return word
 
 
-class WordTerms(dict):
-    """The form under which each word is indexed, or None for a stop word."""
-
-    def __missing__(self, word: str) -> str | None:
-        folded = word.lower() if word.isascii() else fold(word)
-        if folded in STOPWORDS:
-            term = None
-        else:
-            term = stem(folded) if folded.endswith(ANY_ENDING) else folded
-        self[word] = term
-        return term
-
-
 class TokenTerms(dict):
     """The term of each token, which is what stands between two spaces.
 
@@ -250,12 +237,17 @@ class TokenTerms(dict):
 
     def __missing__(self, token: str) -> str | tuple[str | None, ...] | None:
         word = token.strip(PUNCTUATION)
+        if word and word != token:
+            terms = self[word]
         # The common words are recognized without a regular expression.
-        if word.isalnum() or all(map(str.isalnum, word.replace("’", "'").split("'"))):
-            terms = WORD_TERMS[word]
+        elif token.isalnum() or all(map(str.isalnum, token.replace("’", "'").split("'"))):
+            folded = token.lower() if token.isascii() else fold(token)
+            if folded in STOPWORDS:
+                terms = None
+            else:
+                terms = stem(folded) if folded.endswith(ANY_ENDING) else folded
         else:
-            words = find_words(token)
-            terms = tuple([WORD_TERMS[word.group()] for word in words])
+            terms = tuple([self[word.group()] for word in find_words(token)])
             if len(terms) == 1:
                 terms = terms[0]
             else:
@@ -264,7 +256,6 @@ class TokenTerms(dict):
         return terms
 
 
-WORD_TERMS = WordTerms()
 TOKEN_TERMS = TokenTerms()
 
 
@@ -623,7 +614,7 @@ def make_excerpt(text: str, wanted: set[str], token_terms: list | None = None) -
             return "(no words)"
         starts = [0, *(word.start() for word in words[1:]), len(text)]
         pieces, separator = [text[a:b] for a, b in zip(starts, starts[1:])], ""
-        terms = [WORD_TERMS[word.group()] for word in words]
+        terms = [TOKEN_TERMS[word.group()] for word in words]
 
     matches = [position for position, term in enumerate(terms) if term in wanted]
     start = find_best_window(matches, terms)
