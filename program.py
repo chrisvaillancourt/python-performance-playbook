@@ -52,7 +52,6 @@ MAX_PROCESSES = 4
 
 # Named tuples, because importing dataclasses takes longer than reading the input.
 Document = namedtuple("Document", "id title author date text")
-NO_DOCUMENT = Document("", "", "", None, "")  # stands in the place of a removed one
 Query = namedtuple("Query", "id text terms author earliest latest")
 # What one term adds to the score of each document by number, the highest of these values, and the
 # documents as bits of an integer.
@@ -141,6 +140,7 @@ class Index:
         self.documents: list[Document] = []
         self.text_terms: list[list[str | None]] = []  # None for stop words
         self.chunk_terms: list[list[tuple[str | None, ...]]] = []  # the same for each chunk
+        self.frequencies: list[dict[str, int]] = []  # of the terms, with those of the title
         self.lengths: list[int] = []
         # For each term the documents of this part that contain it, with the number of occurrences
         self.postings: dict[str, dict[int, int]] = defaultdict(dict)
@@ -160,7 +160,6 @@ class Index:
 
     def add(self, document: Document, chunks: list[str]) -> None:
         """Add a document, where `chunks` are the parts of its text between spaces."""
-        number = len(self.documents)
         chunk_terms = list(map(CHUNK_TERMS.__getitem__, chunks))
         text_terms = list(chain.from_iterable(chunk_terms))
         frequencies = Counter(text_terms)
@@ -168,34 +167,31 @@ class Index:
         for term in extract_terms(document.title):
             frequencies[term] += TITLE_WEIGHT
             length += TITLE_WEIGHT
-        postings = self.postings
-        for term, frequency in frequencies.items():
-            postings[term][number] = frequency
+        self.frequencies.append(frequencies)
         self.documents.append(document)
         self.chunk_terms.append(chunk_terms)
         self.text_terms.append(text_terms)
         self.lengths.append(length)
 
     def remove(self, number: int) -> None:
-        """Take a document out again. The others keep their numbers, and its place stays empty."""
-        document = self.documents[number]
-        for term in {*self.text_terms[number], *extract_terms(document.title)} - {None}:
-            del self.postings[term][number]
-            if not self.postings[term]:
-                del self.postings[term]
-        self.documents[number] = NO_DOCUMENT
-        self.text_terms[number] = []
-        self.lengths[number] = 0
+        """Take a document out again, before `finish`. The later ones move up by one number."""
+        columns = self.documents, self.chunk_terms, self.text_terms, self.frequencies, self.lengths
+        for column in columns:
+            del column[number]
 
     def finish(self, team: Team, terms: list[str] | None = None) -> None:
-        """Exchange the statistics, and prepare what the searches need for every document.
+        """Exchange the statistics, and prepare what the searches need.
 
         The number of documents is found for the given terms, or for those of this part.
         """
+        # This is faster in a loop of its own than in `add`, which needs the CPU's cache for texts.
+        postings = self.postings
+        for number, frequencies in enumerate(self.frequencies):
+            for term, frequency in frequencies.items():
+                postings[term][number] = frequency
         terms = list(self.postings) if terms is None else terms
         counts = [len(self.postings.get(term, ())) for term in terms]
-        size = len(self.documents) - self.documents.count(NO_DOCUMENT)
-        own = [size, sum(self.lengths), *counts]
+        own = [len(self.documents), sum(self.lengths), *counts]
         self.size, length, *counts = team.combine(own, lambda parts: list(map(sum, zip(*parts))))
         self.document_counts = dict(zip(terms, counts))
         self.average_length = average = length / self.size if self.size else 0.0
@@ -386,10 +382,11 @@ def build_index(
                 index.add(document, chunks)
     # Few documents are repeated in another part, so it is faster to remove them afterwards
     # than to wait for the ids of all parts before indexing.
-    for doc_id, first_member in team.combine(list(numbers), find_repeated).items():
-        if doc_id in numbers and first_member != team.number:
-            index.remove(numbers[doc_id])
-            left_out["duplicate"] += 1
+    first_members = team.combine(list(numbers), find_repeated)
+    repeated = [n for doc_id, n in numbers.items() if first_members.get(doc_id, team.number) != team.number]
+    for number in reversed(repeated):
+        index.remove(number)
+    left_out["duplicate"] += len(repeated)
     index.finish(team, terms)
     return index, left_out
 
@@ -598,8 +595,7 @@ def count_years(index: Index) -> dict[str, dict[str, int]]:
     """Return how often each term is used in this member's texts of each year."""
     texts: dict[str, list[list[str | None]]] = defaultdict(list)
     for document, terms in zip(index.documents, index.text_terms):
-        if document is not NO_DOCUMENT:
-            texts[str(document.date.year) if document.date else "no date"].append(terms)
+        texts[str(document.date.year) if document.date else "no date"].append(terms)
     years = {year: dict(Counter(chain.from_iterable(found))) for year, found in texts.items()}
     for counts in years.values():
         counts.pop(None, None)
