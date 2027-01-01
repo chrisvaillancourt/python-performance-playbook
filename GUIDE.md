@@ -62,7 +62,7 @@ Five ways to fool yourself:
 
 ### In which order to work
 
-The tables below are long, and most of their rows won't matter for your program. In [a case study](case-studies/daily-report/README.md), going through them one by one made a report 2.2 times faster. An agent with an earlier version of this guide got to 4.1 times, and one without it to 6 times, both with several processes. The last one changed the structure early on. That was one run of each, so this order is advice and not a measurement:
+The tables below are long, and most of their rows won't matter for your program. In [a case study](case-studies/daily-report/README.md), going through them one by one made a report 2.2 times faster. Versions with another structure and several processes got to between 4 and 6 times. So try these first. The order is advice and not a measurement:
 
 1. **Drop work.** Skip records you don't need before you parse them: test `b'"error"' in line`, parse only those lines, and check the field again afterwards. Compute things once. Don't parse or store fields that nobody reads.
 2. **Change the shape of the data.** Don't make an object for each of 100,000 rows. Add up while you read, or work on whole columns: `times, users = zip(*rows)`. Read large files in blocks of about a megabyte.

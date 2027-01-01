@@ -48,9 +48,21 @@ Two fresh agents got [report.py](report.py), its tests and the data, with nearly
 
 **Why the second one is faster.** Not because of a better structure. Both final programs read the log in several processes, work on whole columns in place of an object for each line, send arrays back, and let the main process read the orders meanwhile. They differ in details. [compare_agents.py](compare_agents.py) takes the ideas that only the faster program has out of it again, one at a time and then all together:
 
-@@COMPARE@@
+| Program | Time | CPU time of all processes |
+|---|---|---|
+| without the guide | 0.250 s | 0.66 s |
+| the same without: blocks of 1 MB, not the whole part of the log at once | 0.269 s | 0.74 s |
+| the same without: skip unpaid orders before parsing them | 0.277 s | 0.70 s |
+| the same without: parse all orders in one call, not one for each line | 0.252 s | 0.67 s |
+| the same without: skip ignored paths in the pattern | 0.249 s | 0.68 s |
+| the same without: three workers beside the main process, not four | 0.274 s | 0.67 s |
+| the same without: count sessions in the workers | 0.281 s | 0.65 s |
+| the same without: plain processes with pipes, not a pool | 0.269 s | 0.68 s |
+| the same without: gc.freeze() before the exit | 0.263 s | 0.68 s |
+| the same without all of these | 0.357 s | 0.81 s |
+| with the guide | 0.373 s | 0.87 s |
 
-@@EXPLAIN@@
+No single idea decides. Each is worth about 0.03 seconds at most, and two of them nothing. Together they make up 0.107 of the 0.123 seconds between the two programs. A second run of the script gave the same picture, with 0.101 of 0.119 seconds. The times are the medians of 11 rounds, on another day and another processor than the table above.
 
 **What this doesn't show.** Why one agent found these details and the other one didn't. It was one run of each, and another run of the same agent can end elsewhere. The agent with the guide also had more to do: to read the guide, to name the line behind each change, and to report what misled it. It tried 28 changes and the other one 20, so it didn't stop early. Earlier, this page said that the order of their steps made the difference. That was a guess, and the finished programs don't support it. A test with more programs and more runs is in [guide-test](../guide-test/README.md).
 
