@@ -25,3 +25,4 @@ Times are the median of whole runs on data/ including `uv run`, in seconds. One 
 - Parsers take the next free block instead of every third one, as one slow parser made the main process wait: before 0.2130, after 0.2125, and steadier while the machine is disturbed. Kept.
 - Small savings in parse_order and distance_km: before 0.2125, after 0.2129. Not kept.
 - The main process parses two blocks itself before the first result arrives: before 0.2118, after 0.2100 (four blocks: 0.2216). Kept.
+- PYTHON_JIT=1 again, now that the loops are different: before 0.2085, after 0.2058 (`-I` and `-OO` made no clear difference). Kept, in RUN.txt.

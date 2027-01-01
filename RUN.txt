@@ -1,1 +1,1 @@
-PYTHONDONTWRITEBYTECODE=1 uv run --no-project -p 3.15+gil python -S program.py data/
+PYTHON_JIT=1 uv run --no-project -p 3.15+gil python -S program.py data/
