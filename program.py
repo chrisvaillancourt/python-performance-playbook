@@ -16,7 +16,7 @@ from _csv import reader as csv_reader  # the module csv only adds DictReader and
 from _json import make_scanner  # what json.loads uses, without the import of re
 from bisect import bisect_left, bisect_right
 from collections import Counter, namedtuple
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from fcntl import F_SETPIPE_SZ, fcntl
 from functools import partial
@@ -36,8 +36,8 @@ CHANGE_KINDS = ("delivery", "return", "correction")
 ROWS_SHOWN = 10
 PARSERS = 3  # processes beside the main one
 # The first blocks are small, so that the main process can start early.
-FIRST_BLOCKS = (30_000, 60_000, 90_000, 120_000, 150_000, 200_000)
-BLOCK_BYTES = 300_000
+FIRST_BLOCKS = (30_000,) * 3 + (50_000,) * 3 + (80_000,) * 6
+BLOCK_BYTES = 200_000
 MIN_BYTES_FOR_PARSERS = 200_000
 PIPE_BYTES = 1 << 20  # the most that Linux allows by default
 
@@ -159,8 +159,8 @@ class Simulation:
             self.expire_reservations(now)
         if type(event) is StockChange:
             self.change_stock(event)
-        elif event.id not in self.order_ids:
-            self.order_ids.add(event.id)
+        elif (order_id := event.id) not in self.order_ids:
+            self.order_ids.add(order_id)
             if not self.ship_from_best(event, now):
                 self.reserve(event)
 
@@ -434,9 +434,10 @@ def read_part(path: str, start: int, end: int) -> str:
 def read_blocks(
     path: str, warehouses: dict[str, Warehouse], routes: dict[Place, Route]
 ) -> Iterator[tuple[list[Event], int]]:
-    """Parse blocks of the file, and yield the events of each and its number of malformed lines.
+    """Parse blocks of the file, and return the events of each and its number of malformed lines.
 
     The events of a block are in the order of their time. The routes to their places are added.
+    The parsers start at once, and not when the first block is taken from the iterator.
     """
     size = os.path.getsize(path)
     bounds = [0]
@@ -447,8 +448,7 @@ def read_blocks(
     blocks = list(pairwise([*bounds, size]))
     if size < MIN_BYTES_FOR_PARSERS:
         *columns, malformed, _ = parse_lines(read_part(path, 0, size), warehouses, routes)
-        yield build_events(*columns), malformed
-        return
+        return iter([(build_events(*columns), malformed)])
     pipes = []
     for number in range(PARSERS):
         # A fork starts in about a millisecond. There are no threads that it could harm.
@@ -470,8 +470,15 @@ def read_blocks(
                 os._exit(status)
         os.close(sender)
         pipes.append(open(receiver, "rb"))
+    return receive_blocks(pipes, len(blocks), routes)
+
+
+def receive_blocks(
+    pipes: list, block_count: int, routes: dict[Place, Route]
+) -> Iterator[tuple[list[Event], int]]:
+    """Yield the blocks from the parsers, which take turns, and wait for their end."""
     try:
-        for number in range(len(blocks)):
+        for number in range(block_count):
             pipe = pipes[number % PARSERS]
             # marshal.load(pipe) would read each object separately, which is slow.
             message = pipe.read(int.from_bytes(pipe.read(8)))
@@ -506,12 +513,19 @@ def read_csv(path: str, *names: str) -> list[list[str | None]]:
     return [[row[i] if i < len(row) else None for i in positions] for row in rows]
 
 
-def read_warehouses(folder: str) -> dict[str, Warehouse]:
-    """Return the warehouses with their stock at the start of the day."""
+def read_warehouses(
+    folder: str, before_stock: Callable[[dict[str, Warehouse]], None] | None = None
+) -> dict[str, Warehouse]:
+    """Return the warehouses with their stock at the start of the day.
+
+    `before_stock` is called when the warehouses are known, but not yet their stock.
+    """
     warehouses: dict[str, Warehouse] = {}
     path = os.path.join(folder, "warehouses.csv")
     for name, *place, seconds in read_csv(path, "id", "latitude", "longitude", "seconds_per_line"):
         warehouses[name] = Warehouse(name, (float(place[0]), float(place[1])), int(seconds))
+    if before_stock:
+        before_stock(warehouses)
     path = os.path.join(folder, "stock.csv")
     for name, sku, quantity in read_csv(path, "warehouse", "sku", "quantity"):
         if quantity and quantity.isdecimal() and name in warehouses:
@@ -579,12 +593,19 @@ def replay_while_reading(folder: str) -> tuple[Simulation, int, int] | None:
     before the first one of the current block, and replays what is older than that. If the guess
     was wrong, it returns None, and the events must be sorted before they are replayed.
     """
-    simulation = Simulation(read_warehouses(folder))
-    path = os.path.join(folder, "events.jsonl")
+    routes: dict[Place, Route] = {}
+    blocks: Iterator[tuple[list[Event], int]] = iter(())
+
+    def start_parsers(warehouses: dict[str, Warehouse]) -> None:
+        nonlocal blocks
+        blocks = read_blocks(os.path.join(folder, "events.jsonl"), warehouses, routes)
+
+    simulation = Simulation(read_warehouses(folder, before_stock=start_parsers))
+    simulation.routes = routes
     event_count = malformed = 0
     pending: list[Event] = []  # in the order of time
     replayed_until = None
-    for events, more_malformed in read_blocks(path, simulation.warehouses, simulation.routes):
+    for events, more_malformed in blocks:
         event_count += len(events)
         malformed += more_malformed
         if not events:
