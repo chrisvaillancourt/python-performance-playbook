@@ -1,15 +1,19 @@
 # Don't copy globals into locals
 
-Copying a module global into a local variable before a loop no longer makes a difference worth having. On the default build and with the JIT, the two versions were within noise. On the free-threaded build the local copy was 1.05× faster.
+Copying a module global into a local variable before a loop no longer makes a difference worth having. For a number, the two were within noise. A local copy of `len` made a loop that does nothing else 1.13× faster, which is 2 ns for each call, and made no clear difference with the JIT.
+
+A function that is reached through its module, such as `math.sqrt`, is one more lookup on each pass. There the local copy was 1.14× faster. You get the same without a copy in each function: `from math import sqrt` at the top of the module was 1.13× faster.
 
 ```python
+from math import sqrt
+
 SCALE = 3
 
 
 def total(items):
     result = 0
     for item in items:
-        result += item * SCALE  # no need for `scale = SCALE` first
+        result += sqrt(item) * SCALE  # no need for `scale = SCALE` first
     return result
 ```
 
@@ -17,26 +21,28 @@ A global read used to be a dictionary lookup. The interpreter now remembers wher
 
 ## Use it when
 
-- You find `len = len` or `_sqrt = math.sqrt` in a signature or at the top of a function. Remove it.
+- You find `_len = len` in a signature or at the top of a function. Remove it.
+- You find `_sqrt = math.sqrt` there. Import the name at the top of the module instead.
 
 ## Don't use it when
 
-- Several threads read the global on the free-threaded build, and it is a float, a string or a large integer that was made at run time. Then the copy matters a lot: four threads were 5.20× slower than one without it, and 1.90× faster with it. See [sharing objects](../../concurrency/sharing-objects/README.md).
+- Several threads read the global on the free-threaded build, and it is a float, a string or a large integer that was made at run time. Then the copy matters a lot: four threads were more than 5× slower than one without it, and more than 2× faster with it. See [sharing objects](../../concurrency/sharing-objects/README.md).
 - The local copy is there for correctness, for example because another thread may rebind the global halfway through.
 - The value comes from calling something, such as a property or `len(items)`. Moving a call out of a loop still saves the call.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 3 of 21 timings vary by more than 10%.
 
-| Build | Variant | Mean ± std dev | Against baseline |
-|---|---|---|---|
-| default | `global` | 15.7 µs ±1% | baseline |
-| default | `local copy` | 15.3 µs ±6% | within noise |
-| default + JIT | `global` | 10.6 µs ±1% | baseline |
-| default + JIT | `local copy` | 10.6 µs ±1% | within noise |
-| free-threaded | `global` | 18.7 µs ±1% | baseline |
-| free-threaded | `local copy` | 17.8 µs ±1% | 1.05× faster |
+| Case | Variant | default | default + JIT | free-threaded |
+|---|---|---|---|---|
+| a number | `x * SCALE` | 17 µs ±12%, baseline | 11.1 µs ±0%, baseline | 19.9 µs ±3%, baseline |
+| a number | `scale = SCALE before the loop` | 16.1 µs ±4%, within noise | 11.1 µs ±6%, within noise | 18.8 µs ±0%, 1.06× faster |
+| a built-in | `len(x)` | 17.3 µs ±0%, baseline | 12.2 µs ±2%, baseline | 20.2 µs ±15%, baseline |
+| a built-in | `_len = len before the loop` | 15.3 µs ±1%, 1.13× faster | 11.6 µs ±15%, within noise | 18.3 µs ±0%, within noise |
+| a module's function | `math.sqrt(x)` | 28.3 µs ±1%, baseline | 22.3 µs ±2%, baseline | 33.7 µs ±1%, baseline |
+| a module's function | `from math import sqrt at the top` | 25.1 µs ±1%, 1.13× faster | 21.5 µs ±3%, within noise | 30.9 µs ±2%, 1.09× faster |
+| a module's function | `sqrt = math.sqrt before the loop` | 24.9 µs ±2%, 1.14× faster | 21.7 µs ±0%, 1.03× faster | 29.7 µs ±2%, 1.14× faster |
 
 Each run reads the global 1,000 times.
 

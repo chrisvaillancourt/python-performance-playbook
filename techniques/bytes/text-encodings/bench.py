@@ -15,8 +15,11 @@ TOKEN = DATA[:32]
 
 VARIANTS = {
     "base64.b64encode": partial(base64.b64encode, DATA),
+    "base64.b64encode(data).decode()": lambda: base64.b64encode(DATA).decode(),
     "base64.b64decode": partial(base64.b64decode, base64.b64encode(DATA)),
     "pybase64.b64encode": partial(pybase64.b64encode, DATA),
+    "pybase64.b64encode(data).decode()": lambda: pybase64.b64encode(DATA).decode(),
+    "pybase64.b64encode_as_string": partial(pybase64.b64encode_as_string, DATA),
     "pybase64.b64decode": partial(pybase64.b64decode, base64.b64encode(DATA)),
     "base64.b64encode, 32 bytes": partial(base64.b64encode, TOKEN),
     "pybase64.b64encode, 32 bytes": partial(pybase64.b64encode, TOKEN),

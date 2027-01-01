@@ -1,7 +1,7 @@
 """Call a small function 1,000 times: in line, and with different ways to pass arguments."""
 
-from collections.abc import Callable
-from functools import partial
+from collections.abc import Callable, Iterable
+from functools import Placeholder, partial
 from typing import Any
 
 ITEMS = range(1000)
@@ -25,6 +25,14 @@ def inline() -> int:
     return total
 
 
+def clamp_all(values: Iterable[int], low: int = 0, high: int = 500) -> list[int]:
+    return [low if v < low else high if v > high else v for v in values]
+
+
+def batch() -> int:
+    return sum(clamp_all(ITEMS, 0, 500))
+
+
 def forward(*args: Any, **kwargs: Any) -> int:
     return clamp(*args, **kwargs)
 
@@ -37,7 +45,11 @@ def keywords() -> int:
     return [clamp(item, low=0, high=500) for item in ITEMS][-1]
 
 
-def through_forwarder() -> int:
+def forward_positional() -> int:
+    return [forward(item, 0, 500) for item in ITEMS][-1]
+
+
+def forward_keywords() -> int:
     return [forward(item, low=0, high=500) for item in ITEMS][-1]
 
 
@@ -48,14 +60,22 @@ def through(func: Callable[[int], int]) -> Callable[[], int]:
     return call
 
 
+GAP: Any = Placeholder  # Type checkers don't know that it may stand for any argument.
+WITH_GAP: Any = partial(clamp, GAP, 0, 500)
 CASES = {
-    "add 1,000 clamped values": {"call a function": call_in_loop, "same code in the loop": inline},
+    "add 1,000 clamped values": {
+        "call a function": call_in_loop,
+        "same code in the loop": inline,
+        "pass the whole batch to a function": batch,
+    },
     "1,000 calls": {
         "positional": positional,
         "keywords": keywords,
         "lambda": through(lambda item: clamp(item, 0, 500)),
-        "functools.partial": through(partial(clamp, low=0, high=500)),
-        "wrapper with *args, **kwargs": through_forwarder,
+        "partial(clamp, Placeholder, 0, 500)": through(WITH_GAP),
+        "partial(clamp, low=0, high=500)": through(partial(clamp, low=0, high=500)),
+        "wrapper with *args, **kwargs, positional": forward_positional,
+        "wrapper with *args, **kwargs, keywords": forward_keywords,
     },
 }
 

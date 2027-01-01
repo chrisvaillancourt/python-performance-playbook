@@ -33,8 +33,10 @@ class IntAccess(IntFlag):
 
 NEW, PAID = "new", "paid"
 READ, WRITE = 1, 2
-# Strings from a file are other objects than the constants, so they have to be compared.
+# Strings from a file are other objects than the constants, so they have to be compared. Python
+# remembers their hash after the first use. Those that are split from LINE have none yet.
 TEXTS: list[str] = json.loads(json.dumps(["new", "paid", "sent", "paid"] * 250))
+LINE = ",".join(TEXTS)
 MEMBERS = [Status(text) for text in TEXTS]
 BY_VALUE = {status.value: status for status in Status}
 READ_WRITE = Access.READ | Access.WRITE
@@ -98,8 +100,13 @@ CASES = {
     },
     "text to member": {
         "Status(text)": lambda: [Status(text) for text in TEXTS].count(Status.PAID),
-        "Status[name]": lambda: [Status[name] for name in NAMES].count(Status.PAID),
         "BY_VALUE[text], a dict": lambda: [BY_VALUE[text] for text in TEXTS].count(Status.PAID),
+    },
+    "split a line, text to member": {
+        "Status(text)": lambda: [Status(text) for text in LINE.split(",")].count(Status.PAID),
+        "BY_VALUE[text], a dict": lambda: [BY_VALUE[text] for text in LINE.split(",")].count(
+            Status.PAID
+        ),
     },
     "member to text": {
         "status.value": lambda: [status.value for status in MEMBERS] == TEXTS,
@@ -111,12 +118,11 @@ CASES = {
         "Access.WRITE in READ_WRITE": loop("Access.WRITE in READ_WRITE"),
     },
     "combine two flags and test one": {
-        "READ | WRITE, integers": loop("(READ | WRITE) & WRITE"),
-        "Access.READ | Access.WRITE": loop("(Access.READ | Access.WRITE) & Access.WRITE"),
+        "integers": loop("(READ | WRITE) & WRITE"),
+        "Flag": loop("(Access.READ | Access.WRITE) & Access.WRITE"),
         "IntFlag": loop("(IntAccess.READ | IntAccess.WRITE) & IntAccess.WRITE"),
     },
 }
-NAMES = [text.upper() for text in TEXTS]
 
 if __name__ == "__main__":
     import pyperf

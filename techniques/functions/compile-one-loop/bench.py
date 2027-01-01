@@ -1,9 +1,17 @@
 # /// script
-# dependencies = ["cffi>=2.1", "cython>=3.3", "mypy[mypyc]>=2.5", "numpy>=2.0", "setuptools>=84"]
+# dependencies = [
+#     "cffi>=2.1",
+#     "cython>=3.3",
+#     "mypy[mypyc]>=2.5",
+#     "numpy>=2.0",
+#     "rapidfuzz>=4.0",
+#     "setuptools>=84",
+# ]
 # ///
 """Three functions in plain Python and compiled: two loops, and one call that does next to nothing.
 
-build.py compiles them on first use, which needs a C compiler.
+build.py compiles them on first use, which needs a C compiler. The loops get other words or prices
+in each call, because the processor learns the branches of data that comes again and again.
 """
 
 import ctypes
@@ -13,10 +21,12 @@ import time
 from array import array
 from collections.abc import Callable
 from functools import cache
+from itertools import cycle
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from rapidfuzz.distance import Levenshtein
 
 sys.path.insert(0, str(Path(__file__).parent))  # The runner loads this file by its path.
 import kernels  # noqa: E402  # ty: ignore[import-not-found]
@@ -31,13 +41,23 @@ GIL_ONLY = ["numba>=0.68"]
 GIL_RETURNS = True  # "Cython, unchanged" doesn't declare that it supports free threading.
 random_source = random.Random(1)
 LETTERS = "abcdefghij"
-A = "".join(random_source.choices(LETTERS, k=150))
-B = "".join(random_source.choices(LETTERS, k=150))
-PRICES = [100.0]
-for _ in range(9_999):
-    PRICES.append(PRICES[-1] * random_source.uniform(0.99, 1.0101))
-PRICE_ARRAY = array("d", PRICES)
-NUMPY_PRICES = np.array(PRICES)
+
+
+def make_word() -> str:
+    return "".join(random_source.choices(LETTERS, k=150))
+
+
+def make_prices() -> list[float]:
+    prices = [100.0]
+    for _ in range(9_999):
+        prices.append(prices[-1] * random_source.uniform(0.99, 1.0101))
+    return prices
+
+
+PAIRS = [(make_word(), make_word()) for _ in range(20)]
+PRICES = [make_prices() for _ in range(20)]
+PRICE_ARRAYS = [array("d", prices) for prices in PRICES]
+NUMPY_PRICES = [np.array(prices) for prices in PRICES]
 VALUES = [i * 7 % 100 for i in range(1000)]
 
 compiled = cache(load)  # Compiles and imports on first use, so a test can skip what it can't build.
@@ -69,10 +89,6 @@ def largest_drop_numpy(prices: np.ndarray) -> float:
 @cache
 def library() -> ctypes.CDLL:
     library = ctypes.CDLL(str(build("library.so")))
-    text = [ctypes.c_wchar_p, ctypes.c_size_t]
-    library.edit_distance.argtypes = [*text, *text]
-    library.largest_drop.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
-    library.largest_drop.restype = ctypes.c_double
     library.clamp.argtypes = [ctypes.c_long] * 3
     library.clamp.restype = ctypes.c_long
     return library
@@ -82,31 +98,10 @@ def edit_distance_cffi(a: str, b: str) -> int:
     return compiled("with_cffi").lib.edit_distance(a, len(a), b, len(b))
 
 
-def edit_distance_ctypes(a: str, b: str) -> int:
-    return library().edit_distance(a, len(a), b, len(b))
-
-
-def largest_drop_cffi(prices: array) -> float:
-    module = compiled("with_cffi")
-    return module.lib.largest_drop(module.ffi.from_buffer("double[]", prices), len(prices))
-
-
-def largest_drop_ctypes(prices: array) -> float:
-    address, count = prices.buffer_info()
-    return library().largest_drop(address, count)
-
-
 def call_each(clamp: Callable[[int, int, int], int]) -> int:
     total = 0
     for value in VALUES:
         total += clamp(value, 10, 90)
-    return total
-
-
-def clamp_inline() -> int:
-    total = 0
-    for value in VALUES:
-        total += 10 if value < 10 else 90 if value > 90 else value
     return total
 
 
@@ -126,7 +121,7 @@ def with_numba() -> dict[str, Any]:
                 diagonal = above
         return row[-1]
 
-    functions = [distance, kernels.largest_drop, kernels.clamp]
+    functions = [distance, kernels.largest_drop]
     return {function.__name__: numba.njit(function) for function in functions}
 
 
@@ -135,45 +130,52 @@ def edit_distance_numba(a: str, b: str) -> int:
     return int(with_numba()["distance"](*texts))
 
 
+def on_pairs(function: Callable[[str, str], int]) -> Callable[[], float]:
+    turns = cycle(PAIRS)
+    return lambda: function(*next(turns))
+
+
+def on_prices(function: Callable[[Any], float], inputs: list[Any]) -> Callable[[], float]:
+    turns = cycle(inputs)
+    return lambda: function(next(turns))
+
+
 CASES: dict[str, dict[str, Callable[[], float]]] = {
     "edit distance, two 150-letter words": {
-        "plain Python": lambda: kernels.edit_distance(A, B),
-        "plain Python, tuned": lambda: edit_distance_tuned(A, B),
-        "mypyc, unchanged": lambda: compiled("mypyc_unchanged").edit_distance(A, B),
-        "mypyc, typed": lambda: compiled("mypyc_typed").edit_distance(A, B),
-        "Cython, unchanged": lambda: compiled("cython_unchanged").edit_distance(A, B),
-        "Cython, typed": lambda: compiled("cython_typed").edit_distance(A, B),
-        "Numba": lambda: edit_distance_numba(A, B),
-        "C with cffi": lambda: edit_distance_cffi(A, B),
-        "C with ctypes": lambda: edit_distance_ctypes(A, B),
+        "plain Python": on_pairs(kernels.edit_distance),
+        "plain Python, tuned": on_pairs(edit_distance_tuned),
+        "rapidfuzz, a package": on_pairs(Levenshtein.distance),
+        "mypyc, typed": on_pairs(lambda a, b: compiled("mypyc_typed").edit_distance(a, b)),
+        "Cython, unchanged": on_pairs(
+            lambda a, b: compiled("cython_unchanged").edit_distance(a, b)
+        ),
+        "Cython, typed": on_pairs(lambda a, b: compiled("cython_typed").edit_distance(a, b)),
+        "Numba": on_pairs(edit_distance_numba),
+        "C with cffi": on_pairs(edit_distance_cffi),
     },
     "largest drop in 10,000 prices": {
-        "plain Python": lambda: kernels.largest_drop(PRICES),
-        "mypyc, unchanged": lambda: compiled("mypyc_unchanged").largest_drop(PRICES),
-        "Cython, unchanged": lambda: compiled("cython_unchanged").largest_drop(PRICES),
-        "Cython, typed": lambda: compiled("cython_typed").largest_drop(PRICE_ARRAY),
-        "Cython, typed, from a list": lambda: compiled("cython_typed").largest_drop(
-            array("d", PRICES)
+        "plain Python": on_prices(kernels.largest_drop, PRICES),
+        "mypyc, unchanged": on_prices(
+            lambda prices: compiled("mypyc_unchanged").largest_drop(prices), PRICES
         ),
-        "NumPy": lambda: largest_drop_numpy(NUMPY_PRICES),
-        "NumPy, from a list": lambda: largest_drop_numpy(np.array(PRICES)),
-        "Numba": lambda: with_numba()["largest_drop"](NUMPY_PRICES),
-        "C with cffi": lambda: largest_drop_cffi(PRICE_ARRAY),
-        "C with ctypes": lambda: largest_drop_ctypes(PRICE_ARRAY),
+        "Cython, typed": on_prices(
+            lambda prices: compiled("cython_typed").largest_drop(prices), PRICE_ARRAYS
+        ),
+        "Cython, typed, from a list": on_prices(
+            lambda prices: compiled("cython_typed").largest_drop(array("d", prices)), PRICES
+        ),
+        "NumPy": on_prices(largest_drop_numpy, NUMPY_PRICES),
+        "Numba": on_prices(lambda prices: with_numba()["largest_drop"](prices), NUMPY_PRICES),
     },
     "1,000 calls of a tiny function": {
         "plain Python": lambda: call_each(kernels.clamp),
-        "plain Python, written inline": clamp_inline,
-        "mypyc, unchanged": lambda: call_each(compiled("mypyc_unchanged").clamp),
-        "Cython, typed": lambda: call_each(compiled("cython_typed").clamp),
-        "Numba": lambda: call_each(with_numba()["clamp"]),
         "C with cffi": lambda: call_each(compiled("with_cffi").lib.clamp),
         "C with ctypes": lambda: call_each(library().clamp),
     },
 }
 if numba is None:
     for variants in CASES.values():
-        del variants["Numba"]
+        variants.pop("Numba", None)
 
 if __name__ == "__main__":
     import pyperf

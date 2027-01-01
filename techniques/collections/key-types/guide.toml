@@ -12,6 +12,6 @@ order = 190
 cells = [
     "Use a frozen dataclass as a dict key in a hot loop",
     "[A tuple or `NamedTuple`](README.md)",
-    "The dataclass was 4.77× slower than a tuple, a `NamedTuple` 2.49×",
-    "The lookups aren't hot",
+    "The dataclass was 4.76× slower than a tuple, a `NamedTuple` 2.67×",
+    "The lookups aren't hot, or one dict has keys of several types: `UserKey(1) == OrderKey(1)` is true for a `NamedTuple`",
 ]

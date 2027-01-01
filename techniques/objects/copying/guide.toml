@@ -11,7 +11,7 @@ table = "Functions and objects"
 order = 130
 cells = [
     "Call `copy.deepcopy`",
-    "[Copy the known shape by hand](README.md)",
-    "10.15×; pickle 3.19×",
-    "Objects are shared inside the data",
+    "[Copy the known shape by hand](README.md), or use the young package `copium`",
+    "9.31× by hand, 9.87× with `copium`, 2.72× with pickle",
+    "By hand: objects are shared inside the data. Pickle: it holds long strings, which made pickle about 7× slower than `deepcopy`",
 ]

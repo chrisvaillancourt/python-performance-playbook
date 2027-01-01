@@ -1,12 +1,16 @@
 # Give each thread its own data, and combine at the end
 
-On the free-threaded build, threads that touch the same objects can be slower than one thread. Four threads that took a lock for each step needed 2.73× as long as one thread, and four threads appending to one list 1.41×. Counting in a local variable and adding the result once was 11.4× faster than one thread.
+On the free-threaded build, threads that touch the same objects can be slower than one thread. Four threads that took a lock for each step needed 2.3 to 2.6× as long as one thread, and four threads appending to one list 1.48×.
 
-Even reading is not free. Reading attributes of the same ten objects from four threads took 5.33× as long as from one, because each read changes the reference count of the shared value. When each thread had its own copy, reading was 1.80× faster. Which objects are affected, and what to do when they can't be copied, is in [sharing objects](../sharing-objects/README.md).
+Counting in a local variable and adding the result once helps twice. One thread was 4.87× faster, because it took the lock only once. Four threads were 1.7 to 2.4× faster than that.
+
+Even reading is not free. Reading attributes of the same ten objects from four threads took 9 to 13× as long as from one thread that had made them, because taking an object out of a list or an attribute changes its reference count. When each thread made its own copy, four threads were 1.7 to 1.9× faster than one.
+
+Make the copy inside the thread that uses it. [Counting is cheaper](https://peps.python.org/pep-0703/#biased-reference-counting) for the thread that made an object. A single thread took 2.61× as long to read objects from another thread as its own, and four threads with copies that the main thread had made were slower than one. Which objects are affected, and what to do when they can't be copied, is in [sharing objects](../sharing-objects/README.md).
 
 ```python
 def count_words(lines):
-    counts = Counter()  # local to this thread
+    counts = Counter()  # made in this thread
     for line in lines:
         counts.update(line.split())
     return counts
@@ -19,28 +23,31 @@ with ThreadPoolExecutor(4) as pool:
 ## Use it when
 
 - Threads run Python code in parallel on the free-threaded build. This matters more than any other change there.
-- A lock is taken for each item. Take it once for each batch.
+- A lock is taken for each item. Take it once for each batch. This also helps a single thread, and the default build.
 
 ## Don't use it when
 
-- The code runs only on the default build. Threads take turns there, so they don't fight over an object. A lock for each step still costs time.
-- Threads only read, and the objects are safe to share. `None`, small integers and constants from the source code always are. Functions and classes are, unless they come out of a list or a dict. [Sharing objects](../sharing-objects/README.md) has the whole table.
+- The code runs only on the default build, and takes no locks. Threads take turns there, so they don't fight over an object.
+- Threads only read, and the objects are safe to share. `None`, small integers and constants from the source code always are. Classes, and functions at the top level of a module, are safe unless they come out of a list or a dict. Most decorators return a function made in a function, which is safe only under a global name or in a local variable. [Sharing objects](../sharing-objects/README.md) has the whole table.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 0 of 36 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| count steps | `1 thread, lock for each step` | 5.31 ms ±1%, baseline | 4.04 ms ±2%, baseline | 8.68 ms ±1%, baseline |
-| count steps | `4 threads, lock for each step` | 5.6 ms ±2%, 1.05× slower | 4.34 ms ±1%, 1.07× slower | 23.7 ms ±5%, 2.73× slower |
-| count steps | `4 threads, count locally and add once` | 1.86 ms ±1%, 2.86× faster | 1.65 ms ±1%, 2.45× faster | 758 µs ±3%, 11.45× faster |
-| read 10 objects | `1 thread` | 1.06 ms ±1%, baseline | 756 µs ±1%, baseline | 3.22 ms ±1%, baseline |
-| read 10 objects | `4 threads, the same objects` | 1.33 ms ±1%, 1.25× slower | 967 µs ±1%, 1.28× slower | 17.1 ms ±4%, 5.33× slower |
-| read 10 objects | `4 threads, a copy for each` | 1.31 ms ±2%, 1.23× slower | 989 µs ±1%, 1.31× slower | 1.79 ms ±5%, 1.80× faster |
-| append results | `1 thread` | 2.05 ms ±3%, baseline | 1.77 ms ±3%, baseline | 5.92 ms ±3%, baseline |
-| append results | `4 threads, one list` | 2.3 ms ±1%, 1.12× slower | 1.96 ms ±1%, 1.11× slower | 8.35 ms ±2%, 1.41× slower |
-| append results | `4 threads, a list for each` | 2.52 ms ±2%, 1.23× slower | 2.19 ms ±3%, 1.24× slower | 4.16 ms ±2%, 1.42× faster |
+| count steps | `1 thread, lock for each step` | 5.28 ms ±1%, baseline | 4.06 ms ±5%, baseline | 8.86 ms ±1%, baseline |
+| count steps | `1 thread, count locally and add once` | 1.62 ms ±2%, 3.25× faster | 1.42 ms ±1%, 2.86× faster | 1.82 ms ±1%, 4.87× faster |
+| count steps | `4 threads, lock for each step` | 5.47 ms ±2%, 1.04× slower | 4.37 ms ±1%, 1.08× slower | 20.4 ms ±5%, 2.30× slower |
+| count steps | `4 threads, count locally and add once` | 1.83 ms ±2%, 2.88× faster | 1.68 ms ±2%, 2.41× faster | 776 µs ±1%, 11.42× faster |
+| read 10 objects | `1 thread, objects it made` | 1.05 ms ±4%, baseline | 809 µs ±1%, baseline | 1.27 ms ±4%, baseline |
+| read 10 objects | `1 thread, objects made by another` | 1.05 ms ±2%, within noise | 756 µs ±2%, 1.07× faster | 3.31 ms ±2%, 2.61× slower |
+| read 10 objects | `4 threads, the same objects` | 1.34 ms ±1%, 1.27× slower | 960 µs ±3%, 1.19× slower | 17 ms ±2%, 13.44× slower |
+| read 10 objects | `4 threads, copies made by another` | 1.34 ms ±2%, 1.27× slower | 977 µs ±2%, 1.21× slower | 1.85 ms ±2%, 1.46× slower |
+| read 10 objects | `4 threads, each makes its copy` | 1.34 ms ±2%, 1.27× slower | 1 ms ±3%, 1.24× slower | 671 µs ±3%, 1.89× faster |
+| append results | `1 thread` | 2.06 ms ±2%, baseline | 1.77 ms ±2%, baseline | 6.39 ms ±1%, baseline |
+| append results | `4 threads, one list` | 2.3 ms ±2%, 1.11× slower | 2 ms ±4%, 1.13× slower | 9.49 ms ±5%, 1.48× slower |
+| append results | `4 threads, a list for each` | 2.59 ms ±4%, 1.25× slower | 2.3 ms ±2%, 1.30× slower | 4.4 ms ±3%, 1.45× faster |
 
 Each variant does 100,000 steps in total. The times include starting the threads.
 

@@ -1,17 +1,21 @@
 # Search a large file with `mmap`, or in large chunks
 
-Finding one line near the end of a log of 174 MiB took 0.3 to 0.4 s with a loop over the lines. Searching the bytes with `mmap` took 0.12 s, or 2.4× to 3.5× less in four runs, because Python no longer makes an object for each line. Reading the file in pieces of 1 MiB and searching those was as fast. For a file in the cache, `grep` was the fastest with 0.08 s, its start included.
+Finding one line near the end of a log of 174 MiB took 308 ms with a loop over the lines. Searching the bytes with `mmap` was 3.73× faster, because Python no longer makes an object for each line. Reading the file in pieces of 1 MiB and searching those was 2.75× faster. `grep` took 77 ms, its start included.
 
-If you look for several texts, call `find` for each. For ten texts, that was 2.07× to 3.11× faster than the loop, although it goes through the file several times. One regular expression for all of them can be much better or much worse:
+If you look for several texts, call `find` for each. For ten words, that was 2.1 to 2.3× faster than the loop, although it goes through the file several times. One regular expression for all of them can be much better or much worse, because `re` has to stop at every byte that one of the texts starts with:
 
-- **All texts start with the same characters**, such as `id=`: the expression took 0.18 s with `mmap`, against 0.61 s for ten times `find`.
-- **They start differently**: it took 1.91 s, against 0.65 s. Now the `re` module has to try the alternatives at every byte.
+- **All texts start with the same characters**, such as `id=`: the expression took 166 ms, and ten times `find` 454 ms.
+- **They start with characters that each line has few of**, such as the capital letters of `ERROR` in a log: there was no clear difference.
+- **They start with common letters**: the expression took 1.9 s, and ten times `find` 429 ms.
+
+With the package `google-re2`, one expression for all texts was the fastest way in each of these three cases. It took 104 to 254 ms. Use it if you often search for several texts. It has no wheel for the free-threaded build.
 
 ```python
 pattern = re.compile(b"|".join([re.escape(text) for text in texts]))
 with open(path, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
-    position = data.find(b"id=8f3a")  # one text, -1 if it is missing
-    line = data[data.rfind(b"\n", 0, position) + 1 : data.find(b"\n", position)]
+    position = data.find(b"id=8f3a")  # one text
+    if position >= 0:  # with -1, the next line would return the last line of the file
+        line = data[data.rfind(b"\n", 0, position) + 1 : data.find(b"\n", position)]
     positions = [match.start() for match in pattern.finditer(data)]  # only if they start the same
 ```
 
@@ -31,63 +35,33 @@ In a log that is still being written, the last line may have no line break yet. 
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 2 of 16 timings vary by more than 10%.
 
 | Case | Variant | default |
 |---|---|---|
-| one line, near the end | `for line in file` | 417 ms ±20%, baseline |
-| one line, near the end | `path.read_bytes().find` | 165 ms ±6%, 2.53× faster |
-| one line, near the end | `mmap.find` | 120 ms ±12%, 3.49× faster |
-| one line, near the end | `read 1 MiB at a time, find` | 122 ms ±5%, 3.42× faster |
-| one line, near the end | `grep -m 1 -F` | 79.5 ms ±1%, 5.25× faster |
-| ten texts that start the same | `for line in file` | 1.9 s ±20%, baseline |
-| ten texts that start the same | `for line in file, one pattern for all` | 368 ms ±3%, 5.17× faster |
-| ten texts that start the same | `path.read_bytes().find` | 668 ms ±11%, 2.84× faster |
-| ten texts that start the same | `mmap.find` | 610 ms ±11%, 3.11× faster |
-| ten texts that start the same | `mmap, one pattern for all` | 176 ms ±1%, 10.78× faster |
-| ten texts that start differently | `for line in file` | 1.34 s ±1%, baseline |
-| ten texts that start differently | `for line in file, one pattern for all` | 2.18 s ±10%, 1.63× slower |
-| ten texts that start differently | `path.read_bytes().find` | 651 ms ±8%, 2.05× faster |
-| ten texts that start differently | `mmap.find` | 647 ms ±7%, 2.07× faster |
-| ten texts that start differently | `mmap, one pattern for all` | 1.91 s ±1%, 1.43× slower |
-| one line, near the end, not in the cache | `for line in file` | 333 ms ±2%, baseline |
-| one line, near the end, not in the cache | `path.read_bytes().find` | 179 ms ±7%, 1.86× faster |
-| one line, near the end, not in the cache | `mmap.find` | 128 ms ±5%, 2.60× faster |
-| one line, near the end, not in the cache | `read 1 MiB at a time, find` | 124 ms ±3%, 2.68× faster |
-| one line, near the end, not in the cache | `grep -m 1 -F` | 126 ms ±3%, 2.65× faster |
+| one text, near the end | `for line in file` | 308 ms ±1%, baseline |
+| one text, near the end | `mmap.find` | 82.6 ms ±7%, 3.73× faster |
+| one text, near the end | `read 1 MiB at a time, find` | 112 ms ±3%, 2.75× faster |
+| one text, near the end | `grep -m 1 -F` | 76.5 ms ±1%, 4.03× faster |
+| one text, not in the cache | `for line in file` | 348 ms ±3%, baseline |
+| one text, not in the cache | `mmap.find` | 127 ms ±6%, 2.74× faster |
+| ten log words, such as ERROR | `for line in file` | 1.27 s ±1%, baseline |
+| ten log words, such as ERROR | `mmap.find for each` | 550 ms ±6%, 2.31× faster |
+| ten log words, such as ERROR | `mmap, one pattern for all` | 611 ms ±17%, 2.08× faster |
+| ten log words, such as ERROR | `mmap, one pattern for all, google-re2` | 254 ms ±2%, 5.01× faster |
+| ten texts that start the same | `mmap.find for each` | 454 ms ±9%, baseline |
+| ten texts that start the same | `mmap, one pattern for all` | 166 ms ±1%, 2.74× faster |
+| ten texts that start the same | `mmap, one pattern for all, google-re2` | 104 ms ±4%, 4.34× faster |
+| ten texts that start with common letters | `mmap.find for each` | 429 ms ±14%, baseline |
+| ten texts that start with common letters | `mmap, one pattern for all` | 1.9 s ±1%, 4.42× slower |
+| ten texts that start with common letters | `mmap, one pattern for all, google-re2` | 250 ms ±2%, 1.72× faster |
 
-Peak memory allocated by one call, from `tracemalloc`:
+The file has two million lines.
 
-| Case | Variant | default |
-|---|---|---|
-| one line, near the end | `for line in file` | 130 KiB |
-| one line, near the end | `path.read_bytes().find` | 174 MiB |
-| one line, near the end | `mmap.find` | 130 KiB |
-| one line, near the end | `read 1 MiB at a time, find` | 3 MiB |
-| one line, near the end | `grep -m 1 -F` | 366 KiB |
-| ten texts that start the same | `for line in file` | 131 KiB |
-| ten texts that start the same | `for line in file, one pattern for all` | 133 KiB |
-| ten texts that start the same | `path.read_bytes().find` | 174 MiB |
-| ten texts that start the same | `mmap.find` | 131 KiB |
-| ten texts that start the same | `mmap, one pattern for all` | 134 KiB |
-| ten texts that start differently | `for line in file` | 131 KiB |
-| ten texts that start differently | `for line in file, one pattern for all` | 133 KiB |
-| ten texts that start differently | `path.read_bytes().find` | 174 MiB |
-| ten texts that start differently | `mmap.find` | 131 KiB |
-| ten texts that start differently | `mmap, one pattern for all` | 134 KiB |
-| one line, near the end, not in the cache | `for line in file` | 130 KiB |
-| one line, near the end, not in the cache | `path.read_bytes().find` | 174 MiB |
-| one line, near the end, not in the cache | `mmap.find` | 130 KiB |
-| one line, near the end, not in the cache | `read 1 MiB at a time, find` | 3 MiB |
-| one line, near the end, not in the cache | `grep -m 1 -F` | 366 KiB |
-
-The file has two million lines. The time of the loop over the lines varied between runs, from 298 to 417 ms for one text, while `mmap.find` always took 114 to 122 ms.
-
-"Not in the cache" means that Linux was told to forget the file before each search, and [page_cache.py](page_cache.py) shows that it did. The disk of this machine then delivered 2 GB/s, so little changed. On a slow disk, waiting for the data takes most of the time, and the way to search matters less.
-
-`tracemalloc` sees only what Python allocates. Mapped pages and the memory of `grep` aren't part of the second table, and the system can take back mapped pages whenever it needs the memory.
+"Not in the cache" means that Linux was told to forget the file before each search, and [page_cache.py](page_cache.py) shows that it did. The disk of this machine then delivered 2 GB/s, so the loop took little longer, and `mmap.find` was still 2.74× faster. On a slow disk, waiting for the data takes most of the time, and the way to search matters less.
 
 ## Sources
 
 - [`mmap`](https://docs.python.org/3.15/library/mmap.html)
+- [`Lib/re/_compiler.py`](https://github.com/python/cpython/blob/3.15/Lib/re/_compiler.py), where `_compile_info` looks for a common start, or else for the set of first characters
 - [`Modules/mmapmodule.c`](https://github.com/python/cpython/blob/3.15/Modules/mmapmodule.c), where the search doesn't release the GIL

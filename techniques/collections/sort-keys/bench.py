@@ -26,12 +26,20 @@ def sort_integers() -> list[float]:
     return sorted(NUMBERS)
 
 
+def sort_ordered() -> list[float]:
+    return sorted(ORDERED)
+
+
 def sort_mixed() -> list[float]:
     return sorted(MIXED)
 
 
-def sort_ordered() -> list[float]:
-    return sorted(ORDERED)
+def sort_mixed_by_float() -> list[float]:
+    return sorted(MIXED, key=float)
+
+
+def sort_converted() -> list[float]:
+    return sorted(map(float, MIXED))
 
 
 CASES = {
@@ -40,10 +48,14 @@ CASES = {
         "key=itemgetter": with_itemgetter,
         "key=cmp_to_key": with_comparison,
     },
-    "10,000 numbers": {
-        "integers": sort_integers,
-        "integers and floats": sort_mixed,
+    "10,000 integers": {
+        "random order": sort_integers,
         "already in order": sort_ordered,
+    },
+    "10,000 integers and floats": {
+        "sorted(xs)": sort_mixed,
+        "sorted(xs, key=float)": sort_mixed_by_float,
+        "sorted(map(float, xs))": sort_converted,
     },
 }
 

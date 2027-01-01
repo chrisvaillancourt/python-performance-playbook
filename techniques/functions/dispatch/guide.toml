@@ -10,10 +10,10 @@ order = 150
 table = "Functions and objects"
 order = 30
 cells = [
-    "Test one value against dozens of constants",
-    "[A dict of handlers](README.md)",
-    "1.36× for the last of six names, and more with every branch",
-    "There are few branches, or the JIT is on",
+    "Test one name against many constants",
+    "[A dict](README.md): `TABLE[name]` for values, or a dict of functions if the branches hold code",
+    "Values: about 1.6× for six names, 3.6 to 3.7× for thirty. Code: 2.2 to 2.3× for thirty, 1.10× with the JIT",
+    "There are only a few branches with code, or the first one nearly always matches",
 ]
 
 [[rows]]
@@ -21,5 +21,5 @@ table = "Advice to drop"
 order = 80
 cells = [
     "`match`, or a dict of handlers, is faster than `if`/`elif`",
-    "[`match` never was](README.md). A dict won by 1.08× for an even mix of six names, lost when the first one matched, and lost everywhere with the JIT",
+    "[`match` took](README.md) 1.07 to 1.10× as long. A dict of handlers was no more than 1.04× faster for six names in random order, and 1.3 to 1.5× slower with the JIT. A dict pays off with dozens of names, or when you only look up a value",
 ]

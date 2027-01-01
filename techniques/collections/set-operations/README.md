@@ -1,39 +1,49 @@
-# Let set operators do the loop
+# Use operators on sets, and a comprehension to compare dicts
 
-`a & b` was 2.20× faster than a set comprehension that tests each member. `isdisjoint` was 2.81× faster than `any(x in b for x in a)`. The views of a dict support the same operators, and `old.keys() - new.keys()` was 1.50× faster than the comprehension.
+`a & b` was 1.5 to 1.8× faster than a set comprehension, and `isdisjoint` 1.6 to 2× faster than a loop.
+
+The views of a dict support the same operators, but `old.keys() - new.keys()` goes through all of `new`. With 10,000 keys on both sides it had no clear advantage over a comprehension. With 10 keys against 100,000 it was more than 4,000× slower. `old.keys() & new.keys()` doesn't have this problem, because it goes through the smaller side.
 
 ```python
 common = allowed & requested
 if not blocked.isdisjoint(tags):  # True if at least one tag is blocked
     reject()
-removed = old.keys() - new.keys()  # no need to build sets first
-changed = dict(new.items() - old.items())
+removed = {k for k in old if k not in new}  # goes through `old` only
+changed = {k: v for k, v in new.items() if k not in old or old[k] != v}
 ```
+
+`dict(new.items() - old.items())` is shorter than the last line, but was 1.6 to 1.9× slower, and fails if a value can't be hashed.
 
 ## Use it when
 
-- You compare two collections: permissions, configurations, old and new versions of a table.
+- You compare two sets, such as permissions or tags.
 
 ## Don't use it when
 
 - You need the order of the original. Sets don't keep it.
 - One side is a short list and the other a large set. `[x for x in few if x in many]` touches only the few items, while `set(few) & many` first builds a set. `many.intersection(few)` takes any iterable.
-- The values can't be hashed. `items()` needs hashable values for `-` and `&`.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 16 of 36 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| members in both sets | `{x for x in a if x in b}` | 245 µs ±2%, baseline | 209 µs ±2%, baseline | 339 µs ±1%, baseline |
-| members in both sets | `a & b` | 111 µs ±4%, 2.20× faster | 109 µs ±2%, 1.91× faster | 123 µs ±2%, 2.77× faster |
-| any overlap, when there is none | `any(x in b for x in a)` | 86.9 µs ±1%, baseline | 68.6 µs ±1%, baseline | 101 µs ±1%, baseline |
-| any overlap, when there is none | `not b.isdisjoint(a)` | 30.9 µs ±1%, 2.81× faster | 31.5 µs ±2%, 2.18× faster | 81.5 µs ±5%, 1.24× faster |
-| keys missing from another dict | `{k for k in old if k not in new}` | 242 µs ±3%, baseline | 206 µs ±2%, baseline | 282 µs ±1%, baseline |
-| keys missing from another dict | `old.keys() - new.keys()` | 161 µs ±3%, 1.50× faster | 166 µs ±1%, 1.24× faster | 226 µs ±16%, 1.25× faster |
+| members in both sets | `{x for x in a if x in b}` | 589 µs ±17%, baseline | 552 µs ±13%, baseline | 659 µs ±13%, baseline |
+| members in both sets | `a & b` | 384 µs ±10%, 1.53× faster | 366 µs ±6%, 1.51× faster | 380 µs ±7%, 1.74× faster |
+| any overlap, when there is none | `loop with return` | 80.4 µs ±30%, baseline | 51.2 µs ±15%, baseline | 82 µs ±2%, baseline |
+| any overlap, when there is none | `not b.isdisjoint(a)` | 40.7 µs ±18%, 1.97× faster | 37.6 µs ±10%, 1.36× faster | 37.3 µs ±3%, 2.20× faster |
+| missing keys, half of 10,000 | `{k for k in old if k not in new}` | 443 µs ±15%, baseline | 368 µs ±2%, baseline | 514 µs ±8%, baseline |
+| missing keys, half of 10,000 | `old.keys() - new.keys()` | 373 µs ±29%, within noise | 349 µs ±10%, within noise | 391 µs ±11%, 1.32× faster |
+| missing keys, 1% of 10,000 | `{k for k in old if k not in new}` | 247 µs ±11%, baseline | 197 µs ±2%, baseline | 273 µs ±1%, baseline |
+| missing keys, 1% of 10,000 | `old.keys() - new.keys()` | 281 µs ±2%, 1.14× slower | 290 µs ±13%, 1.47× slower | 328 µs ±5%, 1.20× slower |
+| missing keys, 5 of 10, new has 100,000 | `{k for k in old if k not in new}` | 304 ns ±23%, baseline | 271 ns ±24%, baseline | 313 ns ±2%, baseline |
+| missing keys, 5 of 10, new has 100,000 | `old.keys() - new.keys()` | 1.26 ms ±9%, 4137.16× slower | 1.26 ms ±11%, 4636.17× slower | 1.54 ms ±4%, 4921.98× slower |
+| changed items, 1% of 10,000 | `{k: v for k, v in new.items() if ...}` | 474 µs ±5%, baseline | 334 µs ±3%, baseline | 533 µs ±2%, baseline |
+| changed items, 1% of 10,000 | `dict(new.items() - old.items())` | 897 µs ±25%, 1.89× slower | 789 µs ±2%, 2.36× slower | 910 µs ±2%, 1.71× slower |
 
 ## Sources
 
 - [Set types](https://docs.python.org/3.15/builtins/stdtypes.html#set-types-set-frozenset)
 - [Dictionary view objects](https://docs.python.org/3.15/builtins/stdtypes.html#dictionary-view-objects)
+- [`dictviews_sub` in the CPython source](https://github.com/python/cpython/blob/3.15/Objects/dictobject.c)

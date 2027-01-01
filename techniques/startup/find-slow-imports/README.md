@@ -1,15 +1,16 @@
 # Find slow imports with `-X importtime`
 
-`-X importtime` prints how long each module took to load, by itself and with everything it imports. The measurement slowed the start of `import asyncio` only slightly (41.7 ms without it and 44 ms with it), so the numbers can be trusted.
+`-X importtime` prints how long each module took to load, by itself and with everything it imports. The measurement slowed the start of `import asyncio` only slightly (41.7 ms without it and 44 ms with it).
 
 ```sh
+python -X importtime -c "import yourtool"     # once, so that the .pyc files exist
 python -X importtime -c "import yourtool" 2> imports.txt
 sort -t '|' -k 2 -n imports.txt | tail        # the most expensive, with what they import
 ```
 
 The second column is cumulative. Look for a large number there whose module your command doesn't need, and make it a [`lazy import`](../lazy-imports/README.md).
 
-`-X importtime=2` (3.14) also lists modules that were loaded already, which shows who else needs them.
+You often save far less, because what another module needs too is loaded anyway. `unittest.mock`, imported first, showed about 50 ms, but the start of a program that also needs `asyncio` was only about 10 ms faster without it. So time the command with and without the import. `-X importtime=2` (3.14) also lists modules that were loaded already, which shows who else needs them.
 
 ## Use it when
 
@@ -18,7 +19,7 @@ The second column is cumulative. Look for a large number there whose module your
 
 ## Don't use it when
 
-- Startup is slow for another reason, such as reading configuration or opening connections. Use [the sampling profiler](../../profiling/sampling-profiler/README.md), which sees both.
+- Startup is slow for another reason, such as reading configuration or opening connections. Use [the sampling profiler](../../profiling/sampling-profiler/README.md), which sees both. If every module is slow, look for [missing `.pyc` files](../interpreter-options/README.md).
 
 ## Results
 
@@ -33,7 +34,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | free-threaded | `python -c "import asyncio"` | 50.2 ms ±2% | baseline |
 | free-threaded | `python -X importtime ...` | 53.3 ms ±2% | 1.06× slower |
 
-The times include starting the interpreter.
+The times include starting the interpreter. [shared_imports.py](shared_imports.py) compares the time shown for a module with the time saved without it.
 
 ## Sources
 

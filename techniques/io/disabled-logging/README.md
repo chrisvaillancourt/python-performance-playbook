@@ -1,43 +1,41 @@
 # Let the logger format its messages
 
-A disabled `logger.debug(f"saved {record}")` still builds the text and throws it away. Passing the value as an argument was 10.9× faster, because the logger formats only the messages it keeps.
+A disabled `logger.debug(f"saved {value}")` still builds the text and throws it away. Pass the value as an argument, and the logger formats only the messages it keeps. What you save is turning the value into text: the call was 12.81× faster for a small dict and 1.74× for an integer, but only 1.21× for a short string.
 
 ```python
 logger.debug("saved %s", record)
 
-if logger.isEnabledFor(logging.DEBUG):  # only when an argument is costly to compute
+if logger.isEnabledFor(logging.DEBUG):  # when an argument is costly to compute
     logger.debug("saved %s", json.dumps(record))
 ```
 
-Arguments are still computed before the call. With a `json.dumps` in the arguments the disabled call was 1.83× slower than the f-string. The guard takes that away and was 20.8× faster than the f-string.
+Arguments are still computed before the call. With a `json.dumps` in the arguments the disabled call was 1.72× slower than the f-string. The guard takes that away. It was the fastest in every case: 23.89× for the dict and 2.23× for the short string.
 
 ## Use it when
 
-- A log call sits in code that runs often and its level is usually off.
+- A log call sits in code that runs often, its level is usually off, and it logs more than short strings.
 
 ## Don't use it when
 
 - The message is always logged. Formatting then happens either way, and the choice is one of style.
-- The call sits in the innermost loop. Even a disabled call took about 67 ns, more than twice as long as calling a small Python function. Log a summary after the loop.
+- The call sits in the innermost loop. Even a disabled call took about 66 ns. Log a summary after the loop.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 5 of 30 timings vary by more than 10%.
 
-| Build | Variant | Mean ± std dev | Against baseline |
-|---|---|---|---|
-| default | `logger.debug(f"saved {record}")` | 725 µs ±3% | baseline |
-| default | `logger.debug("saved %s", record)` | 66.7 µs ±2% | 10.88× faster |
-| default | `logger.debug("saved %s", json.dumps(record))` | 1.33 ms ±2% | 1.83× slower |
-| default | `if logger.isEnabledFor(DEBUG): ...` | 34.8 µs ±2% | 20.82× faster |
-| default + JIT | `logger.debug(f"saved {record}")` | 709 µs ±2% | baseline |
-| default + JIT | `logger.debug("saved %s", record)` | 60.6 µs ±2% | 11.72× faster |
-| default + JIT | `logger.debug("saved %s", json.dumps(record))` | 1.21 ms ±2% | 1.70× slower |
-| default + JIT | `if logger.isEnabledFor(DEBUG): ...` | 26.6 µs ±1% | 26.71× faster |
-| free-threaded | `logger.debug(f"saved {record}")` | 803 µs ±2% | baseline |
-| free-threaded | `logger.debug("saved %s", record)` | 70 µs ±2% | 11.47× faster |
-| free-threaded | `logger.debug("saved %s", json.dumps(record))` | 1.49 ms ±1% | 1.85× slower |
-| free-threaded | `if logger.isEnabledFor(DEBUG): ...` | 37 µs ±8% | 21.67× faster |
+| Case | Variant | default | default + JIT | free-threaded |
+|---|---|---|---|---|
+| a small dict | `logger.debug(f"saved {value}")` | 861 µs ±1%, baseline | 850 µs ±2%, baseline | 1.03 ms ±16%, baseline |
+| a small dict | `logger.debug("saved %s", value)` | 67.2 µs ±1%, 12.81× faster | 61.8 µs ±1%, 13.75× faster | 73.3 µs ±3%, 14.02× faster |
+| a small dict | `if logger.isEnabledFor(DEBUG): ...` | 36 µs ±0%, 23.89× faster | 27.8 µs ±5%, 30.61× faster | 42.2 µs ±17%, 24.35× faster |
+| a small dict | `logger.debug("saved %s", json.dumps(value))` | 1.48 ms ±0%, 1.72× slower | 1.37 ms ±3%, 1.61× slower | 1.68 ms ±6%, 1.64× slower |
+| an integer | `logger.debug(f"saved {value}")` | 119 µs ±2%, baseline | 115 µs ±1%, baseline | 140 µs ±25%, baseline |
+| an integer | `logger.debug("saved %s", value)` | 68.1 µs ±2%, 1.74× faster | 65.6 µs ±1%, 1.75× faster | 76.1 µs ±3%, 1.84× faster |
+| an integer | `if logger.isEnabledFor(DEBUG): ...` | 38.9 µs ±1%, 3.05× faster | 33.9 µs ±4%, 3.38× faster | 42 µs ±1%, 3.32× faster |
+| a short string | `logger.debug(f"saved {value}")` | 80.1 µs ±1%, baseline | 74.8 µs ±1%, baseline | 85 µs ±3%, baseline |
+| a short string | `logger.debug("saved %s", value)` | 66.2 µs ±4%, 1.21× faster | 60.1 µs ±1%, 1.25× faster | 77.3 µs ±18%, within noise |
+| a short string | `if logger.isEnabledFor(DEBUG): ...` | 36 µs ±1%, 2.23× faster | 28.4 µs ±13%, 2.64× faster | 40.3 µs ±5%, 2.11× faster |
 
 ## Sources
 

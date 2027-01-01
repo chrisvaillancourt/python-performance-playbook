@@ -1,6 +1,12 @@
-# Use generators to save memory, not time
+# Use generators to save memory, and time only with millions of values
 
-Passing a generator expression where a list would do doesn't make code faster in any way that matters. For `sum` over 100,000 values the two were within 10% of each other, and which one won depended on the build. `str.join` was 1.14× slower with a generator, and `list(... for ...)` 1.31× slower than a list comprehension. What a generator saves is memory: 568 B instead of 3.81 MiB for a sum over 100,000 values.
+A generator expression saves memory: 568 B instead of 3.81 MiB for a `sum` over 100,000 values. Whether it saves time depends on the number of values:
+
+- For ten, it was 1.38× slower than a list.
+- For 100,000, the two took about the same time.
+- For five million, it was 1.39× faster.
+
+`str.join` was 1.15× slower with a generator, and `list(... for ...)` about 1.3× slower than a list comprehension.
 
 ```python
 total = sum(row.price * row.count for row in read_rows(path))  # the file never sits in memory
@@ -22,27 +28,35 @@ text = ",".join([str(x) for x in xs])  # join builds a list anyway
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 2 of 30 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| sum | `sum([...])` | 2.56 ms ±2%, baseline | 2.45 ms ±2%, baseline | 2.72 ms ±2%, baseline |
-| sum | `sum(...)` | 2.4 ms ±1%, 1.07× faster | 2.68 ms ±1%, 1.10× slower | 2.5 ms ±1%, 1.09× faster |
-| str.join | `",".join([...])` | 5.09 ms ±1%, baseline | 4.76 ms ±2%, baseline | 5.18 ms ±3%, baseline |
-| str.join | `",".join(...)` | 5.81 ms ±1%, 1.14× slower | 5.99 ms ±1%, 1.26× slower | 5.97 ms ±3%, 1.15× slower |
-| make a list | `[...]` | 2.14 ms ±2%, baseline | 2.08 ms ±4%, baseline | 2.27 ms ±2%, baseline |
-| make a list | `list(...)` | 2.81 ms ±2%, 1.31× slower | 2.59 ms ±2%, 1.24× slower | 3.01 ms ±2%, 1.32× slower |
+| sum of 10 | `sum([...])` | 235 ns ±1%, baseline | 220 ns ±1%, baseline | 262 ns ±1%, baseline |
+| sum of 10 | `sum(...)` | 324 ns ±1%, 1.38× slower | 376 ns ±1%, 1.71× slower | 396 ns ±1%, 1.51× slower |
+| sum of 100,000 | `sum([...])` | 2.54 ms ±2%, baseline | 2.39 ms ±2%, baseline | 2.85 ms ±1%, baseline |
+| sum of 100,000 | `sum(...)` | 2.36 ms ±2%, 1.08× faster | 3.15 ms ±27%, within noise | 2.64 ms ±1%, 1.08× faster |
+| sum of 5,000,000 | `sum([...])` | 168 ms ±1%, baseline | 165 ms ±1%, baseline | 214 ms ±4%, baseline |
+| sum of 5,000,000 | `sum(...)` | 120 ms ±1%, 1.39× faster | 136 ms ±1%, 1.22× faster | 132 ms ±2%, 1.62× faster |
+| str.join of 100,000 | `",".join([...])` | 5.15 ms ±1%, baseline | 4.94 ms ±1%, baseline | 5.45 ms ±1%, baseline |
+| str.join of 100,000 | `",".join(...)` | 5.94 ms ±1%, 1.15× slower | 6.16 ms ±1%, 1.25× slower | 6.41 ms ±2%, 1.18× slower |
+| make a list of 100,000 | `[...]` | 2.11 ms ±1%, baseline | 2.06 ms ±1%, baseline | 2.38 ms ±1%, baseline |
+| make a list of 100,000 | `list(...)` | 2.94 ms ±14%, 1.39× slower | 2.53 ms ±1%, 1.23× slower | 3.1 ms ±1%, 1.30× slower |
 
 Peak memory allocated by one call, from `tracemalloc`:
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| sum | `sum([...])` | 3.81 MiB | 3.81 MiB | 5.5 MiB |
-| sum | `sum(...)` | 568 B | 568 B | 648 B |
-| str.join | `",".join([...])` | 5.7 MiB | 5.7 MiB | 7.23 MiB |
-| str.join | `",".join(...)` | 5.7 MiB | 5.7 MiB | 7.23 MiB |
-| make a list | `[...]` | 3.81 MiB | 3.81 MiB | 5.5 MiB |
-| make a list | `list(...)` | 3.81 MiB | 3.81 MiB | 5.5 MiB |
+| sum of 10 | `sum([...])` | 320 B | 320 B | 384 B |
+| sum of 10 | `sum(...)` | 472 B | 472 B | 504 B |
+| sum of 100,000 | `sum([...])` | 3.81 MiB | 3.81 MiB | 5.5 MiB |
+| sum of 100,000 | `sum(...)` | 568 B | 568 B | 648 B |
+| sum of 5,000,000 | `sum([...])` | 194 MiB | 194 MiB | 303 MiB |
+| sum of 5,000,000 | `sum(...)` | 568 B | 568 B | 648 B |
+| str.join of 100,000 | `",".join([...])` | 5.7 MiB | 5.7 MiB | 7.23 MiB |
+| str.join of 100,000 | `",".join(...)` | 5.7 MiB | 5.7 MiB | 7.23 MiB |
+| make a list of 100,000 | `[...]` | 3.81 MiB | 3.81 MiB | 5.5 MiB |
+| make a list of 100,000 | `list(...)` | 3.81 MiB | 3.81 MiB | 5.5 MiB |
 
 ## Sources
 

@@ -1,61 +1,76 @@
-"""Escape or delete characters in 1,500-character strings."""
+# /// script
+# dependencies = ["markupsafe>=3.0.4"]
+# ///
+"""Escape, delete or replace characters in 100 different pieces of Python's documentation.
 
-import re
-from collections.abc import Callable
+The pieces are different because the processor learns the branches of a text that it sees again and
+again. With a single text, markupsafe looked faster than html.escape, and it is slower.
+"""
+
+import html
+import string
+from collections.abc import Callable, Mapping
 from functools import partial
+from pydoc_data.topics import topics
 
-ESCAPES = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}
-ESCAPE_TABLE = str.maketrans(ESCAPES)
-SPECIAL = re.compile('[&<>"]')
-DELETE_TABLE = str.maketrans("", "", "aeiou")
-MANY = '<a href="x">Tom & Jerry</a> ' * 55
-NONE = "nothing to escape in this one " * 50
+import markupsafe
 
+# No quotes in the texts, because markupsafe writes them in another way.
+DOCS = "".join(topics.values()).encode("ascii", "ignore").decode()
+DOCS = DOCS.translate(str.maketrans("", "", "\"'"))
+PIECES = [DOCS[start : start + 1500] for start in range(0, 500_000, 5000)]
+WITH_TAGS = [
+    text.replace(" the ", " <b>the</b> & ").replace(" a ", " <i>a</i> ") for text in PIECES
+]
+PLAIN = [text.translate(str.maketrans("&<>", "+()")) for text in PIECES]
+SHORT = [text[:30] for text in PIECES]
+CURLY = [f"{text}\u2019" for text in PIECES]  # one character at the end isn't ASCII
 
-def translate(text: str) -> str:
-    return text.translate(ESCAPE_TABLE)
-
-
-def chain(text: str) -> str:
-    text = text.replace("&", "&amp;").replace("<", "&lt;")
-    return text.replace(">", "&gt;").replace('"', "&quot;")
-
-
-def substitute(text: str) -> str:
-    return SPECIAL.sub(lambda match: ESCAPES[match[0]], text)
+ESCAPES = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#x27;"}
 
 
-def delete_translate() -> str:
-    return NONE.translate(DELETE_TABLE)
+def each(func: Callable[[str], str], texts: list[str]) -> list[str]:
+    return [func(text) for text in texts]
 
 
-def delete_chain() -> str:
-    text = NONE
-    for vowel in "aeiou":
-        text = text.replace(vowel, "")
-    return text
+def translate(table: Mapping[int, str | None], texts: list[str]) -> list[str]:
+    return [text.translate(table) for text in texts]
 
 
-def delete_filter() -> str:
-    return "".join([character for character in NONE if character not in "aeiou"])
+def chain(old: str, new: str, texts: list[str]) -> list[str]:
+    results = []
+    for text in texts:
+        for character in old:
+            text = text.replace(character, new)
+        results.append(text)
+    return results
 
 
-def make_variants(text: str) -> dict[str, Callable[[], str]]:
+def escape(texts: list[str]) -> dict[str, Callable[[], list[str]]]:
     return {
-        "text.translate(table)": partial(translate, text),
-        "four chained .replace() calls": partial(chain, text),
-        "pattern.sub(function, text)": partial(substitute, text),
+        "html.escape(text), five .replace() calls": partial(each, html.escape, texts),
+        "markupsafe.escape(text)": partial(each, markupsafe.escape, texts),
+        "text.translate(table)": partial(translate, str.maketrans(ESCAPES), texts),
+    }
+
+
+def replace(texts: list[str], old: str, new: str) -> dict[str, Callable[[], list[str]]]:
+    table = str.maketrans(dict.fromkeys(old, new or None))  # with "" it would be slow
+    return {
+        ".replace() for each character": partial(chain, old, new, texts),
+        "text.translate(table)": partial(translate, table, texts),
     }
 
 
 CASES = {
-    "escape, many matches": make_variants(MANY),
-    "escape, no matches": make_variants(NONE),
-    "delete five vowels": {
-        "text.translate(table)": delete_translate,
-        "five .replace() calls": delete_chain,
-        '"".join([c for c in text if ...])': delete_filter,
-    },
+    "escape, few matches": escape(PIECES),
+    "escape, many matches": escape(WITH_TAGS),
+    "escape, no match": escape(PLAIN),
+    "escape, 30 characters": escape(SHORT),
+    "delete all punctuation": replace(PIECES, string.punctuation, ""),
+    "delete all punctuation, not ASCII": replace(CURLY, string.punctuation, ""),
+    "delete five vowels": replace(PIECES, "aeiou", ""),
+    "tabs and line breaks to spaces": replace(PIECES, "\t\r\n", " "),
 }
 
 if __name__ == "__main__":

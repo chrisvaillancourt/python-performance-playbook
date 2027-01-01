@@ -1,7 +1,7 @@
 """Run CPU-bound tasks of different sizes in a loop and in pools of four workers."""
 
 import site
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import (
     Executor,
     InterpreterPoolExecutor,
@@ -9,6 +9,7 @@ from concurrent.futures import (
     ThreadPoolExecutor,
 )
 from functools import cache, partial
+from itertools import batched
 from pathlib import Path
 
 WORKERS = 4
@@ -39,7 +40,7 @@ def processes() -> Executor:
     return ProcessPoolExecutor(WORKERS)
 
 
-def in_loop(tasks: list[int]) -> int:
+def work_on_all(tasks: Iterable[int]) -> int:
     return sum([work(task) for task in tasks])
 
 
@@ -47,22 +48,37 @@ def in_pool(pool: Callable[[], Executor], tasks: list[int], chunksize: int = 1) 
     return sum(pool().map(work, tasks, chunksize=chunksize))
 
 
-def make_variants(count: int, steps: int) -> dict[str, Callable[[], int]]:
+def in_batches(pool: Callable[[], Executor], tasks: list[int], size: int) -> int:
+    return sum(pool().map(work_on_all, batched(tasks, size, strict=False)))
+
+
+def one_by_one(count: int, steps: int) -> dict[str, Callable[[], int]]:
     tasks = [steps] * count
-    chunk = max(1, count // (WORKERS * 4))
     return {
-        "loop, no pool": partial(in_loop, tasks),
+        "loop, no pool": partial(work_on_all, tasks),
         "ThreadPoolExecutor": partial(in_pool, threads, tasks),
         "InterpreterPoolExecutor": partial(in_pool, interpreters, tasks),
         "ProcessPoolExecutor": partial(in_pool, processes, tasks),
-        "ProcessPoolExecutor, chunksize=": partial(in_pool, processes, tasks, chunk),
     }
 
 
+def grouped(count: int, steps: int) -> dict[str, Callable[[], int]]:
+    """Hand out 16 groups of tasks, four for each worker."""
+    tasks = [steps] * count
+    size = count // (WORKERS * 4)
+    return {
+        "ThreadPoolExecutor, batched": partial(in_batches, threads, tasks, size),
+        "InterpreterPoolExecutor, batched": partial(in_batches, interpreters, tasks, size),
+        "ProcessPoolExecutor, chunksize=": partial(in_pool, processes, tasks, size),
+    }
+
+
+MEDIUM = one_by_one(160, 10_000) | grouped(160, 10_000)
+del MEDIUM["ThreadPoolExecutor, batched"]  # Threads do well without it at this size.
 CASES = {
-    "1,000 tasks of about 20 µs": make_variants(1000, 1000),
-    "160 tasks of about 0.25 ms": make_variants(160, 10_000),
-    "16 tasks of about 4 ms": make_variants(16, 150_000),
+    "1,000 tasks of about 20 µs": one_by_one(1000, 1000) | grouped(1000, 1000),
+    "160 tasks of about 0.25 ms": MEDIUM,
+    "16 tasks of about 5 ms": one_by_one(16, 150_000),
 }
 
 if __name__ == "__main__":

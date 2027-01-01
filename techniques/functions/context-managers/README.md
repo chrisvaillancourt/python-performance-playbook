@@ -1,6 +1,6 @@
 # Write hot context managers as classes
 
-`@contextmanager` creates a generator and a helper object for every `with` statement. A class with `__enter__` and `__exit__` was 3.70× faster for the same trivial context, and a plain `try`/`finally` 8.03×.
+`@contextmanager` creates a generator and a helper object for every `with` statement. A class with `__enter__` and `__exit__` was 3.73× faster for the same trivial context, and a plain `try`/`finally` 8.11×.
 
 ```python
 class Track:
@@ -14,7 +14,7 @@ class Track:
         self.stats.active -= 1
 ```
 
-If the manager keeps no state for each use, create one instance and enter it many times. That saves the construction too.
+If the manager keeps no state for each use, create one instance and enter it many times. That was 4.79× faster than `@contextmanager`, because it saves the construction too.
 
 ## Use it when
 
@@ -26,19 +26,22 @@ If the manager keeps no state for each use, create one instance and enter it man
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 0 of 12 timings vary by more than 10%.
 
 | Build | Variant | Mean ± std dev | Against baseline |
 |---|---|---|---|
-| default | `@contextmanager` | 548 µs ±1% | baseline |
-| default | `class with __enter__` | 148 µs ±2% | 3.70× faster |
-| default | `try / finally` | 68.2 µs ±2% | 8.03× faster |
-| default + JIT | `@contextmanager` | 529 µs ±2% | baseline |
-| default + JIT | `class with __enter__` | 129 µs ±2% | 4.09× faster |
-| default + JIT | `try / finally` | 60.9 µs ±3% | 8.70× faster |
-| free-threaded | `@contextmanager` | 665 µs ±1% | baseline |
-| free-threaded | `class with __enter__` | 177 µs ±1% | 3.76× faster |
-| free-threaded | `try / finally` | 98.4 µs ±4% | 6.76× faster |
+| default | `@contextmanager` | 563 µs ±2% | baseline |
+| default | `class with __enter__` | 151 µs ±2% | 3.73× faster |
+| default | `one instance of the class` | 118 µs ±6% | 4.79× faster |
+| default | `try / finally` | 69.5 µs ±2% | 8.11× faster |
+| default + JIT | `@contextmanager` | 550 µs ±2% | baseline |
+| default + JIT | `class with __enter__` | 135 µs ±2% | 4.06× faster |
+| default + JIT | `one instance of the class` | 98.2 µs ±7% | 5.59× faster |
+| default + JIT | `try / finally` | 62.9 µs ±2% | 8.73× faster |
+| free-threaded | `@contextmanager` | 688 µs ±1% | baseline |
+| free-threaded | `class with __enter__` | 184 µs ±4% | 3.74× faster |
+| free-threaded | `one instance of the class` | 154 µs ±2% | 4.48× faster |
+| free-threaded | `try / finally` | 101 µs ±1% | 6.83× faster |
 
 Each run enters and leaves the context 1,000 times.
 

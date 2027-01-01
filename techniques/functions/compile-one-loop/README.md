@@ -1,10 +1,10 @@
 # Compile the one loop that is still too slow
 
-First rewrite the loop in plain Python. For an edit distance, keeping one row in place of two and comparing in place of calling `min` made it 1.73× faster, as fast as compiling the original with Cython.
+Look for a package first. The example in this note is the edit distance of two texts, and for that problem the answer is [rapidfuzz](https://pypi.org/project/rapidfuzz/). It was about 560× faster than the better of two Python versions here, and about 10× faster than the best loop that we compiled, because it uses a better algorithm. The rest is for loops that no package has.
 
-Then compile it with C types. Against that better Python version, typed Cython was 44× faster, C 53× and Numba 56×. A loop over 10,000 numbers ran 12.15× faster in Cython, 11.94× in C and 25.74× in Numba.
+Then rewrite the loop in plain Python. Keeping one row in place of two and comparing in place of calling `min` made it 1.72× faster. Compiling the original with Cython gave about as much, 1.65×.
 
-Compiling Python code as it is gives far less: 6.55× with mypyc for the numbers, and next to nothing (1.07×) for the text.
+Then compile it with C types. Against that better Python version, typed Cython was about 44× faster, and C and Numba about 50×. A loop over 10,000 numbers ran about 12× faster in Cython and 22.9× in Numba. mypyc gave less: 6.02× for the numbers without a change to the code, and about 4× for the text with its native integers.
 
 | Tool | What it needs | What you write | Free-threaded 3.15 |
 |---|---|---|---|
@@ -17,7 +17,7 @@ Compiling Python code as it is gives far less: 6.55× with mypyc for the numbers
 **Which one?**
 
 - NumPy, if the loop can be written as operations on whole arrays.
-- Numba, for a loop over numbers in arrays, if your users can install it. It was the fastest here with the least work. Numba 0.68 needs NumPy below 2.6.
+- Numba, for a loop over numbers in arrays, if your users can install it. It needed the least work here. It was nearly twice as fast as Cython for the numbers, and close to Cython and C for the text. Numba 0.68 needs NumPy below 2.6.
 - Cython, for text, for free-threaded Python, or if you ship a package anyway.
 - mypyc, if the slow code is typed Python in many functions and classes. That is what it is made for (mypy itself is compiled with it), and it isn't measured here.
 - cffi, if the C code exists already. Prefer it to ctypes for functions that you call often.
@@ -30,50 +30,43 @@ An extension that doesn't declare support for free threading turns the GIL back 
 
 ## Use it when
 
-- A profile still points at one small loop after a better algorithm, the standard library and NumPy.
-- The loop does a lot of work in each call. Calling into compiled code has a price of its own: about 0.1 µs with cffi and Numba, and 0.45 µs with ctypes. A function that only compares three numbers got 2.88× slower with cffi and 13.46× slower with ctypes. Move the loop into the compiled code, not the function that the loop calls.
+- A profile still points at one small loop, and neither a better algorithm, the standard library, NumPy nor another package solves it.
+- The loop does a lot of work in each call. Calling into compiled code has a price of its own. A function that only compares three numbers got about 3× slower with cffi and about 14× slower with ctypes. Move the loop into the compiled code, not the function that the loop calls.
 
 ## Don't use it when
 
 - The time is spread over many functions. Then there is no one loop to compile.
-- The data has to be converted for each call. Turning a list into an array took more time than the loop: the typed Cython version fell from 12.15× to 1.34× faster, and NumPy became slower than plain Python.
+- The data has to be converted for each call. Turning a list into an array took more time than the loop: the typed Cython version was then only 1.37× faster than plain Python, not 12×.
 - You can't build wheels for every platform you support, and your users have no compiler.
-- The input can be empty or wrong and nothing checks it. C, and Cython with `boundscheck=False`, read whatever lies in memory where Python raises `IndexError`, and C integers wrap around without an error. The loops here had that bug for an empty list until a reviewer found it.
+- The input can be empty or wrong and nothing checks it. C, Numba, and Cython with `boundscheck=False` read whatever lies in memory where Python raises `IndexError`, and their integers wrap around without an error. For an empty array, the Numba loop here returns 0.0 where plain Python raises. Test with `numba.njit(boundscheck=True)`, and with Cython's check on.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 6 of 49 timings vary by more than 10%. In some free-threaded rows, an extension turned the GIL back on.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| edit distance, two 150-letter words | `plain Python` | 1.76 ms ±1%, baseline | 1.43 ms ±5%, baseline | 1.89 ms ±0%, baseline |
-| edit distance, two 150-letter words | `plain Python, tuned` | 1.02 ms ±0%, 1.73× faster | 631 µs ±1%, 2.26× faster | 1.12 ms ±0%, 1.68× faster |
-| edit distance, two 150-letter words | `mypyc, unchanged` | 1.65 ms ±1%, 1.07× faster | 1.65 ms ±1%, 1.15× slower | 2.1 ms ±1%, 1.11× slower |
-| edit distance, two 150-letter words | `mypyc, typed` | 252 µs ±1%, 6.99× faster | 251 µs ±1%, 5.67× faster | 490 µs ±1%, 3.86× faster |
-| edit distance, two 150-letter words | `Cython, unchanged` | 1.06 ms ±1%, 1.65× faster | 1.06 ms ±0%, 1.34× faster | 1.29 ms ±3%, 1.47× faster |
-| edit distance, two 150-letter words | `Cython, typed` | 23.3 µs ±0%, 75.59× faster | 23.3 µs ±0%, 61.29× faster | 24 µs ±11%, 78.85× faster |
-| edit distance, two 150-letter words | `Numba` | 18.3 µs ±0%, 96.08× faster | 18.3 µs ±1%, 77.81× faster | not available |
-| edit distance, two 150-letter words | `C with cffi` | 19.1 µs ±1%, 92.12× faster | 19.1 µs ±0%, 74.67× faster | 19.1 µs ±0%, 99.12× faster |
-| edit distance, two 150-letter words | `C with ctypes` | 19.6 µs ±6%, 89.58× faster | 19.5 µs ±1%, 72.95× faster | 19.6 µs ±1%, 96.46× faster |
-| largest drop in 10,000 prices | `plain Python` | 158 µs ±1%, baseline | 94.2 µs ±4%, baseline | 198 µs ±0%, baseline |
-| largest drop in 10,000 prices | `mypyc, unchanged` | 24.2 µs ±1%, 6.55× faster | 24.4 µs ±1%, 3.86× faster | 38.3 µs ±2%, 5.16× faster |
-| largest drop in 10,000 prices | `Cython, unchanged` | 23.7 µs ±0%, 6.68× faster | 23.8 µs ±1%, 3.95× faster | 48.4 µs ±4%, 4.08× faster |
-| largest drop in 10,000 prices | `Cython, typed` | 13 µs ±1%, 12.15× faster | 13.2 µs ±2%, 7.14× faster | 13.1 µs ±1%, 15.11× faster |
-| largest drop in 10,000 prices | `Cython, typed, from a list` | 118 µs ±0%, 1.34× faster | 119 µs ±6%, 1.27× slower | 127 µs ±0%, 1.56× faster |
-| largest drop in 10,000 prices | `NumPy` | 43.5 µs ±3%, 3.65× faster | 44.2 µs ±2%, 2.13× faster | 42.9 µs ±1%, 4.61× faster |
-| largest drop in 10,000 prices | `NumPy, from a list` | 232 µs ±1%, 1.47× slower | 233 µs ±1%, 2.47× slower | 243 µs ±1%, 1.23× slower |
-| largest drop in 10,000 prices | `Numba` | 6.16 µs ±0%, 25.74× faster | 6.15 µs ±0%, 15.31× faster | not available |
-| largest drop in 10,000 prices | `C with cffi` | 13.3 µs ±0%, 11.94× faster | 13.3 µs ±0%, 7.10× faster | 13.3 µs ±0%, 14.90× faster |
-| largest drop in 10,000 prices | `C with ctypes` | 13.4 µs ±0%, 11.78× faster | 13.4 µs ±0%, 7.01× faster | 13.4 µs ±0%, 14.73× faster |
-| 1,000 calls of a tiny function | `plain Python` | 34.5 µs ±12%, baseline | 24.9 µs ±0%, baseline | 37.9 µs ±12%, baseline |
-| 1,000 calls of a tiny function | `plain Python, written inline` | 22.6 µs ±1%, 1.52× faster | 15.1 µs ±0%, 1.64× faster | 25.2 µs ±2%, 1.50× faster |
-| 1,000 calls of a tiny function | `mypyc, unchanged` | 34.7 µs ±16%, within noise | 26.1 µs ±0%, 1.05× slower | 38.1 µs ±18%, within noise |
-| 1,000 calls of a tiny function | `Cython, typed` | 28.4 µs ±1%, 1.21× faster | 25.1 µs ±1%, within noise | 35.3 µs ±12%, within noise |
-| 1,000 calls of a tiny function | `Numba` | 111 µs ±1%, 3.21× slower | 106 µs ±0%, 4.28× slower | not available |
-| 1,000 calls of a tiny function | `C with cffi` | 99.2 µs ±11%, 2.88× slower | 91.8 µs ±0%, 3.69× slower | 69.2 µs ±3%, 1.83× slower |
-| 1,000 calls of a tiny function | `C with ctypes` | 464 µs ±0%, 13.46× slower | 461 µs ±0%, 18.55× slower | 477 µs ±0%, 12.60× slower |
+| edit distance, two 150-letter words | `plain Python` | 1.76 ms ±1%, baseline | 1.42 ms ±1%, baseline | 1.94 ms ±3%, baseline |
+| edit distance, two 150-letter words | `plain Python, tuned` | 1.02 ms ±0%, 1.72× faster | 638 µs ±4%, 2.23× faster | 1.14 ms ±4%, 1.70× faster |
+| edit distance, two 150-letter words | `rapidfuzz, a package` | 1.86 µs ±3%, 948.41× faster | 1.87 µs ±7%, 760.98× faster | 1.84 µs ±1%, 1058.12× faster |
+| edit distance, two 150-letter words | `mypyc, typed` | 253 µs ±0%, 6.96× faster | 254 µs ±1%, 5.60× faster | 494 µs ±2%, 3.93× faster |
+| edit distance, two 150-letter words | `Cython, unchanged` | 1.07 ms ±1%, 1.65× faster | 1.1 ms ±12%, 1.30× faster | 1.28 ms ±1%, 1.52× faster |
+| edit distance, two 150-letter words | `Cython, typed` | 23.4 µs ±0%, 75.17× faster | 23.6 µs ±3%, 60.43× faster | 23.6 µs ±0%, 82.34× faster |
+| edit distance, two 150-letter words | `Numba` | 20.6 µs ±1%, 85.59× faster | 22.1 µs ±23%, 64.40× faster | not available |
+| edit distance, two 150-letter words | `C with cffi` | 19.3 µs ±1%, 91.48× faster | 19.2 µs ±0%, 74.24× faster | 20.7 µs ±23%, 93.67× faster |
+| largest drop in 10,000 prices | `plain Python` | 166 µs ±2%, baseline | 97.2 µs ±1%, baseline | 207 µs ±1%, baseline |
+| largest drop in 10,000 prices | `mypyc, unchanged` | 27.6 µs ±11%, 6.02× faster | 26.6 µs ±2%, 3.65× faster | 41 µs ±1%, 5.04× faster |
+| largest drop in 10,000 prices | `Cython, typed` | 13.3 µs ±0%, 12.48× faster | 13.3 µs ±1%, 7.32× faster | 13.3 µs ±0%, 15.50× faster |
+| largest drop in 10,000 prices | `Cython, typed, from a list` | 122 µs ±0%, 1.37× faster | 123 µs ±1%, 1.27× slower | 132 µs ±1%, 1.57× faster |
+| largest drop in 10,000 prices | `NumPy` | 45.1 µs ±2%, 3.69× faster | 45.7 µs ±2%, 2.13× faster | 44 µs ±0%, 4.70× faster |
+| largest drop in 10,000 prices | `Numba` | 7.28 µs ±0%, 22.86× faster | 7.3 µs ±1%, 13.31× faster | not available |
+| 1,000 calls of a tiny function | `plain Python` | 33.5 µs ±1%, baseline | 25.5 µs ±10%, baseline | 36.9 µs ±1%, baseline |
+| 1,000 calls of a tiny function | `C with cffi` | 96.3 µs ±1%, 2.87× slower | 96.6 µs ±15%, 3.79× slower | 70.4 µs ±6%, 1.91× slower |
+| 1,000 calls of a tiny function | `C with ctypes` | 466 µs ±0%, 13.89× slower | 463 µs ±1%, 18.16× slower | 477 µs ±0%, 12.92× slower |
 
-"Unchanged" compiles [kernels.py](kernels.py) as it is, and "typed" is [typed_cython.pyx](typed_cython.pyx) or [typed_mypyc.py](typed_mypyc.py). The numbers are in an `array` or a NumPy array unless the row says otherwise, except for plain Python and mypyc, which use a list. [build.py](build.py) compiles everything with gcc 13, with `-O2`, or `-O3` for mypyc, which is its default. It takes 2 to 4 seconds for each Cython and mypyc module and half a second for cffi. `-O3 -march=native` didn't make the C loops faster in the same script. Building, importing and Numba's compilation are left out of the times. A shorter second run gave the same order, with 12.56× for Cython, 12.41× for cffi and 25.50× for Numba on the numbers. The typed text loops use the better algorithm, so compare them with "plain Python, tuned": 1.02 ms.
+Each call works on other data, 20 pairs of words or 20 series of prices in turn, because a processor can learn the branches of data that comes again and again. Which of the three compiled text loops is the fastest depends on the processor.
+
+"Unchanged" compiles [kernels.py](kernels.py) as it is, and "typed" is [typed_cython.pyx](typed_cython.pyx) or [typed_mypyc.py](typed_mypyc.py). The typed text loops also keep one row, so compare them with "plain Python, tuned". The numbers are in an `array` or a NumPy array unless the row says otherwise, except for plain Python and mypyc, which use a list. [build.py](build.py) compiles everything with gcc 13, with `-O2`, or `-O3` for mypyc, which is its default. It takes 2 to 4 seconds for each Cython and mypyc module and half a second for cffi. `-O3 -march=native` didn't make the C loops faster in [first_call.py](first_call.py). Building, importing and Numba's compilation are left out of the times.
 
 The Cython row for unchanged code on the free-threaded build ran with the GIL on, for the reason above.
 
@@ -82,6 +75,7 @@ The Cython row for unchanged code on the free-threaded build ran with the GIL on
 - [Cython: free threading](https://docs.cython.org/en/latest/src/userguide/freethreading.html)
 - [mypyc: native integers](https://mypyc.readthedocs.io/en/latest/int_operations.html), and [free threading](https://mypyc.readthedocs.io/en/latest/differences_from_python.html#free-threading)
 - [CFFI: overview](https://cffi.readthedocs.io/en/stable/overview.html), where the faster API mode used here is explained
+- [rapidfuzz: changelog](https://github.com/rapidfuzz/RapidFuzz/blob/main/CHANGELOG.rst), on its bit-parallel algorithm
 - [Numba: version support](https://numba.readthedocs.io/en/stable/user/installing.html#version-support-information)
 
 These sites were blocked where the note was written. The claims were checked against the documentation in the source packages on PyPI.

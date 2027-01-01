@@ -11,7 +11,7 @@ table = "Threads, processes and asyncio"
 order = 10
 cells = [
     "Share a counter, list or object between threads",
-    "[Local results, combined at the end](README.md)",
-    "FT: a lock for each step took 2.73× as long as one thread",
-    "The default build",
+    "[Local results, combined at the end](README.md), made inside the thread",
+    "FT: a lock for each step took 2.3 to 2.6× as long as one thread",
+    "The default build, without a lock for each step",
 ]

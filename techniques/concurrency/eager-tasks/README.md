@@ -1,15 +1,23 @@
-# Start asyncio tasks eagerly when many finish without waiting
+# Don't make asyncio tasks for work that doesn't wait
 
-An eager task runs at once until its first real wait. If it finishes before that, the event loop never has to schedule it. For 1,000 coroutines that didn't wait, `gather` was 1.91× faster with the eager task factory, and a `TaskGroup` with `eager_start=True` was 1.21× faster than plain `gather`.
+A task goes through the event loop even if its coroutine returns at once. If you can see that an answer is there already, for example in a cache, take it and make tasks only for the rest. When 5% of 1,000 calls had to wait, that was 9.58× faster than `gather` over all of them.
+
+```python
+found = {key: cache[key] for key in keys if key in cache}
+missing = [key for key in keys if key not in found]
+found |= zip(missing, await asyncio.gather(*[load(key) for key in missing]))
+```
+
+If the check is hidden in a library, start the tasks eagerly. An eager task runs at once until its first real wait. With the eager task factory, `gather` was 1.76× faster for the same calls, and 1.86× when none had to wait.
 
 ```python
 loop.set_task_factory(asyncio.eager_task_factory)  # 3.12: for every task
-
-async with asyncio.TaskGroup() as group:  # 3.14: for one task
-    group.create_task(fetch(url), eager_start=True)
+group.create_task(fetch(url), eager_start=True)  # 3.14: for one task, in a TaskGroup
 ```
 
-If nothing in the loop waits at the same time, skip tasks altogether. A plain `await` in a loop was 19.9× faster.
+uvloop 0.24.0 ignores the eager task factory on 3.14 and 3.15, and fails with it on 3.13. With uvloop, pass `eager_start=True` to each task.
+
+If no call waits, a plain `await` in a loop is enough. It was 17.42× faster than `gather`.
 
 ## Use it when
 
@@ -18,24 +26,31 @@ If nothing in the loop waits at the same time, skip tasks altogether. A plain `a
 ## Don't use it when
 
 - Code relies on the order. An eager task runs before the next line after `create_task`, not at the next `await`.
-- The coroutine does a lot of computing before its first wait. Eager start holds up the caller for that long.
-- Every task waits for the network. The time saved is a few microseconds for each task.
+- The coroutine does a lot of computing before its first wait. That holds up the caller.
+- Every task waits for the network. An eager start then saved about 0.3 µs for each task.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 3 of 48 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| finish without waiting | `gather()` | 1.87 ms ±4%, baseline | 1.69 ms ±4%, baseline | 2.01 ms ±0%, baseline |
-| finish without waiting | `gather(), eager_task_factory` | 980 µs ±3%, 1.91× faster | 888 µs ±3%, 1.90× faster | 1.1 ms ±1%, 1.83× faster |
-| finish without waiting | `TaskGroup` | 2.04 ms ±2%, 1.09× slower | 1.84 ms ±3%, 1.09× slower | 2.02 ms ±0%, within noise |
-| finish without waiting | `TaskGroup, eager_start=True` | 1.55 ms ±2%, 1.21× faster | 1.43 ms ±2%, 1.18× faster | 1.58 ms ±1%, 1.27× faster |
-| finish without waiting | `await in a loop, no tasks` | 94.1 µs ±1%, 19.90× faster | 89.3 µs ±2%, 18.91× faster | 101 µs ±2%, 19.97× faster |
-| wait once | `gather()` | 2.58 ms ±1%, baseline | 2.37 ms ±3%, baseline | 2.72 ms ±1%, baseline |
-| wait once | `gather(), eager_task_factory` | 2.37 ms ±1%, 1.09× faster | 2.15 ms ±3%, 1.10× faster | 2.43 ms ±1%, 1.12× faster |
-| wait once | `TaskGroup` | 2.77 ms ±2%, 1.07× slower | 2.56 ms ±2%, 1.08× slower | 2.73 ms ±1%, within noise |
-| wait once | `TaskGroup, eager_start=True` | 2.44 ms ±2%, 1.06× faster | 2.27 ms ±8%, within noise | 2.35 ms ±1%, 1.16× faster |
+| none has to wait | `gather()` | 2.04 ms ±5%, baseline | 1.83 ms ±5%, baseline | 2.06 ms ±2%, baseline |
+| none has to wait | `gather(), eager_task_factory` | 1.09 ms ±4%, 1.86× faster | 990 µs ±5%, 1.85× faster | 1.13 ms ±1%, 1.82× faster |
+| none has to wait | `TaskGroup` | 2.25 ms ±1%, 1.10× slower | 2.03 ms ±4%, 1.11× slower | 2.27 ms ±24%, within noise |
+| none has to wait | `TaskGroup, eager_start=True` | 1.74 ms ±6%, 1.17× faster | 1.53 ms ±3%, 1.20× faster | 1.65 ms ±2%, 1.25× faster |
+| none has to wait | `cache first, tasks for the rest` | 93.1 µs ±1%, 21.92× faster | 94.7 µs ±3%, 19.32× faster | 102 µs ±3%, 20.16× faster |
+| none has to wait | `await in a loop, no tasks` | 117 µs ±1%, 17.42× faster | 111 µs ±1%, 16.48× faster | 122 µs ±2%, 16.94× faster |
+| 5% have to wait | `gather()` | 2.1 ms ±5%, baseline | 1.9 ms ±8%, baseline | 2.15 ms ±2%, baseline |
+| 5% have to wait | `gather(), eager_task_factory` | 1.19 ms ±4%, 1.76× faster | 1.07 ms ±5%, 1.77× faster | 1.26 ms ±2%, 1.71× faster |
+| 5% have to wait | `TaskGroup` | 2.34 ms ±1%, 1.11× slower | 2.08 ms ±4%, within noise | 2.16 ms ±2%, within noise |
+| 5% have to wait | `TaskGroup, eager_start=True` | 1.84 ms ±5%, 1.14× faster | 1.6 ms ±3%, 1.19× faster | 1.71 ms ±2%, 1.26× faster |
+| 5% have to wait | `cache first, tasks for the rest` | 219 µs ±2%, 9.58× faster | 216 µs ±8%, 8.80× faster | 248 µs ±2%, 8.69× faster |
+| all have to wait | `gather()` | 3.05 ms ±1%, baseline | 2.88 ms ±12%, baseline | 2.93 ms ±1%, baseline |
+| all have to wait | `gather(), eager_task_factory` | 2.76 ms ±2%, 1.10× faster | 2.52 ms ±3%, within noise | 2.83 ms ±24%, within noise |
+| all have to wait | `TaskGroup` | 3.12 ms ±1%, 1.02× slower | 2.66 ms ±2%, within noise | 2.86 ms ±1%, 1.03× faster |
+| all have to wait | `TaskGroup, eager_start=True` | 2.8 ms ±1%, 1.09× faster | 2.44 ms ±4%, within noise | 2.53 ms ±2%, 1.16× faster |
+| all have to wait | `cache first, tasks for the rest` | 2.88 ms ±1%, 1.06× faster | 2.48 ms ±3%, within noise | 2.85 ms ±2%, within noise |
 
 Each run includes starting and closing the event loop.
 

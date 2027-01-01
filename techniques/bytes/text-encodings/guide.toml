@@ -11,8 +11,8 @@ table = "Text and bytes"
 order = 110
 cells = [
     "Encode or decode many megabytes as base64",
-    "[`pybase64`](README.md), a package",
-    "12.5× and 13.9× for 64 KiB",
+    "[`pybase64`](README.md), a package. For a `str`, its `b64encode_as_string`",
+    "About 10× and 14× for 64 KiB",
     "The data is small",
 ]
 

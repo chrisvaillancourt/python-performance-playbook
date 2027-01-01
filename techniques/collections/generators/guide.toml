@@ -12,8 +12,8 @@ order = 170
 cells = [
     "Pass a generator to `str.join` or `list`",
     "[A list comprehension](README.md)",
-    "The generator was 1.14× and 1.31× slower",
-    "Memory matters for the consumer, as with `sum`",
+    'The generator was 1.15× and about 1.3× slower',
+    "The consumer takes one item at a time, as `sum` does. Then the generator saves memory",
 ]
 
 [[rows]]
@@ -21,5 +21,5 @@ table = "Advice to drop"
 order = 110
 cells = [
     "Use generators for speed",
-    "[They save memory](README.md), not time",
+    "They [save memory](README.md). For `sum`, the generator was 1.38× slower with ten values, level with 100,000 and 1.39× faster with five million",
 ]

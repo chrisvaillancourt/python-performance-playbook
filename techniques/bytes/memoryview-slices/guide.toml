@@ -10,8 +10,18 @@ order = 460
 table = "Text and bytes"
 order = 80
 cells = [
-    "Slice large `bytes`",
+    "Take pieces off the front of large `bytes` in a loop",
     "[`memoryview`](README.md)",
-    "1.60× at 4 KiB, 16.4× at 64 KiB",
-    "Pieces are tiny",
+    "4.4 µs in place of 22.5 ms for 6.25 MiB",
+    "You only send it all: use `sock.sendall(data)`",
+]
+
+[[rows]]
+table = "Text and bytes"
+order = 85
+cells = [
+    "Cut large `bytes` into pieces",
+    "[`memoryview`](README.md)",
+    "For 64 KiB pieces 39× for the cut alone, 1.56× with writing them to a file",
+    "Pieces are small, or you do much work with each, such as hashing",
 ]

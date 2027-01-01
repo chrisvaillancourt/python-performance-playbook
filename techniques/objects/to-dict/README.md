@@ -7,7 +7,7 @@ def item_to_dict(item):
     return {"sku": item.sku, "quantity": item.quantity, "price": item.price}
 ```
 
-To cover all fields without naming them, `{name: getattr(item, name) for name in NAMES}` with the names from `dataclasses.fields` was still 6.02× faster. It doesn't go into nested records.
+To cover all fields without naming them, `{name: getattr(item, name) for name in NAMES}` with the names from `dataclasses.fields` was still 5 to 6× faster. It doesn't go into nested records.
 
 ## Use it when
 
@@ -33,7 +33,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | records with a list of others | `dataclasses.asdict(order)` | 3.81 ms ±23%, baseline | 2.96 ms ±7%, baseline | 3.54 ms ±20%, baseline |
 | records with a list of others | `a function for each class` | 589 µs ±19%, 6.46× faster | 498 µs ±4%, 5.95× faster | 530 µs ±26%, 6.68× faster |
 
-Each variant converts 1,000 records.
+Each variant converts 1,000 records. More than half of the timings vary by more than 10%, and did so in a second run on another day. That one gave 9.45× for the dict, 4.96× for `getattr` and 5.68× for the nested records.
 
 ## Sources
 

@@ -12,8 +12,8 @@ order = 110
 cells = [
     "Create many small records",
     "[`@dataclass(slots=True)`](README.md)",
-    "55.6 KiB instead of 94.7 KiB for 1,000",
-    "You add attributes later",
+    "55.6 KiB instead of 94.7 KiB for 1,000 with two fields, 118 KiB instead of 165 KiB with ten",
+    "You add attributes later, or use `cached_property`",
 ]
 
 [[rows]]
@@ -21,7 +21,7 @@ table = "Functions and objects"
 order = 120
 cells = [
     "Use `frozen=True` on records made in bulk",
-    "[Leave it out, or use a tuple](README.md)",
-    "Frozen was 2.33× slower to create",
-    "You create few",
+    "[`msgspec.Struct` with `frozen=True`](README.md), a tuple, or leave it out",
+    "Frozen took about 2.1× as long to create as a class, and a frozen `Struct` was 1.4 to 1.6× faster. For 300,000 records: about 1.3× as long, and 2.7 to 3.0× faster",
+    "You create few. Without `frozen=True` a dataclass can't be a dict key or go into a set",
 ]

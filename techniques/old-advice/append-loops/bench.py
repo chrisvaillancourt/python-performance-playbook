@@ -1,10 +1,6 @@
-"""Build a list with a loop, a comprehension or map()."""
+"""Build a list, a set or a dict with a loop, a comprehension or map()."""
 
-ITEMS = list(range(1000))
-
-
-def double(x: int) -> int:
-    return x * 2
+ITEMS = list(range(10_000, 11_000))  # integers up to 1,024 are handled specially
 
 
 def loop() -> list[int]:
@@ -37,17 +33,41 @@ def map_call() -> list[str]:
     return list(map(str, ITEMS))
 
 
+def loop_set() -> set[int]:
+    out = set()
+    for x in ITEMS:
+        out.add(x * 2)
+    return out
+
+
+def comprehension_set() -> set[int]:
+    return {x * 2 for x in ITEMS}
+
+
+def loop_dict() -> dict[int, int]:
+    out = {}
+    for x in ITEMS:
+        out[x] = x * 2
+    return out
+
+
+def comprehension_dict() -> dict[int, int]:
+    return {x: x * 2 for x in ITEMS}
+
+
 CASES = {
-    "an expression, `x * 2`": {
+    "a list of `x * 2`": {
         "append loop": loop,
         "comprehension": comprehension,
         "map(lambda)": map_lambda,
     },
-    "a built-in, `str(x)`": {
+    "a list of `str(x)`": {
         "append loop": loop_call,
         "comprehension": comprehension_call,
         "map(str)": map_call,
     },
+    "a set of `x * 2`": {"add loop": loop_set, "comprehension": comprehension_set},
+    "a dict of `x * 2`": {"out[x] = ... loop": loop_dict, "comprehension": comprehension_dict},
 }
 
 if __name__ == "__main__":

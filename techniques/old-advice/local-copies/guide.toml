@@ -11,5 +11,5 @@ table = "Advice to drop"
 order = 20
 cells = [
     "Copy globals and built-ins into locals",
-    "[No difference](README.md) worth having. The exception is a [number or string made at run time](../../concurrency/sharing-objects/README.md) that several threads read on FT",
+    "[No difference](README.md) worth having. For `math.sqrt` in a hot loop, `from math import sqrt` at the top is as good: 1.13×. The exception is a [number or string made at run time](../../concurrency/sharing-objects/README.md) that several threads read on FT",
 ]

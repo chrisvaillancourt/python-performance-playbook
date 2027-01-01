@@ -3,7 +3,7 @@
 [index]
 topic = "Files and data"
 title = "Pickling large buffers"
-when = "You send arrays through your own transport"
+when = "You store or send large arrays with pickle"
 order = 730
 
 [[rows]]
@@ -11,7 +11,7 @@ table = "Files and data formats"
 order = 180
 cells = [
     "Pickle large buffers",
-    "[`buffer_callback=`](README.md)",
-    "No copies at all",
+    "[`pickle.dump` and `pickle.load`](README.md) on the file, or on the `makefile()` of a socket",
+    "1.2 to 1.8× through a file, 3 to 4× through a socket (FT 2 to 2.6×)",
     "`multiprocessing` does the pickling",
 ]

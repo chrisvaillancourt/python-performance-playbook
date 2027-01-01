@@ -1,44 +1,57 @@
-"""Call logger.debug() 1,000 times while the logger's level is INFO."""
+"""Call logger.debug() for 1,000 different values while the logger's level is INFO."""
 
 import json
 import logging
+from collections.abc import Callable, Sequence
 
 logger = logging.getLogger("bench")
 logger.setLevel(logging.INFO)
-RECORD = {"id": 1, "name": "user1", "tags": ["a", "b"], "score": 0.5}
+
+IDS = range(100_000, 101_000)
+NAMES = [f"user{i}" for i in IDS]
+RECORDS = [{"id": i, "name": f"user{i}", "tags": ["a", "b"], "score": i * 0.37} for i in IDS]
 
 
-def f_string() -> None:
-    for _ in range(1000):
-        logger.debug(f"saved {RECORD}")
+def f_string(values: Sequence[object]) -> None:
+    for value in values:
+        logger.debug(f"saved {value}")
 
 
-def arguments() -> None:
-    for _ in range(1000):
-        logger.debug("saved %s", RECORD)
+def argument(values: Sequence[object]) -> None:
+    for value in values:
+        logger.debug("saved %s", value)
 
 
-def costly_argument() -> None:
-    for _ in range(1000):
-        logger.debug("saved %s", json.dumps(RECORD))
+def costly_argument(values: Sequence[object]) -> None:
+    for value in values:
+        logger.debug("saved %s", json.dumps(value))
 
 
-def guarded() -> None:
-    for _ in range(1000):
+def guarded(values: Sequence[object]) -> None:
+    for value in values:
         if logger.isEnabledFor(logging.DEBUG):
-            logger.debug("saved %s", json.dumps(RECORD))
+            logger.debug("saved %s", json.dumps(value))
 
 
-VARIANTS = {
-    'logger.debug(f"saved {record}")': f_string,
-    'logger.debug("saved %s", record)': arguments,
-    'logger.debug("saved %s", json.dumps(record))': costly_argument,
-    "if logger.isEnabledFor(DEBUG): ...": guarded,
+def compare(values: Sequence[object]) -> dict[str, Callable[[], None]]:
+    return {
+        'logger.debug(f"saved {value}")': lambda: f_string(values),
+        'logger.debug("saved %s", value)': lambda: argument(values),
+        "if logger.isEnabledFor(DEBUG): ...": lambda: guarded(values),
+    }
+
+
+CASES = {
+    "a small dict": compare(RECORDS)
+    | {'logger.debug("saved %s", json.dumps(value))': lambda: costly_argument(RECORDS)},
+    "an integer": compare(IDS),
+    "a short string": compare(NAMES),
 }
 
 if __name__ == "__main__":
     import pyperf
 
     runner = pyperf.Runner()
-    for name, func in VARIANTS.items():
-        runner.bench_func(name, func)
+    for case, variants in CASES.items():
+        for name, func in variants.items():
+            runner.bench_func(f"{case}: {name}", func, metadata={"case": case, "variant": name})

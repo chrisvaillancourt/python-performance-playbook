@@ -39,6 +39,16 @@ def use_class() -> int:
     return Counter.active
 
 
+ONE_INSTANCE = ClassManager()
+
+
+def use_one_instance() -> int:
+    for _ in range(1000):
+        with ONE_INSTANCE:
+            pass
+    return Counter.active
+
+
 def use_try() -> int:
     for _ in range(1000):
         Counter.active += 1
@@ -52,6 +62,7 @@ def use_try() -> int:
 VARIANTS = {
     "@contextmanager": use_generator,
     "class with __enter__": use_class,
+    "one instance of the class": use_one_instance,
     "try / finally": use_try,
 }
 

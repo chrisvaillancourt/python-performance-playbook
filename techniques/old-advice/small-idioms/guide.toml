@@ -11,5 +11,5 @@ table = "Advice to drop"
 order = 60
 cells = [
     "`enumerate` is faster than indexing",
-    "[1.11× slower](README.md), but still clearer",
+    "[It isn't](README.md). It was up to 1.13× slower when the loop used the item once, and level when it used it twice. Still clearer",
 ]
