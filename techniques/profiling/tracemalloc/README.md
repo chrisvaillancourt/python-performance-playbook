@@ -29,19 +29,22 @@ If you can install a package, try [memray](https://github.com/bloomberg/memray) 
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 3 of 12 timings vary by more than 10%.
 
 | Build | Variant | Mean ± std dev | Against baseline |
 |---|---|---|---|
-| default | `off` | 5.11 ms ±2% | baseline |
-| default | `tracemalloc.start()` | 49.7 ms ±5% | 9.72× slower |
-| default | `tracemalloc.start(25)` | 375 ms ±1% | 73.45× slower |
-| default + JIT | `off` | 5.02 ms ±2% | baseline |
-| default + JIT | `tracemalloc.start()` | 52.3 ms ±3% | 10.40× slower |
-| default + JIT | `tracemalloc.start(25)` | 374 ms ±1% | 74.50× slower |
-| free-threaded | `off` | 6.59 ms ±2% | baseline |
-| free-threaded | `tracemalloc.start()` | 52.5 ms ±1% | 7.97× slower |
-| free-threaded | `tracemalloc.start(25)` | 420 ms ±1% | 63.71× slower |
+| default | `off` | 6.63 ms ±3% | baseline |
+| default | `tracemalloc.start()` | 49 ms ±2% | 7.39× slower |
+| default | `tracemalloc.start(25)` | 160 ms ±1% | 24.19× slower |
+| default | `tracemalloc.start(25), 30 calls deep` | 407 ms ±1% | 61.34× slower |
+| default + JIT | `off` | 6.85 ms ±8% | baseline |
+| default + JIT | `tracemalloc.start()` | 52.9 ms ±4% | 7.72× slower |
+| default + JIT | `tracemalloc.start(25)` | 175 ms ±15% | 25.51× slower |
+| default + JIT | `tracemalloc.start(25), 30 calls deep` | 439 ms ±16% | 64.13× slower |
+| free-threaded | `off` | 7.45 ms ±2% | baseline |
+| free-threaded | `tracemalloc.start()` | 53 ms ±7% | 7.11× slower |
+| free-threaded | `tracemalloc.start(25)` | 180 ms ±18% | 24.22× slower |
+| free-threaded | `tracemalloc.start(25), 30 calls deep` | 411 ms ±3% | 55.13× slower |
 
 [child_peak.py](child_peak.py) shows the effect on `ru_maxrss`.
 

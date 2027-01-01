@@ -32,16 +32,17 @@ A global read used to be a dictionary lookup. The interpreter now remembers wher
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 3 of 21 timings vary by more than 10%.
 
-| Build | Variant | Mean ± std dev | Against baseline |
-|---|---|---|---|
-| default | `global` | 15.7 µs ±1% | baseline |
-| default | `local copy` | 15.3 µs ±6% | within noise |
-| default + JIT | `global` | 10.6 µs ±1% | baseline |
-| default + JIT | `local copy` | 10.6 µs ±1% | within noise |
-| free-threaded | `global` | 18.7 µs ±1% | baseline |
-| free-threaded | `local copy` | 17.8 µs ±1% | 1.05× faster |
+| Case | Variant | default | default + JIT | free-threaded |
+|---|---|---|---|---|
+| a number | `x * SCALE` | 17 µs ±12%, baseline | 11.1 µs ±0%, baseline | 19.9 µs ±3%, baseline |
+| a number | `scale = SCALE before the loop` | 16.1 µs ±4%, within noise | 11.1 µs ±6%, within noise | 18.8 µs ±0%, 1.06× faster |
+| a built-in | `len(x)` | 17.3 µs ±0%, baseline | 12.2 µs ±2%, baseline | 20.2 µs ±15%, baseline |
+| a built-in | `_len = len before the loop` | 15.3 µs ±1%, 1.13× faster | 11.6 µs ±15%, within noise | 18.3 µs ±0%, within noise |
+| a module's function | `math.sqrt(x)` | 28.3 µs ±1%, baseline | 22.3 µs ±2%, baseline | 33.7 µs ±1%, baseline |
+| a module's function | `from math import sqrt at the top` | 25.1 µs ±1%, 1.13× faster | 21.5 µs ±3%, within noise | 30.9 µs ±2%, 1.09× faster |
+| a module's function | `sqrt = math.sqrt before the loop` | 24.9 µs ±2%, 1.14× faster | 21.7 µs ±0%, 1.03× faster | 29.7 µs ±2%, 1.14× faster |
 
 Each run reads the global 1,000 times.
 

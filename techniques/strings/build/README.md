@@ -33,18 +33,25 @@ text = "".join(parts)
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 6 of 45 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| 1,000 pieces | `text += piece` | 28.4 µs ±1%, baseline | 25.7 µs ±1%, baseline | 23.1 µs ±1%, baseline |
-| 1,000 pieces | `self.text += piece` | 79.7 µs ±1%, 2.81× slower | 73.4 µs ±1%, 2.86× slower | 65 µs ±2%, 2.81× slower |
-| 1,000 pieces | `parts.append(), "".join(parts)` | 13.4 µs ±1%, 2.12× faster | 9.15 µs ±1%, 2.80× faster | 24.2 µs ±1%, 1.05× slower |
-| 1,000 pieces | `"".join(pieces), already a list` | 2.79 µs ±1%, 10.18× faster | 2.87 µs ±12%, 8.95× faster | 2.96 µs ±2%, 7.83× faster |
-| 10,000 pieces | `text += piece` | 292 µs ±1%, baseline | 263 µs ±1%, baseline | 253 µs ±1%, baseline |
-| 10,000 pieces | `self.text += piece` | 10.6 ms ±2%, 36.49× slower | 10.8 ms ±2%, 40.99× slower | 11.2 ms ±1%, 44.35× slower |
-| 10,000 pieces | `parts.append(), "".join(parts)` | 129 µs ±0%, 2.25× faster | 87.7 µs ±1%, 3.00× faster | 259 µs ±1%, within noise |
-| 10,000 pieces | `"".join(pieces), already a list` | 28.6 µs ±13%, 10.21× faster | 27.7 µs ±2%, 9.52× faster | 29.5 µs ±1%, 8.59× faster |
+| make 1,000 pieces | `text += f"row {i}\n"` | 84.3 µs ±1%, baseline | 83.4 µs ±6%, baseline | 81.5 µs ±2%, baseline |
+| make 1,000 pieces | `parts.append(...), then join` | 70.3 µs ±1%, 1.20× faster | 67.1 µs ±14%, 1.24× faster | 74.8 µs ±1%, 1.09× faster |
+| make 1,000 pieces | `"".join([... for i in ...])` | 67.1 µs ±1%, 1.26× faster | 66.7 µs ±14%, 1.25× faster | 72.8 µs ±19%, within noise |
+| make 1,000 pieces | `self.text += ...` | 142 µs ±1%, 1.68× slower | 133 µs ±2%, 1.60× slower | 127 µs ±9%, 1.56× slower |
+| make 1,000 pieces | `text += ..., an inner function uses text` | 138 µs ±1%, 1.63× slower | 131 µs ±1%, 1.58× slower | 131 µs ±22%, 1.61× slower |
+| make 1,000 pieces | `text = text + f"row {i}" + "\n"` | 206 µs ±1%, 2.44× slower | 220 µs ±36%, 2.64× slower | 156 µs ±1%, 1.92× slower |
+| make 10,000 pieces | `text += f"row {i}\n"` | 904 µs ±2%, baseline | 898 µs ±1%, baseline | 874 µs ±1%, baseline |
+| make 10,000 pieces | `parts.append(...), then join` | 766 µs ±6%, 1.18× faster | 719 µs ±1%, 1.25× faster | 814 µs ±1%, 1.07× faster |
+| make 10,000 pieces | `"".join([... for i in ...])` | 733 µs ±2%, 1.23× faster | 707 µs ±1%, 1.27× faster | 754 µs ±1%, 1.16× faster |
+| make 10,000 pieces | `self.text += ...` | 10.5 ms ±2%, 11.65× slower | 10.6 ms ±3%, 11.81× slower | 10.9 ms ±1%, 12.49× slower |
+| make 10,000 pieces | `text += ..., an inner function uses text` | 10.5 ms ±2%, 11.61× slower | 10.3 ms ±2%, 11.45× slower | 10.9 ms ±1%, 12.44× slower |
+| make 10,000 pieces | `text = text + f"row {i}" + "\n"` | 20.3 ms ±1%, 22.50× slower | 20.3 ms ±1%, 22.59× slower | 20.8 ms ±1%, 23.80× slower |
+| 1,000 ready pieces | `text += piece` | 28.8 µs ±12%, baseline | 25.3 µs ±2%, baseline | 24.2 µs ±0%, baseline |
+| 1,000 ready pieces | `parts.append(piece), then join` | 14.2 µs ±1%, 2.03× faster | 9.74 µs ±1%, 2.60× faster | 25.8 µs ±0%, 1.06× slower |
+| 1,000 ready pieces | `"".join(pieces)` | 2.97 µs ±2%, 9.69× faster | 2.92 µs ±1%, 8.66× faster | 3.11 µs ±1%, 7.78× faster |
 
 ## Sources
 

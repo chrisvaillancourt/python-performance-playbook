@@ -28,18 +28,22 @@ Python 3.15 adds `pattern.prefixmatch()`, a clearer name for `match()`.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 4 of 36 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| contains | `pattern.search(line)` | 74.1 µs ±2%, baseline | 70.8 µs ±2%, baseline | 73.3 µs ±1%, baseline |
-| contains | `"status=" in line` | 31.6 µs ±2%, 2.34× faster | 28.4 µs ±2%, 2.50× faster | 33.7 µs ±1%, 2.17× faster |
-| starts with | `pattern.prefixmatch(line)` | 89.3 µs ±2%, baseline | 88.4 µs ±1%, baseline | 70.3 µs ±6%, baseline |
-| starts with | `line.startswith("2026-")` | 21.4 µs ±9%, 4.17× faster | 16.9 µs ±1%, 5.22× faster | 24.3 µs ±2%, 2.89× faster |
-| extract a field | `pattern.search(line)` | 151 µs ±1%, baseline | 141 µs ±1%, baseline | 135 µs ±1%, baseline |
-| extract a field | `re.search(text, line)` | 300 µs ±1%, 1.98× slower | 279 µs ±2%, 1.98× slower | 289 µs ±0%, 2.14× slower |
-| extract a field | `line.partition() twice` | 115 µs ±3%, 1.32× faster | 99 µs ±3%, 1.42× faster | 120 µs ±2%, 1.12× faster |
-| extract a field | `pattern.findall(all_lines)` | 91.4 µs ±4%, 1.66× faster | 89.1 µs ±1%, 1.58× faster | 85.2 µs ±6%, 1.58× faster |
+| contains, 1,000 lines | `pattern.search(line)` | 87 µs ±1%, baseline | 89.1 µs ±19%, baseline | 83.3 µs ±1%, baseline |
+| contains, 1,000 lines | `"status=500" in line` | 34.5 µs ±2%, 2.52× faster | 30.7 µs ±4%, 2.90× faster | 39.1 µs ±17%, 2.13× faster |
+| starts with | `pattern.prefixmatch(line)` | 94.8 µs ±2%, baseline | 89.7 µs ±1%, baseline | 71.3 µs ±2%, baseline |
+| starts with | `line.startswith("2026-")` | 23.8 µs ±9%, 3.99× faster | 17.3 µs ±2%, 5.19× faster | 25.6 µs ±0%, 2.78× faster |
+| extract a field | `pattern.search(line)` | 165 µs ±1%, baseline | 146 µs ±1%, baseline | 142 µs ±7%, baseline |
+| extract a field | `re.search(text, line)` | 321 µs ±3%, 1.94× slower | 286 µs ±1%, 1.96× slower | 301 µs ±1%, 2.12× slower |
+| extract a field | `line.partition() twice` | 132 µs ±2%, 1.26× faster | 114 µs ±2%, 1.27× faster | 135 µs ±1%, within noise |
+| extract a field | `pattern.findall(all_lines)` | 97 µs ±1%, 1.70× faster | 96.4 µs ±1%, 1.51× faster | 90.9 µs ±1%, 1.56× faster |
+| contains, one text of 73 KB | `compile("CRITICAL").search(text)` | 19.4 µs ±0%, baseline | 19.4 µs ±1%, baseline | 19.3 µs ±0%, baseline |
+| contains, one text of 73 KB | `"CRITICAL" in text` | 29.2 µs ±1%, 1.51× slower | 29.2 µs ±1%, 1.51× slower | 29.1 µs ±0%, 1.51× slower |
+| the same, another word | `compile("status=503").search(text)` | 43.7 µs ±10%, baseline | 44.3 µs ±13%, baseline | 41.2 µs ±1%, baseline |
+| the same, another word | `"status=503" in text` | 35.6 µs ±1%, 1.23× faster | 35.4 µs ±0%, 1.25× faster | 35.5 µs ±1%, 1.16× faster |
 
 One in ten of the 1,000 lines has no date and no status.
 
