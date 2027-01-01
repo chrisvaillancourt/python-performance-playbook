@@ -29,7 +29,7 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Startup | [Lazy imports](techniques/startup/lazy-imports/README.md) | A command or service imports modules that many runs never use |
 | Startup | [Every import lazy](techniques/startup/lazy-imports-everywhere/README.md) | You want to know what lazy imports would save before you edit code |
 | Startup | [`-X importtime`](techniques/startup/find-slow-imports/README.md) | A program starts slowly |
-| Startup | [Interpreter options](techniques/startup/interpreter-options/README.md) | You are thinking of running with `-O`, `-S` or `-I` for speed |
+| Startup | [Compiled files and interpreter options](techniques/startup/interpreter-options/README.md) | You build a container image, or think of running with `-O`, `-S` or `-I` for speed |
 | Interpreter | [Default, JIT or free-threaded](techniques/interpreter/choose-a-build/README.md) | You choose how to run a CPU-bound program |
 | Interpreter | [The JIT on real programs](techniques/interpreter/jit-real-programs/README.md) | You think of running with `PYTHON_JIT=1` |
 | Interpreter | [Why the JIT slows some programs down](techniques/interpreter/jit-slowdowns/README.md) | The JIT didn't help, or made things worse |
@@ -96,11 +96,11 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Files and data | [orjson and msgspec](techniques/io/json-encoders/README.md) | A profile shows a lot of time in `json` |
 | Files and data | [Zstandard](techniques/io/zstandard/README.md) | You compress with gzip and control both ends |
 | Files and data | [Zstandard dictionaries](techniques/io/zstd-dictionaries/README.md) | You compress many small messages, each by itself |
-| Files and data | [Pickling large buffers](techniques/io/pickle-buffers/README.md) | You send arrays through your own transport |
+| Files and data | [Pickling large buffers](techniques/io/pickle-buffers/README.md) | You store or send large arrays with pickle |
 | Files and data | [SQLite inserts](techniques/io/sqlite-inserts/README.md) | You write many rows |
 | Files and data | [SQLite's write-ahead log](techniques/io/sqlite-wal/README.md) | You commit many small transactions |
 | Files and data | [CSV rows](techniques/io/csv-rows/README.md) | You read large CSV files |
-| Files and data | [Timestamps](techniques/io/timestamps/README.md) | You parse or write ISO 8601 dates |
+| Files and data | [Timestamps](techniques/io/timestamps/README.md) | You parse or write many dates |
 | Files and data | [Disabled logging](techniques/io/disabled-logging/README.md) | Debug messages sit in busy code |
 | Old advice | [Hoisted methods](techniques/old-advice/hoisted-methods/README.md) | You see `append = items.append` before a loop |
 | Old advice | [Local copies of globals](techniques/old-advice/local-copies/README.md) | You see `_len = len` at the top of a function |
@@ -132,6 +132,7 @@ Numbers depend on the machine. Compare variants within one table, never times ac
    releases.astral.sh
    docs.python.org
    peps.python.org
+   numpy.org
    sqlite.org
    docs.cython.org
    mypyc.readthedocs.io

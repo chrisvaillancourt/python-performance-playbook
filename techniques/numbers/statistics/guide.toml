@@ -12,6 +12,16 @@ order = 30
 cells = [
     "Call `statistics.mean`",
     "[`statistics.fmean`](README.md)",
-    "34.91×",
-    "The result must be exact, or the numbers are `Fraction`",
+    "About 40×",
+    "The result must be exact, or the numbers are `Fraction` or `Decimal`",
+]
+
+[[rows]]
+table = "Numbers"
+order = 35
+cells = [
+    "Call `statistics.stdev` for many groups",
+    "[`math.dist(xs, [mean] * n) / math.sqrt(n - 1)`](README.md)",
+    "29.32×, and 37.01× for ten numbers",
+    "The result must be exact, or the data may hold NaN: `stdev` raises an error, and the formula returns `nan`",
 ]

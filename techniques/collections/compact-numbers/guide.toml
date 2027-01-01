@@ -12,6 +12,6 @@ order = 220
 cells = [
     "Keep millions of numbers in a list",
     '[`array("d")`](README.md)',
-    "798 KiB instead of 3.05 MiB",
-    "You loop over them in Python",
+    '798 KiB instead of 3.05 MiB for 100,000 floats. After sorting, `sum()` of a million was also 2.33× faster',
+    "You calculate with them: use [NumPy](../../numbers/numpy/README.md)",
 ]

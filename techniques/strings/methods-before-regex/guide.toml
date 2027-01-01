@@ -10,9 +10,9 @@ order = 420
 table = "Text and bytes"
 order = 40
 cells = [
-    "Search for fixed text with `re`",
+    "Search many short strings for fixed text with `re`",
     "[`in`, `startswith`, `partition`](README.md)",
-    "2.34×, 4.17× and 1.32×",
+    "2.52×, 3.99× and 1.26× on lines of about 70 characters. In one long text it depends on the word",
     "The format varies",
 ]
 
@@ -22,6 +22,6 @@ order = 50
 cells = [
     "Run a pattern on each line",
     "[`pattern.findall(text)`](README.md)",
-    "1.66×",
-    "You make an object from every match anyway. Then the matching hardly counts",
+    "1.70×",
+    'You need to know the line of each match, or want only the first one in a line, or the pattern has `\s`, `\D`, `\W` or `[^...]`, which run on into the next line. `^` and `$` need `re.MULTILINE`, and a pattern that you used with `match` needs a `^` in front. If you make an object from every match anyway, the matching hardly counts',
 ]

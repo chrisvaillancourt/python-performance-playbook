@@ -56,12 +56,22 @@ def read_settings(settings: list[Setting], steps: int) -> None:
             setting.value  # noqa: B018
 
 
+def make_and_read_settings(steps: int) -> None:
+    read_settings(make_settings(), steps)
+
+
+# Made by the main thread, so the threads read objects that another thread has made.
 SHARED = make_settings()
-OWN = [make_settings() for _ in range(THREADS)]
+COPIES = [make_settings() for _ in range(THREADS)]
 
 
 def read(copies: list[list[Setting]]) -> int:
     run_threads(read_settings, [(settings, STEPS // len(copies)) for settings in copies])
+    return STEPS
+
+
+def read_own(threads: int) -> int:
+    run_threads(make_and_read_settings, [(STEPS // threads,)] * threads)
     return STEPS
 
 
@@ -70,26 +80,42 @@ def append_steps(results: list[int], steps: int) -> None:
         results.append(i)
 
 
-def append(lists: list[list[int]]) -> int:
-    run_threads(append_steps, [(results, STEPS // len(lists)) for results in lists])
-    return STEPS
+def append_to_one_list() -> int:
+    results: list[int] = []
+    run_threads(append_steps, [(results, STEPS // THREADS)] * THREADS)
+    return len(results)
+
+
+def append_to_own_list(parts: list[list[int]], steps: int) -> None:
+    results: list[int] = []
+    append_steps(results, steps)
+    parts.append(results)
+
+
+def append_to_own_lists(threads: int) -> int:
+    parts: list[list[int]] = []
+    run_threads(append_to_own_list, [(parts, STEPS // threads)] * threads)
+    return sum(map(len, parts))
 
 
 CASES = {
     "count steps": {
         "1 thread, lock for each step": lambda: count(count_every_step, 1),
+        "1 thread, count locally and add once": lambda: count(count_locally, 1),
         "4 threads, lock for each step": lambda: count(count_every_step, THREADS),
         "4 threads, count locally and add once": lambda: count(count_locally, THREADS),
     },
     "read 10 objects": {
-        "1 thread": lambda: read([SHARED]),
+        "1 thread, objects it made": lambda: read_own(1),
+        "1 thread, objects made by another": lambda: read([SHARED]),
         "4 threads, the same objects": lambda: read([SHARED] * THREADS),
-        "4 threads, a copy for each": lambda: read(OWN),
+        "4 threads, copies made by another": lambda: read(COPIES),
+        "4 threads, each makes its copy": lambda: read_own(THREADS),
     },
     "append results": {
-        "1 thread": lambda: append([[]]),
-        "4 threads, one list": lambda: append([[]] * THREADS),
-        "4 threads, a list for each": lambda: append([[] for _ in range(THREADS)]),
+        "1 thread": lambda: append_to_own_lists(1),
+        "4 threads, one list": append_to_one_list,
+        "4 threads, a list for each": lambda: append_to_own_lists(THREADS),
     },
 }
 

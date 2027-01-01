@@ -1,12 +1,15 @@
-# Format with f-strings, and leave out `:d`
+# Format with f-strings
 
-F-strings are the best default, but not by as much as often claimed. For joining text an f-string was 1.98× faster than `+`. For text with an integer and a rounded float it was level with `%` formatting, and faster than `str.format`, which had to parse the format on every call and was 1.13× slower than `%`.
+F-strings are the best default, but not by as much as often claimed. For joining five strings an f-string was 1.89× faster than `+`, and for three 1.39×. For two strings it was 1.15× slower, so `a + b` is fine.
 
-A format code that changes nothing isn't free. With `{n:d}` in place of `{n}` the f-string was 1.19× slower than `%`. An integer without a code takes a short cut that `:d` misses.
+For text with an integer and a rounded float it was level with `%` formatting in the run below, and 1.10× slower in another. `str.format`, which has to parse the format on every call, was 1.08× slower in both.
+
+With `{n:d}` in place of `{n}` the f-string was 1.2 to 1.3× slower than `%`. An integer without a code takes a short cut that `:d` misses. Both give the same text for an `int`, but `:d` is also a check: it raises an error for `3.0`, and it writes `True` as `1`.
 
 ```python
 path = f"/{user}/{name}.txt"
-line = f"{name}: {count} {ratio:.2f}"  # not {count:d}
+key = prefix + name  # fine for two strings
+line = f"{name}: {count} {ratio:.2f}"  # {count:d} if a float must not slip through
 ```
 
 ## Use it when
@@ -17,24 +20,29 @@ line = f"{name}: {count} {ratio:.2f}"  # not {count:d}
 ## Don't use it when
 
 - You would rewrite working `%` formatting only for speed. There is little to gain.
+- You would remove `:d` from working code. It saves a few dozen nanoseconds and can change the output.
 - You pass the text to a logger that may be disabled. Let the logger do the formatting: `logger.debug("user %s", user)`. See [disabled logging](../../io/disabled-logging/README.md).
 - The text goes into SQL, HTML or a shell. Use query parameters, or a [template string](https://docs.python.org/3.15/library/string.templatelib.html) (3.14 and later), whose parts a library can escape.
 - The format comes from a file or a translation. That is what `str.format` is for.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 13 of 36 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| text and numbers | `"%s: %d %.2f" % (...)` | 171 µs ±1%, baseline | 164 µs ±2%, baseline | 175 µs ±2%, baseline |
-| text and numbers | `"{}: {} {:.2f}".format(...)` | 194 µs ±7%, 1.13× slower | 185 µs ±2%, 1.13× slower | 207 µs ±1%, 1.18× slower |
-| text and numbers | `f"{name}: {n} {x:.2f}"` | 173 µs ±2%, within noise | 162 µs ±3%, within noise | 187 µs ±1%, 1.07× slower |
-| text and numbers | `f"{name}: {n:d} {x:.2f}"` | 204 µs ±2%, 1.19× slower | 194 µs ±2%, 1.18× slower | 221 µs ±1%, 1.26× slower |
-| five strings | `"/" + name + "/" + name + ".txt"` | 80.9 µs ±2%, baseline | 71.8 µs ±3%, baseline | 81 µs ±2%, baseline |
-| five strings | `"/%s/%s.txt" % (...)` | 52.1 µs ±2%, 1.55× faster | 46.2 µs ±2%, 1.55× faster | 52.7 µs ±2%, 1.54× faster |
-| five strings | `"".join((...))` | 55.1 µs ±3%, 1.47× faster | 48.9 µs ±1%, 1.47× faster | 57.9 µs ±0%, 1.40× faster |
-| five strings | `f"/{name}/{name}.txt"` | 40.8 µs ±1%, 1.98× faster | 36.6 µs ±2%, 1.96× faster | 42.6 µs ±0%, 1.90× faster |
+| text and numbers | `"%s: %d %.2f" % (...)` | 235 µs ±1%, baseline | 228 µs ±2%, baseline | 245 µs ±0%, baseline |
+| text and numbers | `"{}: {} {:.2f}".format(...)` | 254 µs ±1%, 1.08× slower | 255 µs ±10%, within noise | 272 µs ±1%, 1.11× slower |
+| text and numbers | `f"{name}: {n} {x:.2f}"` | 238 µs ±1%, within noise | 231 µs ±7%, within noise | 252 µs ±1%, 1.03× slower |
+| text and numbers | `f"{name}: {n:d} {x:.2f}"` | 284 µs ±15%, 1.21× slower | 281 µs ±16%, 1.23× slower | 288 µs ±0%, 1.18× slower |
+| two strings | `a + b` | 29.2 µs ±11%, baseline | 32.7 µs ±27%, baseline | 31.3 µs ±1%, baseline |
+| two strings | `f"{a}{b}"` | 33.7 µs ±2%, 1.15× slower | 29.7 µs ±3%, within noise | 36.5 µs ±1%, 1.17× slower |
+| three strings | `a + "/" + b` | 51.6 µs ±2%, baseline | 45.9 µs ±18%, baseline | 51.9 µs ±1%, baseline |
+| three strings | `f"{a}/{b}"` | 37.2 µs ±6%, 1.39× faster | 34.4 µs ±18%, within noise | 42.7 µs ±17%, 1.21× faster |
+| five strings | `"/" + a + "/" + b + ".txt"` | 86.7 µs ±2%, baseline | 79.3 µs ±13%, baseline | 91.8 µs ±13%, baseline |
+| five strings | `"/%s/%s.txt" % (...)` | 56 µs ±1%, 1.55× faster | 54.2 µs ±22%, 1.46× faster | 60.1 µs ±6%, 1.53× faster |
+| five strings | `"".join((...))` | 67.5 µs ±27%, within noise | 63.1 µs ±29%, within noise | 65.2 µs ±1%, 1.41× faster |
+| five strings | `f"/{a}/{b}.txt"` | 45.8 µs ±1%, 1.89× faster | 40.5 µs ±4%, 1.96× faster | 48.1 µs ±1%, 1.91× faster |
 
 Each run formats 1,000 strings.
 

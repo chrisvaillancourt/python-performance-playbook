@@ -12,7 +12,7 @@ order = 40
 cells = [
     "Test `isinstance(x, P)` with a `runtime_checkable` protocol",
     "[Test the class, or call a method that all classes have](README.md)",
-    "About 100× if the protocol has attributes, 6× to 7× if it has only methods or the class has `slots=True`",
+    "About 95× if the protocol has attributes, and about 6× if it has only methods. For objects that don't match, about 40× with either",
     "You must accept classes you don't know",
 ]
 
@@ -22,6 +22,6 @@ order = 50
 cells = [
     "Use `functools.singledispatch` in a hot loop",
     "[A method on each class](README.md)",
-    "6.91×, and 3.67× with `if isinstance(...)`",
+    "About 6×, and 3.72× with `if isinstance(...)`",
     "You can't change the classes",
 ]

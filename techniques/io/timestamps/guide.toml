@@ -3,17 +3,17 @@
 [index]
 topic = "Files and data"
 title = "Timestamps"
-when = "You parse or write ISO 8601 dates"
+when = "You parse or write many dates"
 order = 770
 
 [[rows]]
 table = "Files and data formats"
 order = 150
 cells = [
-    "Parse ISO dates with `strptime`",
-    "[`datetime.fromisoformat`](README.md)",
-    "40×",
-    "The format isn't ISO 8601",
+    "Parse dates with `strptime`",
+    "[`datetime.fromisoformat`](README.md). If the format isn't ISO 8601, rearrange the text first",
+    "About 40×, and 13× for `30/Dec/2026:12:00:00`",
+    "The width of the parts varies. With a `Z` or an offset the result has a time zone, where `strptime` with a literal `Z` gives one without",
 ]
 
 [[rows]]
@@ -22,7 +22,7 @@ order = 160
 cells = [
     "Format the time of every record to group them",
     "[Count by date and hour](README.md), and format each group once",
-    "10.66×, and 16.76× by slicing ISO text",
+    "About 9×, and 16× by slicing ISO text",
     "",
 ]
 

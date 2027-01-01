@@ -1,47 +1,57 @@
 # Let `math` and `int` methods do the arithmetic
 
-The standard library has fast versions of common calculations. Compared with the usual Python code:
+The standard library has fast versions of common calculations:
 
-- `math.sumprod(xs, ys)` (3.12) was 2.84× faster than a loop for the dot product of two lists of 1,000 floats, and it rounds more accurately.
-- `x.bit_count()` (3.10) was 4.46× faster than `bin(x).count("1")`.
-- `pow(a, b, m)` was 461× faster than `a**b % m`, which computes the huge number first.
-- `math.dist(a, b)` was 2.49× faster than writing out the square root.
+- `math.sumprod(xs, ys)` (3.12) was 2.9 to 3.3× faster than a loop for two lists of 1,000 floats, and 2.9 to 3.4× for floats times integers. It also rounds more accurately. `sum(map(operator.mul, xs, ys))` was 1.6 to 1.7× faster than the loop.
+- `x.bit_count()` (3.10) was 4.6 to 4.9× faster than `bin(x).count("1")`.
+- `pow(a, b, m)` keeps the numbers small, where `a**b % m` computes the huge power first. So the gain depends on the exponent: 1.2 to 1.4× at 50, and about 450× at 6,789.
+
+`math.dist(a, b)` is short, but hardly a speedup against `math.sqrt(dx * dx + dy * dy + dz * dz)`: 1.2 to 1.3× if the points are tuples already, and no clear difference if you have to make the tuples first.
 
 ```python
-from math import dist, hypot, prod, sumprod
+from math import sumprod
 
-weighted = sumprod(values, weights)
-length = hypot(x, y, z)
+revenue = sumprod(prices, quantities)
+remainder = pow(base, exponent, modulus)
 ```
-
-Python 3.15 adds the module `math.integer` with the functions for whole numbers, such as `gcd`, `comb` and `isqrt`.
 
 ## Use it when
 
-- One of these fits. They are also shorter and handle edge cases, such as overflow in `hypot`.
+- One of these fits. They are also shorter.
 
 ## Don't use it when
 
-- The numbers mix types, or are neither `int` nor `float`. `sumprod` then falls back to a slower path.
+- You only square: `pow(a, 2, m)` was 1.2 to 1.5× slower than `a * a % m`.
+- You expect a gain for numbers that are neither `int` nor `float`. `sumprod` accepts them, but takes a slower path. For [`Decimal`](../decimal/README.md) it was only 1.18× faster than a loop.
 - You have many arrays of thousands of numbers. Use [NumPy](../numpy/README.md).
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 27 of 51 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| dot product of 1,000 floats | `loop` | 26.2 µs ±1%, baseline | 18.8 µs ±3%, baseline | 31.5 µs ±2%, baseline |
-| dot product of 1,000 floats | `sum(x * y for ...)` | 29 µs ±2%, 1.11× slower | 30.3 µs ±2%, 1.61× slower | 34.3 µs ±2%, 1.09× slower |
-| dot product of 1,000 floats | `math.sumprod(xs, ys)` | 9.21 µs ±3%, 2.84× faster | 8.82 µs ±2%, 2.13× faster | 8.65 µs ±3%, 3.64× faster |
-| count set bits | `bin(x).count("1")` | 8.85 µs ±2%, baseline | 8.25 µs ±1%, baseline | 9.01 µs ±1%, baseline |
-| count set bits | `x.bit_count()` | 1.98 µs ±12%, 4.46× faster | 1.43 µs ±2%, 5.75× faster | 2.16 µs ±1%, 4.16× faster |
-| modular power | `a**b % m` | 494 µs ±1%, baseline | 481 µs ±2%, baseline | 505 µs ±8%, baseline |
-| modular power | `pow(a, b, m)` | 1.07 µs ±3%, 461.08× faster | 1.03 µs ±2%, 467.64× faster | 1.17 µs ±3%, 431.62× faster |
-| distance in 3D | `math.sqrt() by hand` | 12.9 µs ±2%, baseline | 11.4 µs ±6%, baseline | 14.5 µs ±1%, baseline |
-| distance in 3D | `math.dist(a, b)` | 5.21 µs ±2%, 2.49× faster | 4.56 µs ±2%, 2.51× faster | 5.79 µs ±1%, 2.51× faster |
+| dot product of 1,000 floats | `loop` | 27.4 µs ±8%, baseline | 19.7 µs ±2%, baseline | 38.2 µs ±23%, baseline |
+| dot product of 1,000 floats | `sum(map(operator.mul, xs, ys))` | 16.1 µs ±5%, 1.70× faster | 16.8 µs ±15%, within noise | 22 µs ±25%, 1.74× faster |
+| dot product of 1,000 floats | `math.sumprod(xs, ys)` | 9.32 µs ±3%, 2.94× faster | 9.96 µs ±17%, 1.98× faster | 9.83 µs ±25%, 3.88× faster |
+| 1,000 prices (float) × quantities (int) | `loop` | 28.9 µs ±1%, baseline | 21.8 µs ±1%, baseline | 38.1 µs ±24%, baseline |
+| 1,000 prices (float) × quantities (int) | `math.sumprod(xs, ys)` | 9.87 µs ±1%, 2.93× faster | 10.8 µs ±20%, 2.03× faster | 12.3 µs ±37%, 3.08× faster |
+| count set bits | `bin(x).count("1")` | 9.41 µs ±15%, baseline | 8.52 µs ±2%, baseline | 9.7 µs ±9%, baseline |
+| count set bits | `x.bit_count()` | 2.05 µs ±5%, 4.59× faster | 1.61 µs ±17%, 5.30× faster | 2.81 µs ±26%, 3.44× faster |
+| square with a modulus | `a * a % m` | 3.97 µs ±16%, baseline | 3.19 µs ±4%, baseline | 4.26 µs ±9%, baseline |
+| square with a modulus | `pow(a, 2, m)` | 4.69 µs ±0%, 1.18× slower | 4.74 µs ±24%, 1.49× slower | 5.39 µs ±20%, within noise |
+| power with a modulus, exponent 50 | `a**b % m` | 493 ns ±8%, baseline | 501 ns ±12%, baseline | 560 ns ±17%, baseline |
+| power with a modulus, exponent 50 | `pow(a, b, m)` | 394 ns ±2%, 1.25× faster | 395 ns ±9%, 1.27× faster | 445 ns ±12%, within noise |
+| power with a modulus, exponent 6,789 | `a**b % m` | 519 µs ±10%, baseline | 541 µs ±14%, baseline | 539 µs ±15%, baseline |
+| power with a modulus, exponent 6,789 | `pow(a, b, m)` | 1.12 µs ±2%, 463.01× faster | 1.51 µs ±29%, 358.51× faster | 1.21 µs ±9%, 446.62× faster |
+| distance in 3D, points are tuples | `math.sqrt(dx * dx + dy * dy + dz * dz)` | 8.55 µs ±3%, baseline | 7.7 µs ±4%, baseline | 11.9 µs ±21%, baseline |
+| distance in 3D, points are tuples | `math.dist(a, b)` | 6.6 µs ±1%, 1.30× faster | 6.27 µs ±16%, 1.23× faster | 7.5 µs ±3%, 1.58× faster |
+| distance in 3D, points are objects | `math.sqrt(dx * dx + dy * dy + dz * dz)` | 8.96 µs ±14%, baseline | 7.46 µs ±18%, baseline | 11.2 µs ±2%, baseline |
+| distance in 3D, points are objects | `math.dist((a.x, a.y, a.z), ...)` | 9.67 µs ±1%, within noise | 8.9 µs ±14%, within noise | 11.3 µs ±13%, within noise |
+
+Squares, bits and distances are for 100 numbers or pairs of points, the other powers for one number.
 
 ## Sources
 
-- [`math.sumprod`](https://docs.python.org/3.15/library/math.html#math.sumprod), [`math.dist`](https://docs.python.org/3.15/library/math.html#math.dist)
+- [`math.sumprod`](https://docs.python.org/3.15/library/math.html#math.sumprod), with the fast path for `float` times `int` in [`mathmodule.c`](https://github.com/python/cpython/blob/3.15/Modules/mathmodule.c), and [`math.dist`](https://docs.python.org/3.15/library/math.html#math.dist)
 - [`int.bit_count`](https://docs.python.org/3.15/builtins/stdtypes.html#int.bit_count), [`pow`](https://docs.python.org/3.15/builtins/functions.html#pow)

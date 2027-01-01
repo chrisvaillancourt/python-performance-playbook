@@ -1,4 +1,4 @@
-"""Join a list of lists into one list, for many short sublists and for a few long ones."""
+"""Join a list of lists into one list, for three lengths of sublists, and loop over the items."""
 
 from collections.abc import Callable
 from functools import partial
@@ -24,8 +24,34 @@ def unpack(lists: list[list[int]]) -> list[int]:
     return [*xs for xs in lists]
 
 
+def add_up_nested(lists: list[list[int]]) -> int:
+    total = 0
+    for xs in lists:
+        for x in xs:
+            total += x
+    return total
+
+
+def add_up_chain(lists: list[list[int]]) -> int:
+    total = 0
+    for x in chain.from_iterable(lists):
+        total += x
+    return total
+
+
+def add_up_unpacked(lists: list[list[int]]) -> int:
+    total = 0
+    for x in [*xs for xs in lists]:
+        total += x
+    return total
+
+
+def make_lists(count: int, length: int) -> list[list[int]]:
+    return [list(range(length)) for _ in range(count)]
+
+
 def make_variants(count: int, length: int) -> dict[str, Callable[[], list[int]]]:
-    lists = [list(range(length)) for _ in range(count)]
+    lists = make_lists(count, length)
     return {
         "[x for xs in lists for x in xs]": partial(nested, lists),
         "list(chain.from_iterable(lists))": partial(from_iterable, lists),
@@ -34,9 +60,16 @@ def make_variants(count: int, length: int) -> dict[str, Callable[[], list[int]]]
     }
 
 
+SHORT = make_lists(1000, 3)
 CASES = {
+    "10,000 lists of 1": make_variants(10_000, 1),
     "1,000 lists of 3": make_variants(1000, 3),
     "100 lists of 100": make_variants(100, 100),
+    "only add up 1,000 lists of 3": {
+        "for xs in lists: for x in xs": partial(add_up_nested, SHORT),
+        "for x in chain.from_iterable(lists)": partial(add_up_chain, SHORT),
+        "for x in [*xs for xs in lists]": partial(add_up_unpacked, SHORT),
+    },
 }
 
 if __name__ == "__main__":

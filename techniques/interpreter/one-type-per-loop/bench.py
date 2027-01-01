@@ -1,12 +1,16 @@
-"""Run the same loop over 6,000 values of one type, or of several.
+"""Run the same loop over 6,000 values of one type, or of several in random order.
 
 pyperf runs each variant in its own processes, so the loop specializes for one variant at a time.
 """
 
+import random
+from collections import defaultdict
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 COUNT = 6000
+random_source = random.Random(1)
 
 
 def make_class() -> type:
@@ -20,40 +24,59 @@ def make_class() -> type:
 CLASSES = [make_class() for _ in range(6)]
 
 
-def reader(classes: list[type]) -> Callable[[], int]:
-    records: list[Any] = [kind() for kind in classes]
-
-    def read() -> int:
-        total = 0
-        for record in records:
-            total += record.value
-        return total
-
-    return read
+def make_records(classes: list[type]) -> list[Any]:
+    return [kind() for kind in random_source.choices(classes, k=COUNT)]
 
 
-def adder(numbers: list[float]) -> Callable[[], float]:
-    def add() -> float:
-        total = 0
-        for number in numbers:
-            total += number * 2
-        return total
-
-    return add
+def read(records: list[Any]) -> int:
+    total = 0
+    for record in records:
+        total += record.value
+    return total
 
 
-MIXED = [CLASSES[i % 6] for i in range(COUNT)]
-CASES = {
+def group_and_read(records: list[Any]) -> int:
+    groups = defaultdict(list)
+    for record in records:
+        groups[type(record)].append(record)
+    return sum([read(group) for group in groups.values()])
+
+
+def add_numbers(numbers: list[Any]) -> float:
+    total = 0
+    for number in numbers:
+        total += number * 2
+    return total
+
+
+def add_floats(numbers: list[float]) -> float:
+    """The constants are floats too. Otherwise each step would still mix two types."""
+    total = 0.0
+    for number in numbers:
+        total += number * 2.0
+    return total
+
+
+def convert_and_add(numbers: list[Any]) -> float:
+    return add_floats(list(map(float, numbers)))
+
+
+RECORDS = make_records(CLASSES)
+MIXED = random_source.choices([1, 1.0], k=COUNT)
+CASES: dict[str, dict[str, Callable[[], float]]] = {
     "read an attribute": {
-        "one class": reader([CLASSES[0]] * COUNT),
-        "two classes": reader([CLASSES[i % 2] for i in range(COUNT)]),
-        "six classes": reader(MIXED),
-        "six classes, grouped by class": reader(sorted(MIXED, key=id)),
+        "one class": partial(read, make_records(CLASSES[:1])),
+        "two classes": partial(read, make_records(CLASSES[:2])),
+        "six classes": partial(read, RECORDS),
+        "six classes, grouped before": partial(read, sorted(RECORDS, key=lambda r: id(type(r)))),
+        "six classes, grouped each time": partial(group_and_read, RECORDS),
     },
     "multiply and add": {
-        "all int": adder([1] * COUNT),
-        "all float": adder([1.0] * COUNT),
-        "int and float mixed": adder([1.0 if i % 2 else 1 for i in range(COUNT)]),
+        "int and float mixed": partial(add_numbers, MIXED),
+        "converted to float before": partial(add_floats, list(map(float, MIXED))),
+        "converted to float before, constants int": partial(add_numbers, list(map(float, MIXED))),
+        "converted to float each time": partial(convert_and_add, MIXED),
+        "all int from the start": partial(add_numbers, [1] * COUNT),
     },
 }
 

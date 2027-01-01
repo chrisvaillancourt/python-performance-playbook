@@ -8,7 +8,8 @@ USE_ALL = "asyncio.run, email.message.Message, http.client.OK, sqlite3.connect, 
 
 
 def start(code: str) -> str:
-    command = [sys.executable, "-I", "-c", f"{code}\nprint('tool 1.0')"]
+    # Not -I, because that would ignore PYTHON_JIT too.
+    command = [sys.executable, "-s", "-P", "-c", f"{code}\nprint('tool 1.0')"]
     return subprocess.run(command, capture_output=True, text=True, check=True).stdout
 
 
@@ -20,6 +21,10 @@ def lazy_unused() -> str:
     return start(f"lazy import {MODULES}")
 
 
+def in_function_unused() -> str:
+    return start(f"def rare_command():\n    import {MODULES}")
+
+
 def lazy_used() -> str:
     return start(f"lazy import {MODULES}\n{USE_ALL}, xml.dom.minidom.parseString")
 
@@ -27,6 +32,7 @@ def lazy_used() -> str:
 VARIANTS = {
     "import, unused": eager,
     "lazy import, unused": lazy_unused,
+    "import inside a function, unused": in_function_unused,
     "lazy import, all used": lazy_used,
 }
 

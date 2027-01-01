@@ -1,6 +1,6 @@
 # Loop over the file object to read lines
 
-`for line in file` is fast, and it holds one line at a time. The alternatives that load everything first were slower: `readlines()` took 1.22× as long and `read_text().splitlines()` 2.01×. Opening the file in binary mode was 1.57× faster, because the bytes don't have to be decoded and checked for line endings. `mmap` was no shortcut: reading lines from it was slower than reading them from the binary file.
+`for line in file` is fast, and it holds one line at a time. The alternatives that load everything first were slower: `readlines()` took 1.18× as long and `read_text().splitlines()` 2.11×. Opening the file in binary mode was 1.75× faster, because the bytes don't have to be decoded and checked for line endings. The gain was 2.23× with one `ü` in each line, and 2.86× with Windows line endings. `mmap` was no shortcut: reading lines from it was slower than reading them from the binary file.
 
 ```python
 with open(path, encoding="utf-8") as file:
@@ -20,22 +20,27 @@ UTF-8 is the default encoding everywhere since Python 3.15, so `encoding="utf-8"
 
 ## Don't use it when
 
-- You need the whole text anyway. `path.read_text()` is simplest, and `read_bytes()` was 4.54× faster if bytes will do.
+- The file may come from Windows and your code looks at the end of a line. Binary mode leaves `\r\n` as it is, where text mode makes it `\n`. Call `line.rstrip(b"\r\n")` first.
+- You need the whole text anyway. `path.read_text()` is simplest, and `read_bytes()` was 4.77× faster if bytes will do.
 - You search a large file at a few places. `mmap` is good at that: it loads only the parts you touch, and `data.find(b"...")` works on it.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 0 of 33 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| line by line | `for line in text file` | 1.12 ms ±1%, baseline | 1 ms ±1%, baseline | 1.27 ms ±2%, baseline |
-| line by line | `for line in binary file` | 717 µs ±5%, 1.57× faster | 623 µs ±1%, 1.61× faster | 826 µs ±3%, 1.54× faster |
-| line by line | `text file.readlines()` | 1.37 ms ±2%, 1.22× slower | 1.25 ms ±1%, 1.24× slower | 1.45 ms ±1%, 1.14× slower |
-| line by line | `read_text().splitlines()` | 2.26 ms ±2%, 2.01× slower | 2.16 ms ±1%, 2.15× slower | 2.16 ms ±1%, 1.70× slower |
-| line by line | `mmap.readline()` | 961 µs ±1%, 1.17× faster | 793 µs ±2%, 1.26× faster | 1.1 ms ±16%, within noise |
-| all at once | `path.read_text()` | 563 µs ±3%, baseline | 553 µs ±1%, baseline | 350 µs ±2%, baseline |
-| all at once | `path.read_bytes()` | 124 µs ±4%, 4.54× faster | 124 µs ±2%, 4.45× faster | 130 µs ±5%, 2.70× faster |
+| line by line | `for line in text file` | 1.03 ms ±2%, baseline | 957 µs ±2%, baseline | 1.2 ms ±2%, baseline |
+| line by line | `for line in binary file` | 589 µs ±3%, 1.75× faster | 529 µs ±3%, 1.81× faster | 769 µs ±2%, 1.56× faster |
+| line by line | `text file.readlines()` | 1.22 ms ±2%, 1.18× slower | 1.17 ms ±2%, 1.22× slower | 1.39 ms ±1%, 1.15× slower |
+| line by line | `read_text().splitlines()` | 2.18 ms ±3%, 2.11× slower | 2.11 ms ±3%, 2.20× slower | 2.13 ms ±2%, 1.77× slower |
+| line by line | `mmap.readline()` | 838 µs ±3%, 1.23× faster | 716 µs ±2%, 1.34× faster | 975 µs ±2%, 1.23× faster |
+| one `ü` in each line | `for line in text file` | 1.35 ms ±2%, baseline | 1.22 ms ±2%, baseline | 1.5 ms ±2%, baseline |
+| one `ü` in each line | `for line in binary file` | 602 µs ±2%, 2.23× faster | 562 µs ±1%, 2.17× faster | 769 µs ±2%, 1.95× faster |
+| lines end in `\r\n` | `for line in text file` | 1.77 ms ±1%, baseline | 1.73 ms ±1%, baseline | 1.91 ms ±3%, baseline |
+| lines end in `\r\n` | `for line in binary file` | 618 µs ±2%, 2.86× faster | 539 µs ±2%, 3.21× faster | 755 µs ±2%, 2.52× faster |
+| all at once | `path.read_text()` | 590 µs ±2%, baseline | 573 µs ±2%, baseline | 356 µs ±2%, baseline |
+| all at once | `path.read_bytes()` | 124 µs ±2%, 4.77× faster | 128 µs ±2%, 4.48× faster | 128 µs ±2%, 2.79× faster |
 
 The file has 20,000 lines of about 80 bytes and is in the page cache.
 

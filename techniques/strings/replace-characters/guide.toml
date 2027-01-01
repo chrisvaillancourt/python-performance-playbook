@@ -10,10 +10,20 @@ order = 430
 table = "Text and bytes"
 order = 60
 cells = [
-    "Delete characters, or replace rare ones",
+    "Delete many different characters from ASCII text",
     "[`text.translate(table)`](README.md)",
-    "Five `.replace()` calls were 2.55× slower",
-    "Most texts need escaping: then chained `.replace()` was 3.73× faster",
+    "5.62× for all punctuation, 1.32× for five vowels",
+    "The text may hold other characters, or a few rare characters each become one other, such as line breaks: then chain `.replace()`",
+]
+
+[[rows]]
+table = "Text and bytes"
+order = 65
+cells = [
+    "Escape HTML",
+    "[`html.escape`](README.md)",
+    "`translate` was 2.69× slower, and the package `markupsafe` 1.56× slower",
+    "The text goes into a script, a style or the address of a link. Escaping doesn't make it safe there",
 ]
 
 [[rows]]
@@ -21,5 +31,5 @@ table = "Advice to drop"
 order = 120
 cells = [
     "Always use `translate` for escaping",
-    "[Chained `.replace()` won](README.md) where many characters needed it",
+    "[Chained `.replace()` won](README.md) in every text that had something to escape, and in text that isn't ASCII",
 ]

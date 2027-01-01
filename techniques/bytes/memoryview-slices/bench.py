@@ -1,38 +1,67 @@
-"""Cut a buffer into 100 pieces of different sizes, and hand each one on."""
+"""Cut a buffer into 100 pieces, alone and together with the work that follows."""
 
-from collections.abc import Callable
+import hashlib
+import random
+import tempfile
+from collections.abc import Buffer, Callable
 from functools import partial
 
-DATA = bytes(100 * 64 * 1024)
+DATA = random.Random(1).randbytes(100 * 64 * 1024)
+FILE = tempfile.TemporaryFile(buffering=0)
 
 
-def slice_bytes(size: int) -> int:
+def slice_bytes(work: Callable[[Buffer], int], size: int) -> int:
     total = 0
     data = DATA
     for start in range(0, size * 100, size):
-        total += len(data[start : start + size])
+        total += work(data[start : start + size])
     return total
 
 
-def slice_view(size: int) -> int:
+def slice_view(work: Callable[[Buffer], int], size: int) -> int:
     total = 0
     data = memoryview(DATA)
     for start in range(0, size * 100, size):
-        total += len(data[start : start + size])
+        total += work(data[start : start + size])
     return total
 
 
-def make_variants(size: int) -> dict[str, Callable[[], int]]:
+def shorten(data: bytes | memoryview) -> int:
+    """Take 64 KiB at a time from the front, as a loop around `send` does."""
+    rounds = 0
+    while data:
+        data = data[65536:]
+        rounds += 1
+    return rounds
+
+
+def hash_piece(piece: Buffer) -> int:
+    return hashlib.sha256(piece).digest()[0]
+
+
+def write_piece(piece: Buffer) -> int:
+    FILE.seek(0)
+    return FILE.write(piece)
+
+
+def make_variants(work: Callable, size: int) -> dict[str, Callable[[], int]]:
     return {
-        "bytes": partial(slice_bytes, size),
-        "memoryview": partial(slice_view, size),
+        "bytes": partial(slice_bytes, work, size),
+        "memoryview": partial(slice_view, work, size),
     }
 
 
 CASES = {
-    "16 B pieces": make_variants(16),
-    "4 KiB pieces": make_variants(4096),
-    "64 KiB pieces": make_variants(65536),
+    "cut 16 B pieces": make_variants(len, 16),
+    "cut 4 KiB pieces": make_variants(len, 4096),
+    "cut 64 KiB pieces": make_variants(len, 65536),
+    "cut and hash 4 KiB pieces": make_variants(hash_piece, 4096),
+    "cut and hash 64 KiB pieces": make_variants(hash_piece, 65536),
+    "cut and write 64 KiB pieces": make_variants(write_piece, 65536),
+    "shorten 6.25 MiB by 64 KiB at a time": {
+        "bytes": lambda: shorten(DATA),
+        "memoryview": lambda: shorten(memoryview(DATA)),
+    },
 }
 
 if __name__ == "__main__":

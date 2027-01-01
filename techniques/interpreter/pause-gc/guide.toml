@@ -11,7 +11,7 @@ table = "Startup and memory"
 order = 30
 cells = [
     "Build a large structure that stays",
-    "[`gc.disable()` while loading, then `gc.freeze()`](README.md)",
-    "1.81×, FT 3.08×",
-    "The code creates cycles",
+    "[`gc.disable()`, load, `gc.enable()`, `gc.collect()`, `gc.freeze()`](README.md), all of them and in this order",
+    "In a script that ends soon, `gc.disable()` at the start is enough: 4.5 to 5.4× for building a million records, about 2× for 50,000. In a program that goes on, the whole sequence made later full collections 6.4 to 8× faster. The load itself then gained 2.0 to 2.1× for a million records, and nothing clear for 50,000 or with `json.loads`",
+    "The load is small, or the code creates many cycles",
 ]

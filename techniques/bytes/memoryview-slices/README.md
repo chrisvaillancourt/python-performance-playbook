@@ -1,9 +1,13 @@
-# Slice a `memoryview` when the pieces are large
+# Slice a `memoryview` when a loop copies the rest of a buffer again and again
 
-A slice of `bytes` is a copy. A slice of a `memoryview` only points into the original. For 64 KiB pieces the view was 16.4× faster and for 4 KiB pieces 1.60×. For 16-byte pieces it was 1.32× slower, because creating a view object costs more than copying a few bytes.
+A slice of `bytes` is a copy. A slice of a `memoryview` only points into the original. This matters most when a loop shortens a buffer from the front: taking 64 KiB at a time from 6.25 MiB took 22.5 ms with `bytes` and 4.4 µs with a view.
+
+For cutting pieces, the gain depends on what follows. The cut alone was 39× faster with a view for 64 KiB pieces. Together with writing them to a file it was 1.56× faster, and with hashing them only 1.06×. For 16-byte pieces the view was 1.29× slower, because creating it costs more than copying a few bytes.
 
 ```python
-view = memoryview(data)
+sock.sendall(data)  # sends everything, and doesn't copy the rest
+
+view = memoryview(data)  # when you need the loop yourself
 while view:
     sent = sock.send(view[:65536])
     view = view[sent:]  # with bytes, this copies the rest every time
@@ -11,28 +15,36 @@ while view:
 
 ## Use it when
 
-- You send, hash, write or parse pieces of several kilobytes from a large buffer.
 - You shorten a buffer from the front in a loop. With `bytes` the time grows with the square of the size.
+- You send or write large pieces of a large buffer.
 
 ## Don't use it when
 
-- The pieces are small, such as fields of a few bytes. Slice the `bytes`, or use [`struct`](../binary-records/README.md).
+- The pieces are small, or you hash each one. Slice the `bytes`. For fields of a few bytes use [`struct`](../binary-records/README.md).
 - You keep a small piece of a large buffer for long. The view keeps the whole buffer in memory. Copy the piece with `bytes(view[a:b])`.
-- You need methods such as `find`, `split` or `decode`. A view has none of them.
+- You need methods such as `find` or `split`. A view has none of them.
 - The buffer is a `bytearray` that must grow or shrink. It can't be resized while a view exists.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 1 of 42 timings varies by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| 16 B pieces | `bytes` | 4.05 µs ±2%, baseline | 4.35 µs ±1%, baseline | 4.54 µs ±1%, baseline |
-| 16 B pieces | `memoryview` | 5.34 µs ±2%, 1.32× slower | 5.73 µs ±1%, 1.32× slower | 5.73 µs ±2%, 1.26× slower |
-| 4 KiB pieces | `bytes` | 10.3 µs ±1%, baseline | 11.1 µs ±0%, baseline | 9.97 µs ±1%, baseline |
-| 4 KiB pieces | `memoryview` | 6.44 µs ±1%, 1.60× faster | 6.81 µs ±1%, 1.63× faster | 6.96 µs ±1%, 1.43× faster |
-| 64 KiB pieces | `bytes` | 105 µs ±1%, baseline | 109 µs ±1%, baseline | 269 µs ±1%, baseline |
-| 64 KiB pieces | `memoryview` | 6.43 µs ±1%, 16.41× faster | 6.81 µs ±1%, 15.96× faster | 6.97 µs ±3%, 38.56× faster |
+| cut 16 B pieces | `bytes` | 4.12 µs ±8%, baseline | 4.21 µs ±3%, baseline | 4.39 µs ±1%, baseline |
+| cut 16 B pieces | `memoryview` | 5.32 µs ±2%, 1.29× slower | 5.6 µs ±1%, 1.33× slower | 5.65 µs ±1%, 1.29× slower |
+| cut 4 KiB pieces | `bytes` | 12.2 µs ±2%, baseline | 12.8 µs ±4%, baseline | 10.1 µs ±11%, baseline |
+| cut 4 KiB pieces | `memoryview` | 6.26 µs ±1%, 1.95× faster | 6.86 µs ±2%, 1.86× faster | 6.86 µs ±1%, 1.48× faster |
+| cut 64 KiB pieces | `bytes` | 249 µs ±2%, baseline | 249 µs ±4%, baseline | 270 µs ±1%, baseline |
+| cut 64 KiB pieces | `memoryview` | 6.36 µs ±1%, 39.16× faster | 6.79 µs ±1%, 36.63× faster | 6.96 µs ±1%, 38.87× faster |
+| cut and hash 4 KiB pieces | `bytes` | 260 µs ±1%, baseline | 259 µs ±2%, baseline | 257 µs ±2%, baseline |
+| cut and hash 4 KiB pieces | `memoryview` | 254 µs ±1%, within noise | 254 µs ±2%, within noise | 252 µs ±2%, within noise |
+| cut and hash 64 KiB pieces | `bytes` | 3.79 ms ±2%, baseline | 3.83 ms ±1%, baseline | 3.84 ms ±1%, baseline |
+| cut and hash 64 KiB pieces | `memoryview` | 3.58 ms ±1%, 1.06× faster | 3.64 ms ±1%, 1.05× faster | 3.63 ms ±1%, 1.06× faster |
+| cut and write 64 KiB pieces | `bytes` | 471 µs ±1%, baseline | 473 µs ±1%, baseline | 484 µs ±1%, baseline |
+| cut and write 64 KiB pieces | `memoryview` | 302 µs ±1%, 1.56× faster | 310 µs ±6%, 1.52× faster | 304 µs ±1%, 1.59× faster |
+| shorten 6.25 MiB by 64 KiB at a time | `bytes` | 22.5 ms ±1%, baseline | 22.8 ms ±4%, baseline | 23.2 ms ±1%, baseline |
+| shorten 6.25 MiB by 64 KiB at a time | `memoryview` | 4.39 µs ±1%, 5124.10× faster | 3.5 µs ±1%, 6497.33× faster | 4.45 µs ±2%, 5214.29× faster |
 
 Each run cuts 100 pieces.
 

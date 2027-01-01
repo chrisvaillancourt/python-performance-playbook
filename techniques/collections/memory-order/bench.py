@@ -1,6 +1,6 @@
-"""Add up a field of many records: in the order they were made, shuffled, and from one list.
+"""Add up a field of many records: in the order they were made, shuffled, and while reading.
 
-Every variant does the same number of additions per record. Only the memory it touches differs.
+The two orders run the same Python code. Only the order in which they touch the memory differs.
 """
 
 import gc
@@ -25,13 +25,7 @@ def add_field(requests: list[Request]) -> float:
     return round(total)
 
 
-def add_numbers(numbers: list[float]) -> float:
-    total = 0.0
-    for number in numbers:
-        total += number
-    return round(total)
-
-
+@cache
 def make_records(count: int) -> list[tuple[int, str, float]]:
     source = random.Random(1)
     return [
@@ -44,11 +38,9 @@ def compare_orders(count: int) -> dict[str, Callable[[], float]]:
     requests = [Request(*record) for record in make_records(count)]
     shuffled = requests.copy()
     random.Random(2).shuffle(shuffled)
-    numbers = [request.ms for request in requests]
     return {
         "records in the order they were made": lambda: add_field(requests),
         "the same records, shuffled": lambda: add_field(shuffled),
-        "a list with only the numbers": lambda: add_numbers(numbers),
     }
 
 
@@ -84,10 +76,38 @@ def total_by_user(count: int) -> dict[str, Callable[[], float]]:
     }
 
 
+def steps(count: int) -> dict[str, Callable[[], float]]:
+    """Time the parts of `group_objects` by themselves, without the garbage collector."""
+    records = make_records(count)
+    requests = [Request(*record) for record in records]
+
+    def make_objects() -> int:
+        gc.disable()
+        try:
+            return len([Request(*record) for record in records])
+        finally:
+            gc.enable()
+
+    def group_and_add() -> int:
+        gc.disable()
+        try:
+            groups: dict[int, list[Request]] = defaultdict(list)
+            for request in requests:
+                groups[request.user].append(request)
+            totals = {user: sum([item.ms for item in group]) for user, group in groups.items()}
+            assert totals
+            return len(requests)
+        finally:
+            gc.enable()
+
+    return {"make the objects": make_objects, "group them and add up": group_and_add}
+
+
 SIZES = (1000, 100_000, 1_000_000)
 CASES: dict[str, dict[str, Callable[[], float]]]
 CASES = {f"{size:,} records": compare_orders(size) for size in SIZES[:2]}
 CASES |= {f"total by user, {size:,} records": total_by_user(size) for size in SIZES[:2]}
+CASES |= {f"the steps, {size:,} records": steps(size) for size in SIZES[:2]}
 
 if __name__ == "__main__":
     import pyperf

@@ -1,40 +1,49 @@
 # Use `itertools.batched` and `pairwise` for chunks and neighbors
 
-`pairwise(xs)` was 1.28× faster than looking up `xs[i]` and `xs[i + 1]`. `batched(xs, 10)` was no faster than slicing a list by index. Its advantage is that it takes any iterable, so a generator or a file doesn't have to become a list first.
+`batched` takes any iterable, so a generator or a file doesn't have to become a list first. With batches of 1,000 rows from a generator it was 1.1 to 1.5× faster than making a list and slicing it. If you already have a list, slice it: there `batched` was 2.1 to 2.6× slower, because it asks an iterator for each item. With batches of 10 the two were about level.
+
+`pairwise(xs)` is easier to read than `xs[i]` and `xs[i + 1]`. It was 1.29× faster in the run below, but a second and noisier run showed no gain. `map` with a function from `operator` was 1.25 to 1.4× faster in both.
 
 ```python
+import operator
 from itertools import batched, pairwise
 
-for batch in batched(rows, 1000):  # tuples of up to 1,000 rows
+for batch in batched(read_rows(), 1000):  # tuples of up to 1,000 rows
     insert(batch)
 
 gaps = [after - before for before, after in pairwise(times)]
+gaps = list(map(operator.sub, times[1:], times))  # the same, and faster
 ```
 
 `batched` needs Python 3.12 and `pairwise` 3.10. Since 3.13, `batched(..., strict=True)` raises an error if the last batch is short.
 
 ## Use it when
 
-- You send rows to a database or an API in groups.
+- You send rows to a database or an API in groups, and read them one by one.
 - You compare each item with the next one.
 
 ## Don't use it when
 
-- You already have a list and code that slices it. There is nothing to gain.
+- You already have a list. Slice it.
 - You need the batches as lists. `batched` gives tuples, and `list(batch)` costs a copy.
 - The batches are large slices of `bytes`. Slice [a `memoryview`](../../bytes/memoryview-slices/README.md), which copies nothing.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 2 of 30 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| batches of 10 | `xs[i : i + 10]` | 56.6 µs ±1%, baseline | 53.1 µs ±1%, baseline | 64.5 µs ±1%, baseline |
-| batches of 10 | `batched(xs, 10)` | 59.7 µs ±12%, within noise | 53.6 µs ±1%, within noise | 57.3 µs ±2%, 1.13× faster |
-| neighboring pairs | `xs[i + 1] - xs[i]` | 345 µs ±1%, baseline | 283 µs ±1%, baseline | 439 µs ±1%, baseline |
-| neighboring pairs | `zip(xs, xs[1:])` | 317 µs ±1%, 1.09× faster | 286 µs ±1%, within noise | 364 µs ±1%, 1.21× faster |
-| neighboring pairs | `pairwise(xs)` | 269 µs ±1%, 1.28× faster | 239 µs ±3%, 1.19× faster | 350 µs ±0%, 1.25× faster |
+| batches of 10 from a list | `xs[i : i + n]` | 55.1 µs ±1%, baseline | 51.6 µs ±2%, baseline | 62.9 µs ±1%, baseline |
+| batches of 10 from a list | `batched(xs, n)` | 58.1 µs ±1%, 1.05× slower | 52.2 µs ±6%, within noise | 57.6 µs ±1%, 1.09× faster |
+| batches of 1,000 from a list | `xs[i : i + n]` | 14 µs ±1%, baseline | 13.8 µs ±1%, baseline | 18.2 µs ±2%, baseline |
+| batches of 1,000 from a list | `batched(xs, n)` | 29.5 µs ±2%, 2.10× slower | 31.7 µs ±26%, 2.29× slower | 33.4 µs ±2%, 1.84× slower |
+| batches of 1,000 from a generator | `xs = list(rows), then xs[i : i + n]` | 147 µs ±1%, baseline | 153 µs ±4%, baseline | 217 µs ±2%, baseline |
+| batches of 1,000 from a generator | `batched(rows, n)` | 130 µs ±1%, 1.13× faster | 144 µs ±2%, 1.06× faster | 179 µs ±2%, 1.21× faster |
+| neighboring pairs | `xs[i + 1] - xs[i]` | 337 µs ±2%, baseline | 281 µs ±2%, baseline | 435 µs ±1%, baseline |
+| neighboring pairs | `zip(xs, xs[1:])` | 313 µs ±2%, 1.07× faster | 284 µs ±2%, within noise | 360 µs ±1%, 1.21× faster |
+| neighboring pairs | `pairwise(xs)` | 260 µs ±1%, 1.29× faster | 246 µs ±9%, 1.15× faster | 345 µs ±2%, 1.26× faster |
+| neighboring pairs | `map(operator.sub, xs[1:], xs)` | 241 µs ±2%, 1.40× faster | 249 µs ±3%, 1.13× faster | 284 µs ±18%, 1.53× faster |
 
 ## Sources
 

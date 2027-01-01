@@ -11,6 +11,7 @@ import dis
 import functools
 import gc
 import hashlib
+import heapq
 import io
 import itertools
 import json
@@ -26,6 +27,7 @@ from array import array
 from collections.abc import Iterator
 from concurrent import interpreters
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from queue import Queue, ShutDown
 
@@ -51,6 +53,12 @@ def test_lazy_import_defers_loading() -> None:
     assert python("-c", code).stdout.split() == ["False", "True"]
 
 
+def test_lazy_from_import_defers_loading() -> None:
+    show = "print('json' in sys.modules)"
+    code = f"import sys\nlazy from json import dumps\n{show}\ndumps\n{show}"
+    assert python("-c", code).stdout.split() == ["False", "True"]
+
+
 def test_lazy_modules_attribute_defers_a_plain_import() -> None:
     code = "import sys\n__lazy_modules__ = ['json']\nimport json\nprint('json' in sys.modules)"
     assert python("-c", code).stdout.strip() == "False"
@@ -71,6 +79,11 @@ def test_lazy_everywhere_hides_side_effects_and_a_filter_restores_them(tmp_path:
     assert python(main).stdout.strip() == "['plugin']"
     assert python("-X", "lazy_imports=all", main).stdout.strip() == "[]"
     assert python(filtered).stdout.strip() == "['plugin']"
+
+
+def test_unpacking_in_a_comprehension() -> None:
+    assert [*items for items in ([1, 2], [3])] == [1, 2, 3]
+    assert {**item for item in ({"a": 1}, {"b": 2})} == {"a": 1, "b": 2}
 
 
 def test_annotations_are_not_evaluated_until_someone_asks() -> None:
@@ -258,6 +271,13 @@ def test_partial_placeholder_leaves_a_positional_gap() -> None:
     assert split_once("a,b,c") == ["a", "b,c"]
 
 
+def test_a_heap_with_the_largest_item_on_top() -> None:
+    heap = [1, 3, 2]
+    heapq.heapify_max(heap)
+    heapq.heappush_max(heap, 5)
+    assert [heapq.heappop_max(heap) for _ in range(4)] == [5, 3, 2, 1]
+
+
 def test_batched_and_pairwise() -> None:
     assert list(itertools.batched("abcde", 2, strict=False)) == [("a", "b"), ("c", "d"), ("e",)]
     assert list(itertools.pairwise("abc")) == [("a", "b"), ("b", "c")]
@@ -318,10 +338,16 @@ def test_map_buffersize_limits_how_far_ahead_it_reads() -> None:
         assert len(taken) <= 6
 
 
-def test_process_pool_can_stop_its_workers() -> None:
+@pytest.mark.parametrize("stop", ["terminate_workers", "kill_workers"])
+def test_process_pool_can_stop_a_worker_that_hangs(stop: str) -> None:
     pool = ProcessPoolExecutor(1)
     assert pool.submit(abs, -1).result() == 1
-    pool.terminate_workers()
+    hanging = pool.submit(time.sleep, 600)
+    while not hanging.running():
+        time.sleep(0.01)
+    getattr(pool, stop)()
+    with pytest.raises(BrokenProcessPool):
+        hanging.result(timeout=30)
 
 
 def test_interpreters_exchange_objects_through_a_queue() -> None:
@@ -414,15 +440,22 @@ def test_read_into_an_existing_buffer(tmp_path: Path) -> None:
     assert buffer.startswith(b"data")
 
 
-def test_path_copy_and_cached_type_information(tmp_path: Path) -> None:
+def test_path_copy_and_move(tmp_path: Path) -> None:
     (tmp_path / "tree").mkdir()
     (tmp_path / "tree" / "file").write_text("text", encoding="utf-8")
     copied = (tmp_path / "tree").copy(tmp_path / "copy")
     assert (copied / "file").read_text(encoding="utf-8") == "text"
-    assert [entry.info.is_file() for entry in copied.iterdir()] == [True]
     moved = copied.move(tmp_path / "moved")
     assert (moved / "file").exists()
     assert not copied.exists()
+
+
+def test_path_info_keeps_the_file_type_from_the_listing(tmp_path: Path) -> None:
+    (tmp_path / "file").write_bytes(b"data")
+    (path,) = tmp_path.iterdir()
+    path.unlink()
+    assert path.info.is_file()
+    assert not path.is_file()
 
 
 def test_statx_returns_the_fields_you_ask_for(tmp_path: Path) -> None:

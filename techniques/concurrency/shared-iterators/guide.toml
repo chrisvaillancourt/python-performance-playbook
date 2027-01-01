@@ -11,7 +11,7 @@ table = "Threads, processes and asyncio"
 order = 110
 cells = [
     "Let threads share one generator",
-    "[`threading.serialize_iterator`](README.md) (3.15) with batches",
-    "2.41×, FT 4.65×",
-    "You can split a list",
+    "[Hand out batches](README.md): `pool.map(f, batched(rows, 200), buffersize=8)` (3.14), or `threading.serialize_iterator` (3.15) for your own threads",
+    "FT, with about 5 µs of work for each item and four threads: about 2× with `map` and 2.3 to 3.4× with your own threads",
+    "The items are cheap to process: one thread was faster. Or they are in a list: split it",
 ]

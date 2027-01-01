@@ -1,22 +1,25 @@
-"""Mean, deviation and percentiles of 1,000 response times."""
+"""Mean, deviation and percentiles of 1,000 response times, and of ten."""
 
 import math
 import random
 import statistics
+from collections.abc import Callable
 from operator import itemgetter
 
 random_source = random.Random(1)
 TIMES = [round(random_source.lognormvariate(3, 0.8), 1) for _ in range(1000)]
 
 
-def mean_by_hand() -> float:
-    return round(math.fsum(TIMES) / len(TIMES), 9)
+def deviation_with_fsum(values: list[float]) -> float:
+    mean = math.fsum(values) / len(values)
+    squares = [(value - mean) ** 2 for value in values]
+    return math.sqrt(math.fsum(squares) / (len(values) - 1))
 
 
-def deviation_by_hand() -> float:
-    mean = math.fsum(TIMES) / len(TIMES)
-    squares = [(value - mean) ** 2 for value in TIMES]
-    return round(math.sqrt(math.fsum(squares) / (len(TIMES) - 1)), 9)
+def deviation_with_dist(values: list[float]) -> float:
+    """The distance from a point whose coordinates are all the mean, with the loop in C."""
+    count = len(values)
+    return math.dist(values, [sum(values) / count] * count) / math.sqrt(count - 1)
 
 
 def percentiles(values: list[float], *wanted: int) -> list[float]:
@@ -32,18 +35,29 @@ def percentiles(values: list[float], *wanted: int) -> list[float]:
     return result
 
 
+def means(values: list[float]) -> dict[str, Callable[[], object]]:
+    return {
+        "statistics.mean": lambda: round(statistics.mean(values), 9),
+        "statistics.fmean": lambda: round(statistics.fmean(values), 9),
+        "sum(xs) / len(xs)": lambda: round(sum(values) / len(values), 9),
+    }
+
+
+def deviations(values: list[float]) -> dict[str, Callable[[], object]]:
+    return {
+        "statistics.stdev": lambda: round(statistics.stdev(values), 9),
+        "a comprehension and math.fsum": lambda: round(deviation_with_fsum(values), 9),
+        "math.dist(xs, [mean] * n) / sqrt(n - 1)": lambda: round(deviation_with_dist(values), 9),
+    }
+
+
 pick = itemgetter(49, 94, 98)
-CASES = {
-    "mean": {
-        "statistics.mean": lambda: round(statistics.mean(TIMES), 9),
-        "statistics.fmean": lambda: round(statistics.fmean(TIMES), 9),
-        "math.fsum(xs) / len(xs)": mean_by_hand,
-    },
-    "standard deviation": {
-        "statistics.stdev": lambda: round(statistics.stdev(TIMES), 9),
-        "a comprehension and math.fsum": deviation_by_hand,
-    },
-    "p50, p95 and p99": {
+CASES: dict[str, dict[str, Callable[[], object]]] = {
+    "mean of 1,000": means(TIMES),
+    "mean of 10": means(TIMES[:10]),
+    "standard deviation of 1,000": deviations(TIMES),
+    "standard deviation of 10": deviations(TIMES[:10]),
+    "p50, p95 and p99 of 1,000": {
         "statistics.quantiles(xs, n=100)": lambda: list(pick(statistics.quantiles(TIMES, n=100))),
         "sort once, compute three": lambda: percentiles(TIMES, 50, 95, 99),
     },

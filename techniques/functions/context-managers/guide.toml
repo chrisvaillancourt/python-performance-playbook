@@ -12,6 +12,6 @@ order = 60
 cells = [
     "Enter a `@contextmanager` in a hot loop",
     "[A class with `__enter__` and `__exit__`](README.md)",
-    "3.70×",
+    "3.73×, and 4.79× if one instance that keeps nothing for each use is entered again and again",
     "The body does I/O",
 ]

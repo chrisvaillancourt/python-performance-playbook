@@ -12,8 +12,8 @@ order = 90
 cells = [
     "Group with `setdefault(key, [])`",
     "[`defaultdict(list)`](README.md)",
-    "1.48×",
-    "Other code would add keys by looking them up",
+    "1.47× with 40 records for each key",
+    "There are only a few records for each key, or other code would add keys by looking them up",
 ]
 
 [[rows]]
@@ -22,6 +22,6 @@ order = 100
 cells = [
     "Count by hand",
     "[`Counter(items)`](README.md)",
-    "1.54×",
-    "You add one at a time",
+    "1.48× for 10,000 items",
+    "You count about ten items, add one at a time, or need a generator expression",
 ]

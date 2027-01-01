@@ -4,6 +4,7 @@ from types import MappingProxyType
 
 OPTIONS = {f"option{i}": i for i in range(10)}
 FROZEN = frozendict(OPTIONS)
+EQUAL = frozendict(OPTIONS)  # equal to the stored key, but another object
 PROXY = MappingProxyType(OPTIONS)
 RESULTS_BY_TUPLE = {tuple(sorted(OPTIONS.items())): "result"}
 RESULTS_BY_SET = {frozenset(OPTIONS.items()): "result"}
@@ -24,6 +25,10 @@ def key_from_new_frozendict() -> str:
 
 def key_from_kept_frozendict() -> str:
     return RESULTS_BY_DICT[FROZEN]
+
+
+def key_from_equal_frozendict() -> str:
+    return RESULTS_BY_DICT[EQUAL]
 
 
 def read_dict() -> int:
@@ -63,7 +68,8 @@ CASES = {
         "tuple(sorted(d.items()))": key_from_sorted_tuple,
         "frozenset(d.items())": key_from_frozenset,
         "frozendict(d)": key_from_new_frozendict,
-        "a frozendict you kept": key_from_kept_frozendict,
+        "a frozendict you kept, equal to the key": key_from_equal_frozendict,
+        "a frozendict you kept, the same object": key_from_kept_frozendict,
     },
     "1,000 reads": {
         "dict": read_dict,

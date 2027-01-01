@@ -1,6 +1,7 @@
 """Add up 1,000 order lines, price times quantity, as Decimal, as integer cents and as float."""
 
 import json
+import math
 from decimal import Decimal
 
 CENTS = [100 + i * 37 % 19_900 for i in range(1000)]
@@ -47,6 +48,15 @@ def total_cents() -> str:
     return format_cents(total)
 
 
+def sumprod_cents() -> str:
+    """For integers, `sumprod` returns an integer, which its type hint doesn't say."""
+    return format_cents(math.sumprod(CENTS, QUANTITIES))  # ty: ignore[invalid-argument-type]
+
+
+def sumprod_decimal() -> str:
+    return f"{math.sumprod(DECIMALS, QUANTITIES):,.2f}"  # ty: ignore[invalid-argument-type]
+
+
 def total_float() -> str:
     total = 0.0
     for price, quantity in zip(FLOATS, QUANTITIES, strict=True):
@@ -76,18 +86,18 @@ CASES = {
     "multiply and add": {
         "Decimal": total_decimal,
         "integer cents": total_cents,
+        "math.sumprod(cents, quantities)": sumprod_cents,
+        "math.sumprod(Decimals, quantities)": sumprod_decimal,
         "float, rounded at the end": total_float,
     },
     "read a price": {
         "Decimal(text)": lambda: len([Decimal(text) for text in TEXTS]),
         "text to integer cents": lambda: len([parse_cents(text) for text in TEXTS]),
         "round(float(text) * 100)": lambda: len([round(float(text) * 100) for text in TEXTS]),
-        "float(text)": lambda: len([float(text) for text in TEXTS]),
     },
     "write a price": {
         'f"{price:,.2f}", Decimal': lambda: len([f"{price:,.2f}" for price in DECIMALS]),
         "integer cents": lambda: len([format_cents(cents) for cents in CENTS]),
-        'f"{price:,.2f}", float': lambda: len([f"{price:,.2f}" for price in FLOATS]),
     },
     "prices in JSON": {
         "json.loads(text, parse_float=Decimal)": lambda: len(
@@ -96,7 +106,6 @@ CASES = {
         "json.loads(text), then round to cents": lambda: len(
             [round(row["price"] * 100) for row in json.loads(DOCUMENT)]
         ),
-        "json.loads(text), floats": lambda: len(json.loads(DOCUMENT)),
     },
 }
 

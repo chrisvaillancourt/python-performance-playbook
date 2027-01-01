@@ -15,6 +15,7 @@ A personal collection of techniques for writing fast Python on CPython 3.15. The
 - `CHECKLIST.md`: mistakes that benchmarks here have made.
 - `case-studies/<name>/`: a whole program that was made faster step by step, with its tests.
 - `tests/test_techniques.py`: checks that a technique's variants return the same value, and that its note is complete and indexed.
+- `tests/test_claims.py`: checks statements of the notes that are about behavior, not speed.
 - `tests/test_guide_apis.py`: uses each API that `GUIDE.md` lists without a benchmark.
 
 ## Add a technique

@@ -11,7 +11,7 @@ table = "Threads, processes and asyncio"
 order = 100
 cells = [
     "Pass many items through `queue.Queue`",
-    "[`queue.SimpleQueue`](README.md)",
-    "8.23×",
-    "You need `maxsize` or `join()`",
+    "[Batches of 100 items](README.md), or `queue.SimpleQueue`",
+    "10 to 12× with batches, 8.38× with `SimpleQueue`",
+    "The consumer usually waits for the next item. `SimpleQueue` has no `maxsize` and no `join()`",
 ]

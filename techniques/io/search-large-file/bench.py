@@ -10,10 +10,20 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
+try:
+    import re2
+except ImportError:
+    re2 = None
+
+GIL_ONLY = ["google-re2>=1.1.20261208"]
 LINES = 2_000_000
 CHUNK = 2**20
-PATH = Path(tempfile.gettempdir()) / "playbook-search.log"
+PATH = Path(tempfile.gettempdir()) / "playbook-search-levels.log"
 LINE = "2026-12-30T12:00:00Z INFO request path=/api/items/{:07} status=200 user=alice took=12 ms\n"
+# Each of these appears once, after every tenth of the file.
+WORDS = ["ERROR", "WARNING", "Traceback", "CRITICAL", "FATAL", "Killed", "OOM", "Segmentation"]
+WORDS += ["XID mismatch", "Broken pipe"]
+TENTH = LINES // len(WORDS)
 
 
 def make_file() -> None:
@@ -21,8 +31,11 @@ def make_file() -> None:
     if PATH.exists():
         return
     with open(PATH, "w", encoding="ascii", newline="") as file:
-        for start in range(0, LINES, 10_000):
-            file.write("".join([LINE.format(i) for i in range(start, start + 10_000)]))
+        for number, word in enumerate(WORDS):
+            start = number * TENTH
+            lines = [LINE.format(i) for i in range(start, start + TENTH)]
+            lines[-20] = lines[-20].replace("INFO", word)
+            file.write("".join(lines))
         file.flush()
         os.fsync(file.fileno())  # Otherwise the disk would still be busy during the timing.
     atexit.register(PATH.unlink)
@@ -55,46 +68,27 @@ def by_line(needles: list[bytes]) -> list[bytes]:
     return [found.get(needle, b"") for needle in needles]
 
 
-def by_line_with_pattern(needles: list[bytes]) -> list[bytes]:
-    """Look for all texts at once, with one regular expression."""
-    search = re.compile(b"|".join([re.escape(needle) for needle in needles])).search
-    found: dict[bytes, bytes] = {}
-    with open(PATH, "rb") as file:
-        for line in file:
-            if match := search(line):
-                found.setdefault(match[0], line)
-                if len(found) == len(needles):
-                    break
-    return [found.get(needle, b"") for needle in needles]
-
-
-def by_read(needles: list[bytes]) -> list[bytes]:
-    data = PATH.read_bytes()
-    return [line_around(data, data.find(needle)) for needle in needles]
-
-
 def by_mmap(needles: list[bytes]) -> list[bytes]:
     with open(PATH, "rb") as file:
         with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
             return [line_around(data, data.find(needle)) for needle in needles]
 
 
-def first_lines(pattern: re.Pattern[bytes], data: mmap.mmap, count: int) -> dict[bytes, bytes]:
+def by_pattern(needles: list[bytes], library=re) -> list[bytes]:
+    """Go through the mapped file once, for all texts together."""
+    pattern = library.compile(b"|".join([re.escape(needle) for needle in needles]))
     found: dict[bytes, bytes] = {}
-    for match in pattern.finditer(data):
-        found.setdefault(match[0], line_around(data, match.start()))
-        if len(found) == count:
-            break
-    return found
-
-
-def by_mmap_with_pattern(needles: list[bytes]) -> list[bytes]:
-    """Go through the file once, for all texts together."""
-    pattern = re.compile(b"|".join([re.escape(needle) for needle in needles]))
     with open(PATH, "rb") as file:
         with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
-            found = first_lines(pattern, data, len(needles))
+            for match in pattern.finditer(data):
+                found.setdefault(match[0], line_around(data, match.start()))
+                if len(found) == len(needles):
+                    break
     return [found.get(needle, b"") for needle in needles]
+
+
+def by_re2_pattern(needles: list[bytes]) -> list[bytes]:
+    return by_pattern(needles, re2)
 
 
 def by_chunk(needles: list[bytes]) -> list[bytes]:
@@ -119,18 +113,13 @@ def by_grep(needles: list[bytes]) -> list[bytes]:
 
 SINGLE = {
     "for line in file": by_line,
-    "path.read_bytes().find": by_read,
     "mmap.find": by_mmap,
     "read 1 MiB at a time, find": by_chunk,
     "grep -m 1 -F": by_grep,
 }
-SEVERAL = {
-    "for line in file": by_line,
-    "for line in file, one pattern for all": by_line_with_pattern,
-    "path.read_bytes().find": by_read,
-    "mmap.find": by_mmap,
-    "mmap, one pattern for all": by_mmap_with_pattern,
-}
+SEVERAL = {"mmap.find for each": by_mmap, "mmap, one pattern for all": by_pattern}
+if re2:
+    SEVERAL["mmap, one pattern for all, google-re2"] = by_re2_pattern
 
 
 def search(function: Callable, needles: list[bytes], cached: bool = True) -> list[bytes]:
@@ -148,17 +137,22 @@ def make_variants(functions: dict, needles: list[bytes], cached: bool = True) ->
 
 
 LAST = [f"/items/{LINES - 10:07} ".encode()]
-SAME_START = [f"path=/api/items/{LINES * i // 10 - 10:07} status".encode() for i in range(1, 11)]
+LOG_WORDS = [word.encode() for word in WORDS]
+SAME_START = [f"path=/api/items/{TENTH * i - 10:07} status".encode() for i in range(1, 11)]
 # The same lines, but the texts begin at different places: path=, ath=, th=, h=, =/, api and so on.
 OFFSETS = (0, 1, 2, 3, 4, 6, 7, 9, 10, 14)
-OTHER_STARTS = [text[skip:] for skip, text in zip(OFFSETS, SAME_START, strict=True)]
+COMMON_STARTS = [text[skip:] for skip, text in zip(OFFSETS, SAME_START, strict=True)]
 CASES: dict[str, dict[str, Callable[[], list[bytes]]]] = {
-    "one line, near the end": make_variants(SINGLE, LAST),
+    "one text, near the end": make_variants(SINGLE, LAST),
+    "one text, not in the cache": make_variants(
+        {"for line in file": by_line, "mmap.find": by_mmap}, LAST, cached=False
+    ),
+    "ten log words, such as ERROR": make_variants(
+        {"for line in file": by_line, **SEVERAL}, LOG_WORDS
+    ),
     "ten texts that start the same": make_variants(SEVERAL, SAME_START),
-    "ten texts that start differently": make_variants(SEVERAL, OTHER_STARTS),
-    "one line, near the end, not in the cache": make_variants(SINGLE, LAST, cached=False),
+    "ten texts that start with common letters": make_variants(SEVERAL, COMMON_STARTS),
 }
-MEASURE_MEMORY = True
 
 if __name__ == "__main__":
     import pyperf

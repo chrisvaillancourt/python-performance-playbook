@@ -12,7 +12,7 @@ order = 180
 cells = [
     "Catch `KeyError` for keys that are often missing",
     "[`data.get(key, default)`](README.md)",
-    "1.88× at 50% missing, level at 10%",
+    "1.90× at 50% missing, level at 10%",
     "Nearly every key exists: then `try` wins",
 ]
 

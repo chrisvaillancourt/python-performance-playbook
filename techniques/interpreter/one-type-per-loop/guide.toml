@@ -10,8 +10,8 @@ order = 100
 table = "Startup and memory"
 order = 40
 cells = [
-    "Mix classes, or `int` and `float`, in one loop",
-    "[One type for each loop](README.md)",
-    "Six classes were 1.47× slower than one, mixed numbers 1.60× slower than integers",
-    "The loop body does real work",
+    "Go many times over objects of several classes, or over `int` and `float` mixed",
+    "[One type for each loop](README.md): group or convert the data once",
+    "Objects of several classes were 1.5 to 1.8× slower than those of one. Mixed numbers were about 2× faster once they and the constants in the loop (`x * 2.0`, not `x * 2`) were `float`. With the JIT, grouping hardly helped, and on FT the gain from converting was small",
+    "You go over the data only once, or the loop body does real work",
 ]
