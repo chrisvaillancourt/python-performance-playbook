@@ -30,18 +30,21 @@ One thread on this build is slower than on the default build. See [choosing a bu
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 4 of 24 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 1 of 33 timings varies by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| calculate with small integers | `1 thread` | 14.2 ms ±1%, baseline | 11.4 ms ±1%, baseline | 15.4 ms ±3%, baseline |
-| calculate with small integers | `2 threads` | 14.8 ms ±5%, within noise | 11.5 ms ±1%, within noise | 9.63 ms ±18%, 1.60× faster |
-| calculate with small integers | `4 threads` | 14.8 ms ±3%, within noise | 12 ms ±6%, within noise | 6.29 ms ±23%, 2.44× faster |
-| build 40,000 dicts and lists | `1 thread` | 10.3 ms ±5%, baseline | 10.1 ms ±6%, baseline | 12.9 ms ±12%, baseline |
-| build 40,000 dicts and lists | `2 threads` | 7.98 ms ±7%, 1.28× faster | 7.69 ms ±6%, 1.31× faster | 11.6 ms ±8%, within noise |
-| build 40,000 dicts and lists | `4 threads` | 6.94 ms ±3%, 1.48× faster | 6.9 ms ±5%, 1.46× faster | 10.5 ms ±5%, 1.23× faster |
-| build 40,000 dicts and lists | `1 thread, gc.disable()` | 5.64 ms ±4%, 1.82× faster | 5.56 ms ±4%, 1.81× faster | 4.41 ms ±5%, 2.92× faster |
-| build 40,000 dicts and lists | `4 threads, gc.disable()` | 4.09 ms ±1%, 2.51× faster | 4.13 ms ±5%, 2.44× faster | 1.99 ms ±13%, 6.46× faster |
+| calculate with small integers | `1 thread` | 14 ms ±0%, baseline | 11.3 ms ±1%, baseline | 15.2 ms ±1%, baseline |
+| calculate with small integers | `2 threads` | 14.3 ms ±1%, 1.02× slower | 11.1 ms ±2%, within noise | 8.21 ms ±6%, 1.85× faster |
+| calculate with small integers | `4 threads` | 14.3 ms ±1%, 1.02× slower | 11.2 ms ±2%, within noise | 4.77 ms ±17%, 3.18× faster |
+| build 40,000 dicts and lists | `1 thread` | 9.4 ms ±4%, baseline | 8.87 ms ±4%, baseline | 12.4 ms ±7%, baseline |
+| build 40,000 dicts and lists | `1 thread, the same four parts` | 6.29 ms ±2%, 1.49× faster | 6.22 ms ±3%, 1.43× faster | 11.3 ms ±1%, 1.10× faster |
+| build 40,000 dicts and lists | `2 threads` | 7.58 ms ±6%, 1.24× faster | 7.08 ms ±4%, 1.25× faster | 10.6 ms ±3%, 1.17× faster |
+| build 40,000 dicts and lists | `4 threads` | 6.66 ms ±2%, 1.41× faster | 6.52 ms ±3%, 1.36× faster | 9.81 ms ±2%, 1.27× faster |
+| build 40,000 dicts and lists | `1 thread, gc.disable()` | 5.37 ms ±3%, 1.75× faster | 5.58 ms ±4%, 1.59× faster | 4.14 ms ±1%, 3.00× faster |
+| build 40,000 dicts and lists | `4 threads, gc.disable()` | 4.07 ms ±2%, 2.31× faster | 3.99 ms ±1%, 2.22× faster | 1.71 ms ±2%, 7.25× faster |
+| compress four blocks with zlib | `1 thread` | 20 ms ±0%, baseline | 19.6 ms ±1%, baseline | 20.1 ms ±1%, baseline |
+| compress four blocks with zlib | `4 threads` | 5.58 ms ±2%, 3.58× faster | 5.6 ms ±2%, 3.50× faster | 5.78 ms ±3%, 3.47× faster |
 
 The default build also gains in the second case, for the same reason: shorter lists leave the collector less to look through. A block for `zlib` has 270 kB.
 

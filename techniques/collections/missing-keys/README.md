@@ -23,19 +23,19 @@ except KeyError:
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 2 of 27 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| 0% missing | `try / except KeyError` | 18.6 µs ±1%, baseline | 13.6 µs ±1%, baseline | 22.1 µs ±1%, baseline |
-| 0% missing | `data.get(key, 0)` | 24 µs ±1%, 1.29× slower | 17.7 µs ±2%, 1.31× slower | 27 µs ±1%, 1.22× slower |
-| 0% missing | `if key in data` | 26.9 µs ±1%, 1.45× slower | 19.8 µs ±2%, 1.46× slower | 31.8 µs ±1%, 1.44× slower |
-| 10% missing | `try / except KeyError` | 24.5 µs ±1%, baseline | 20.2 µs ±1%, baseline | 30.9 µs ±1%, baseline |
-| 10% missing | `data.get(key, 0)` | 25 µs ±1%, within noise | 18.6 µs ±1%, 1.09× faster | 27.6 µs ±0%, 1.12× faster |
-| 10% missing | `if key in data` | 26.7 µs ±0%, 1.09× slower | 20 µs ±1%, within noise | 31.1 µs ±1%, within noise |
-| 50% missing | `try / except KeyError` | 45.4 µs ±11%, baseline | 42.7 µs ±2%, baseline | 60.5 µs ±1%, baseline |
-| 50% missing | `data.get(key, 0)` | 24.2 µs ±1%, 1.88× faster | 18 µs ±2%, 2.38× faster | 26.7 µs ±1%, 2.26× faster |
-| 50% missing | `if key in data` | 20 µs ±1%, 2.27× faster | 15.7 µs ±1%, 2.73× faster | 23.3 µs ±0%, 2.59× faster |
+| 0% missing | `try / except KeyError` | 19.6 µs ±0%, baseline | 14.3 µs ±2%, baseline | 23.2 µs ±1%, baseline |
+| 0% missing | `data.get(key, 0)` | 25.3 µs ±0%, 1.29× slower | 18.4 µs ±1%, 1.28× slower | 28.3 µs ±2%, 1.22× slower |
+| 0% missing | `if key in data` | 28.4 µs ±0%, 1.45× slower | 20.7 µs ±0%, 1.44× slower | 33.3 µs ±1%, 1.44× slower |
+| 10% missing | `try / except KeyError` | 25.8 µs ±0%, baseline | 21.3 µs ±2%, baseline | 32.6 µs ±1%, baseline |
+| 10% missing | `data.get(key, 0)` | 26.3 µs ±0%, 1.02× slower | 19.7 µs ±4%, 1.08× faster | 29.2 µs ±1%, 1.11× faster |
+| 10% missing | `if key in data` | 28.8 µs ±12%, within noise | 21.1 µs ±2%, within noise | 32.9 µs ±0%, within noise |
+| 50% missing | `try / except KeyError` | 48.3 µs ±18%, baseline | 44.9 µs ±1%, baseline | 64 µs ±1%, baseline |
+| 50% missing | `data.get(key, 0)` | 25.4 µs ±0%, 1.90× faster | 18.7 µs ±3%, 2.41× faster | 28.3 µs ±1%, 2.26× faster |
+| 50% missing | `if key in data` | 21 µs ±0%, 2.30× faster | 16.6 µs ±2%, 2.71× faster | 24.7 µs ±1%, 2.60× faster |
 
 Each run looks up 1,000 keys.
 

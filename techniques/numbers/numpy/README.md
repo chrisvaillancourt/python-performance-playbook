@@ -30,25 +30,26 @@ NumPy 2.6 has wheels for Python 3.15 and for its free-threaded build.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 5 of 45 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 9 of 48 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| 10 numbers | `[x * 2.0 + 1.0 for x in xs]` | 209 ns ±2%, baseline | 156 ns ±3%, baseline | 293 ns ±11%, baseline |
-| 10 numbers | `a * 2.0 + 1.0` | 823 ns ±2%, 3.93× slower | 799 ns ±2%, 5.12× slower | 846 ns ±2%, 2.88× slower |
-| 100 numbers | `[x * 2.0 + 1.0 for x in xs]` | 1.92 µs ±2%, baseline | 1.18 µs ±4%, baseline | 2.42 µs ±1%, baseline |
-| 100 numbers | `a * 2.0 + 1.0` | 826 ns ±3%, 2.33× faster | 806 ns ±3%, 1.46× faster | 851 ns ±1%, 2.84× faster |
-| 1,000 numbers | `[x * 2.0 + 1.0 for x in xs]` | 19.6 µs ±2%, baseline | 13.8 µs ±11%, baseline | 25.9 µs ±1%, baseline |
-| 1,000 numbers | `a * 2.0 + 1.0` | 1.15 µs ±4%, 17.12× faster | 1.14 µs ±2%, 12.07× faster | 1.03 µs ±2%, 25.24× faster |
-| 1,000 numbers | `convert the list, compute, convert back` | 28.5 µs ±10%, 1.45× slower | 28.1 µs ±3%, 2.03× slower | 29.7 µs ±1%, 1.14× slower |
-| 100,000 numbers | `[x * 2.0 + 1.0 for x in xs]` | 2.09 ms ±3%, baseline | 1.3 ms ±4%, baseline | 2.81 ms ±1%, baseline |
-| 100,000 numbers | `a * 2.0 + 1.0` | 37.7 µs ±3%, 55.50× faster | 147 µs ±25%, 8.86× faster | 34 µs ±3%, 82.39× faster |
-| 5,000,000 numbers | `[x * 2.0 + 1.0 for x in xs]` | 154 ms ±1%, baseline | 123 ms ±3%, baseline | 239 ms ±4%, baseline |
-| 5,000,000 numbers | `a * 2.0 + 1.0` | 6.6 ms ±7%, 23.34× faster | 5.79 ms ±5%, 21.26× faster | 4.45 ms ±5%, 53.67× faster |
-| 5,000,000 numbers | `both steps with out=buffer` | 4.27 ms ±2%, 36.09× faster | 4.4 ms ±12%, 28.01× faster | 4.24 ms ±1%, 56.25× faster |
-| Python loop over 1,000 | `for x in xs` | 10.7 µs ±1%, baseline | 7.45 µs ±2%, baseline | 13 µs ±1%, baseline |
-| Python loop over 1,000 | `for x in a` | 46.3 µs ±1%, 4.32× slower | 45.6 µs ±4%, 6.13× slower | 45.1 µs ±2%, 3.46× slower |
-| Python loop over 1,000 | `for x in a.tolist()` | 19.5 µs ±2%, 1.82× slower | 16.5 µs ±6%, 2.21× slower | 21.5 µs ±1%, 1.65× slower |
+| 10 numbers | `[x * 2.0 + 1.0 for x in xs]` | 209 ns ±2%, baseline | 157 ns ±5%, baseline | 305 ns ±19%, baseline |
+| 10 numbers | `a * 2.0 + 1.0` | 807 ns ±6%, 3.87× slower | 815 ns ±2%, 5.18× slower | 860 ns ±7%, 2.82× slower |
+| 100 numbers | `[x * 2.0 + 1.0 for x in xs]` | 1.84 µs ±2%, baseline | 1.21 µs ±2%, baseline | 2.44 µs ±1%, baseline |
+| 100 numbers | `a * 2.0 + 1.0` | 814 ns ±2%, 2.26× faster | 804 ns ±2%, 1.51× faster | 867 ns ±1%, 2.81× faster |
+| 1,000 numbers | `[x * 2.0 + 1.0 for x in xs]` | 19.3 µs ±2%, baseline | 13.1 µs ±2%, baseline | 26.2 µs ±1%, baseline |
+| 1,000 numbers | `a * 2.0 + 1.0` | 1.13 µs ±2%, 17.07× faster | 1.15 µs ±3%, 11.39× faster | 1.09 µs ±20%, 23.98× faster |
+| 1,000 numbers | `convert the list, compute, convert back` | 27.4 µs ±2%, 1.42× slower | 28.1 µs ±1%, 2.14× slower | 29.8 µs ±1%, 1.14× slower |
+| 100,000 numbers | `[x * 2.0 + 1.0 for x in xs]` | 2.05 ms ±4%, baseline | 1.33 ms ±9%, baseline | 2.77 ms ±1%, baseline |
+| 100,000 numbers | `a * 2.0 + 1.0` | 38.3 µs ±4%, 53.58× faster | 149 µs ±26%, 8.95× faster | 32.1 µs ±1%, 86.34× faster |
+| 100,000 numbers | `both steps with out=buffer` | 35.4 µs ±8%, 57.98× faster | 32.9 µs ±9%, 40.60× faster | 30.3 µs ±3%, 91.53× faster |
+| 5,000,000 numbers | `[x * 2.0 + 1.0 for x in xs]` | 146 ms ±2%, baseline | 122 ms ±2%, baseline | 239 ms ±12%, baseline |
+| 5,000,000 numbers | `a * 2.0 + 1.0` | 5.43 ms ±4%, 26.84× faster | 6.24 ms ±13%, 19.51× faster | 4.39 ms ±3%, 54.51× faster |
+| 5,000,000 numbers | `both steps with out=buffer` | 4.21 ms ±2%, 34.59× faster | 4.54 ms ±13%, 26.85× faster | 4.32 ms ±2%, 55.36× faster |
+| Python loop over 1,000 | `for x in xs` | 10.8 µs ±1%, baseline | 7.91 µs ±16%, baseline | 13.1 µs ±1%, baseline |
+| Python loop over 1,000 | `for x in a` | 46.4 µs ±1%, 4.31× slower | 49 µs ±21%, 6.19× slower | 46.7 µs ±5%, 3.57× slower |
+| Python loop over 1,000 | `for x in a.tolist()` | 19.8 µs ±2%, 1.84× slower | 16.9 µs ±10%, 2.13× slower | 21.8 µs ±1%, 1.67× slower |
 
 ## Sources
 
