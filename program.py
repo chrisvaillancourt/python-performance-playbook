@@ -13,9 +13,10 @@ import os
 import sys
 import unicodedata
 from _collections import _count_elements as count_into  # The C loop of collections.Counter.
+from _collections import deque  # Importing collections takes longer.
 from _json import make_scanner  # The parser of the json module, which takes long to import.
 from datetime import date
-from itertools import compress, count
+from itertools import compress, count, repeat
 from math import log
 
 lazy import re  # Rarely needed and slow to import.
@@ -43,7 +44,7 @@ TITLE_WEIGHT = 3
 RESULTS_PER_QUERY = 5
 EXCERPT_WORDS = 24
 LEAD_WORDS = 4
-LEADERS = 40  # So many of its highest counts does each process propose for a table.
+LEADERS = 260  # So many of its most frequent terms does each process propose for the statistics.
 
 
 class Team:
@@ -126,6 +127,12 @@ class Document:
     def text(self) -> str:
         return clean(self.raw_text)
 
+    def chunks(self) -> list[str]:
+        """Return the parts of the text between spaces. They are kept for the excerpts."""
+        if self.raw_text not in CHUNKS:
+            CHUNKS[self.raw_text] = self.raw_text.split()
+        return CHUNKS[self.raw_text]
+
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Document):
             return NotImplemented
@@ -160,6 +167,27 @@ class Query:
         self.latest = latest
 
 
+class ChunkOccurrences(dict[str, list[int]]):
+    """For each chunk of the texts a list, which gets the number of a document for each occurrence.
+
+    All chunks with the same term share one list. This saves looking up the term of each word.
+    """
+
+    def __init__(self) -> None:
+        self.by_term: dict[str | None, list[int]] = {}  # None stands for the stop words.
+        self.of_tuples: list[tuple[tuple[str | None, ...], list[int]]] = []
+
+    def __missing__(self, chunk: str) -> list[int]:
+        term = CHUNK_TERMS[chunk]
+        numbers: list[int] = []
+        if isinstance(term, tuple):
+            self.of_tuples.append((term, numbers))
+        else:
+            numbers = self.by_term.setdefault(term, numbers)
+        self[chunk] = numbers
+        return numbers
+
+
 class Index:
     """This process's share of the documents by number, and for each term those that contain it."""
 
@@ -167,9 +195,13 @@ class Index:
         self.team = team
         self.documents: list[Document] = []
         self.lengths: list[int] = []
-        self.postings: dict[str, dict[int, int]] = {}
-        # How often the texts of a year use a term. None stands for the stop words.
-        self.year_counts: dict[str, dict[str | None, int]] = {}
+        self.chunk_occurrences = ChunkOccurrences()
+        # For each term the number of a document for each time that it counts there. The text comes
+        # first, and `text_counts` tells how many numbers that are. Then follow the titles.
+        self.occurrences: dict[str, list[int]] = {}
+        self.text_counts: dict[str, int] = {}
+        self.years: list[str] = []
+        self.year_totals: dict[str, int] = {}
         self.numbers_by_author: dict[str, list[int]] = {}  # By exact spelling.
         self.authors_by_fold: dict[str, list[str]] = {}
         # These two describe the documents of the whole team.
@@ -180,23 +212,13 @@ class Index:
 
     def add(self, document: Document) -> None:
         number = len(self.documents)
-        _, text_terms, _ = split_text(document.raw_text)
-        year = str(document.date.year) if document.date else "no date"
-        count_into(self.year_counts.setdefault(year, {}), text_terms)
-        frequencies: dict[str | None, int] = {}
-        count_into(frequencies, text_terms)
-        stop_words = frequencies.pop(None, 0)
-        title_terms = extract_terms(document.raw_title)
-        for term in title_terms:
-            frequencies[term] = frequencies.get(term, 0) + TITLE_WEIGHT
-        postings = self.postings
-        for term, frequency in frequencies.items():
-            if term in postings:
-                postings[term][number] = frequency
-            else:
-                postings[term] = {number: frequency}
+        chunks = document.chunks()
+        # This is `for chunk in chunks: self.chunk_occurrences[chunk].append(number)` in C.
+        lists = map(self.chunk_occurrences.__getitem__, chunks)
+        deque(map(list.append, lists, repeat(number)), maxlen=0)
         self.documents.append(document)
-        self.lengths.append(len(text_terms) - stop_words + TITLE_WEIGHT * len(title_terms))
+        self.lengths.append(len(chunks))  # `complete` corrects this.
+        self.years.append(str(document.date.year) if document.date else "no date")
         if document.author in self.numbers_by_author:
             self.numbers_by_author[document.author].append(number)
         else:
@@ -205,21 +227,45 @@ class Index:
 
     def complete(self) -> None:
         """Work out what depends on all documents, after the last one was added."""
-        shares = self.team.gather((len(self.documents), sum(self.lengths)))
+        lengths = self.lengths
+        by_term = self.chunk_occurrences.by_term
+        for terms, numbers in self.chunk_occurrences.of_tuples:
+            for term in terms:
+                by_term.setdefault(term, []).extend(numbers)
+            for number in numbers:
+                lengths[number] += len(terms) - 1
+        stop_words: dict[int, int] = {}
+        count_into(stop_words, by_term.pop(None, ()))
+        for number, amount in stop_words.items():
+            lengths[number] -= amount
+        self.occurrences = by_term
+        self.text_counts = {term: len(numbers) for term, numbers in by_term.items()}
+        for year, length in zip(self.years, lengths, strict=True):
+            self.year_totals[year] = self.year_totals.get(year, 0) + length
+        for number, document in enumerate(self.documents):
+            title_terms = extract_terms(document.raw_title)
+            lengths[number] += TITLE_WEIGHT * len(title_terms)
+            for term in title_terms:
+                by_term.setdefault(term, []).extend([number] * TITLE_WEIGHT)
+        shares = self.team.gather((len(self.documents), sum(lengths)))
         self.size = sum(size for size, _ in shares)
         self.average_length = sum(length for _, length in shares) / self.size if self.size else 0.0
 
     def prepare(self, terms: list[str]) -> None:
         """Work out the scores that the terms give. It's faster to do that for many at once."""
-        found = [self.postings.get(term, {}) for term in terms]
-        totals = map(sum, zip(*self.team.gather([len(postings) for postings in found])))
+        found: list[dict[int, int]] = []  # For each term its frequency in the documents.
+        for term in terms:
+            frequencies: dict[int, int] = {}
+            count_into(frequencies, self.occurrences.get(term, ()))
+            found.append(frequencies)
+        totals = map(sum, zip(*self.team.gather([len(frequencies) for frequencies in found])))
         average = self.average_length
         parts = [K1 * (1 - B + B * length / average) for length in self.lengths]
-        for term, postings, total in zip(terms, found, totals, strict=True):
+        for term, frequencies, total in zip(terms, found, totals, strict=True):
             rarity = log(1 + (self.size - total + 0.5) / (total + 0.5))
             self.term_scores[term] = {
                 number: rarity * frequency * (K1 + 1) / (frequency + parts[number])
-                for number, frequency in postings.items()
+                for number, frequency in frequencies.items()
             }
 
 
@@ -324,14 +370,14 @@ def to_terms(chunks: list[str]) -> tuple[list[str | None], bool]:
     return flat, False
 
 
-# For each text: its chunks, and what `to_terms` returns for them.
+CHUNKS: dict[str, list[str]] = {}  # The chunks of each text that was indexed.
 SPLIT_TEXTS: dict[str, tuple[list[str], list[str | None], bool]] = {}
 
 
 def split_text(text: str) -> tuple[list[str], list[str | None], bool]:
     """Return the chunks of a text and what `to_terms` returns for them, and remember that."""
     if text not in SPLIT_TEXTS:
-        chunks = text.split()
+        chunks = CHUNKS[text] if text in CHUNKS else text.split()
         SPLIT_TEXTS[text] = (chunks, *to_terms(chunks))
     return SPLIT_TEXTS[text]
 
@@ -613,84 +659,109 @@ def describe_match(document: Document, score: float, place: int, query: Query) -
     return f"  {place}. {score:.4f} {document.id} | {title} | {author} | {day}\n     {excerpt}"
 
 
-def most_common(
-    team: Team, tables: dict[str, dict[str, int]], limit: int
-) -> dict[str, list[tuple[str, int]]]:
-    """Return the highest counts of each table, with equal counts in alphabetical order.
+def most_common(counts: dict[str, int], limit: int) -> list[tuple[str, int]]:
+    """Return the highest counts, with equal counts in alphabetical order."""
+    return sorted(
+        [item for item in counts.items() if item[1]], key=lambda item: (-item[1], item[0])
+    )[:limit]
 
-    Each process has its own counts, which have to be added up. Adding up whole tables is slow, so
-    the processes first propose only their highest counts. The sums of the other counts are less
-    than the sum of the lowest proposed ones, which nearly always shows that they don't matter.
+
+def count_terms(index: Index, year: str | None) -> dict[str, int]:
+    """Return how often the texts of a year use each term, or its documents if there's no year."""
+    if year is None:
+        return {term: len(set(numbers)) for term, numbers in index.occurrences.items()}
+    counts: dict[Any, int] = {}
+    for document, its_year in zip(index.documents, index.years, strict=True):
+        if its_year == year:
+            count_into(counts, split_text(document.raw_text)[1])
+    counts.pop(None, None)
+    return counts
+
+
+def find_common_terms(index: Index, years: list[str]) -> dict[str | None, list[tuple[str, int]]]:
+    """Return the 5 most common terms of each year, and under None the 10 in most documents.
+
+    Counting everything is slow, so first only the terms that occur most often are counted.
+    The other terms can't have higher counts than their number of occurrences in all years. If that
+    doesn't show that they don't matter, which happens for years with few documents, everything is
+    counted for that year.
     """
-    proposals: dict[str, tuple[list[str], int]] = {}
-    for name, counts in tables.items():
-        lowest = sorted(counts.values())[-LEADERS] if len(counts) > LEADERS else 0
-        proposals[name] = ([key for key, n in counts.items() if n >= lowest], max(lowest - 1, 0))
-    all_proposals = team.gather(proposals)
-    names = sorted(set().union(*all_proposals))
-    candidates: dict[str, list[str]] = {}
-    highest_others: dict[str, int] = {}
-    for name in names:
-        shares = [share[name] for share in all_proposals if name in share]
-        # Sorted, because all processes need the same order and the order of sets is random.
-        candidates[name] = sorted(set().union(*[keys for keys, _ in shares]))
-        highest_others[name] = sum(highest for _, highest in shares)
+    team = index.team
+    text_counts = index.text_counts
+    proposed = sorted(text_counts, key=text_counts.__getitem__, reverse=True)
+    in_texts = text_counts[proposed[LEADERS]] if len(proposed) > LEADERS else 0
+    del proposed[LEADERS:]
+    others = index.occurrences.keys() - set(proposed)
+    in_all = max([len(index.occurrences[term]) for term in others], default=0)
+    proposals = team.gather((proposed, in_texts, in_all))
+    highest_in_texts = sum(highest for _, highest, _ in proposals)
+    highest_in_all = sum(highest for _, _, highest in proposals)
+    candidates = set().union(*[terms for terms, _, _ in proposals])
 
-    def add_up() -> dict[str, list[tuple[str, int]]]:
-        own = [[tables.get(name, {}).get(key, 0) for key in candidates[name]] for name in names]
-        result: dict[str, list[tuple[str, int]]] = {}
-        for name, shares in zip(names, zip(*team.gather(own), strict=True), strict=True):
-            sums = zip(candidates[name], map(sum, zip(*shares, strict=True)), strict=True)
-            result[name] = sorted(sums, key=lambda item: (-item[1], item[0]))[:limit]
-        return result
+    counts: dict[str | None, dict[str, int]] = {name: {} for name in (None, *years)}
+    for term in candidates:
+        numbers = index.occurrences.get(term, [])
+        counts[None][term] = len(set(numbers))
+        by_year: dict[str, int] = {}
+        text_numbers = numbers[: index.text_counts.get(term, 0)]
+        count_into(by_year, map(index.years.__getitem__, text_numbers))
+        for year, n in by_year.items():
+            counts[year][term] = n
 
-    result = add_up()
-    unclear = [
-        name for name in names if highest_others[name] and result[name][-1][1] <= highest_others[name]
-    ]
+    def add_up() -> dict[str | None, list[tuple[str, int]]]:
+        shares = team.gather(counts)
+        return {
+            name: most_common(add_counts([share[name] for share in shares]), 5 if name else 10)
+            for name in counts
+        }
+
+    common = add_up()
+    unclear: list[str | None] = []
+    for name, leaders in common.items():
+        highest_other = highest_in_texts if name else highest_in_all
+        if highest_other and (len(leaders) < (5 if name else 10) or leaders[-1][1] <= highest_other):
+            unclear.append(name)
     if unclear:
-        for shares in team.gather({name: list(tables.get(name, {})) for name in unclear}):
-            for name, keys in shares.items():
-                candidates[name] = sorted({*candidates[name], *keys})
-        result = add_up()
-    return result
+        counts = {name: count_terms(index, name) for name in unclear}
+        common |= add_up()
+    return common
+
+
+def add_counts(shares: list[dict[str, int]]) -> dict[str, int]:
+    total = shares[0].copy()
+    for share in shares[1:]:
+        for key, n in share.items():
+            total[key] = total.get(key, 0) + n
+    return total
 
 
 def describe_collection(index: Index, left_out: dict[str, int]) -> list[str]:
     """Return the last part of the report. Only the first process gets it."""
     team = index.team
-    tables: dict[str, dict[str, int]] = {
-        "authors": {name: len(found) for name, found in index.numbers_by_author.items() if name},
-        "terms": {term: len(found) for term, found in index.postings.items()},
-    }
-    year_totals: dict[str, int] = {}
-    for year, counts in index.year_counts.items():
-        counts.pop(None, None)
-        year_totals[year] = sum(counts.values())
-        tables[f"year {year}"] = counts
-    leaders = most_common(team, tables, 10)
-    shares = team.gather((left_out, year_totals, list(index.postings)), everywhere=False)
+    authors = {name: len(numbers) for name, numbers in index.numbers_by_author.items() if name}
+    left_out, year_totals, authors = (
+        add_counts(list(shares))
+        for shares in zip(*team.gather((left_out, index.year_totals, authors)), strict=True)
+    )
+    common_terms = find_common_terms(index, sorted(year_totals))
+    terms = set().union(*team.gather(list(index.occurrences), everywhere=False))
     if team.number:
         return []
-    malformed = sum(counts["malformed"] for counts, _, _ in shares)
-    duplicate = sum(counts["duplicate"] for counts, _, _ in shares)
-    different_terms = set().union(*[terms for _, _, terms in shares])
-    years = []
-    for year in sorted(set().union(*[totals for _, totals, _ in shares])):
-        total = sum(totals.get(year, 0) for _, totals, _ in shares)
-        used = ", ".join(f"{term} ({n})" for term, n in leaders[f"year {year}"][:5])
+    years: list[str] = []
+    for year, total in sorted(year_totals.items()):
+        used = ", ".join([f"{term} ({n})" for term, n in common_terms[year][:5]])
         years.append(f"  {year}: {total} terms, most often {used}")
     return [
         f"Collection of {index.size} documents",
-        f"  left out: {malformed} malformed, {duplicate} duplicate",
-        f"  different terms: {len(different_terms)}",
+        f"  left out: {left_out['malformed']} malformed, {left_out['duplicate']} duplicate",
+        f"  different terms: {len(terms)}",
         f"  average length: {index.average_length:.2f}",
         "Years",
         *years,
         "Authors",
-        *(f"  {name}: {n}" for name, n in leaders.get("authors", [])),
+        *(f"  {name}: {n}" for name, n in most_common(authors, 10)),
         "Terms by number of documents",
-        *(f"  {term}: {n}" for term, n in leaders.get("terms", [])),
+        *(f"  {term}: {n}" for term, n in common_terms[None]),
     ]
 
 
