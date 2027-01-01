@@ -11,3 +11,8 @@ Times are the median of whole runs on data/ including `uv run`, in seconds. One 
 - Times as floats instead of integers that need two digits inside Python, for which comparing, adding and sorting are slower: before 0.252, after 0.242. Kept.
 - Shipments keep their duration, so the report doesn't have to look into each order: before 0.237, after 0.239 in an interleaved comparison, but the fastest run and the report alone (orders 7.7 -> 3.8 ms) got better. Kept.
 - Distances are sent as packed bytes instead of 8 numbers per order: before 0.239, after 0.229. Kept.
+- Inlined ranking and a round() made of float additions, as a first try: before 0.231, after 0.235; the simulation alone also slower. Not kept in that form (see the next line).
+- Product names are interned in the parsers and the stock, so lookups find identical keys: before 0.223, after 0.220. Kept.
+- Every warehouse has an entry for each product, so one lookup in a try block replaces two; the ranking is inlined with try, too: before 0.234, after 0.223. Kept.
+- round() by float additions, tried again: before 0.220, after 0.218. Kept.
+- Movements of an order appended by a comprehension (simulation alone 128 -> 135 ms), 100 or 400 kB blocks (0.231 -> 0.235), four parsers (0.231 -> 0.285). Not kept.

@@ -35,6 +35,7 @@ MINUTE = 60 * SECOND
 HOUR = 60 * MINUTE
 CHANGE_KINDS = ("delivery", "return", "correction")
 ROWS_SHOWN = 10
+ROUNDING = 1.5 * 2**52  # see Simulation.ship
 
 PARSERS = 3  # child processes; the fourth CPU runs the simulation
 BLOCK_SIZE = 200_000  # bytes of events that are parsed and sent at once
@@ -261,7 +262,12 @@ class Simulation:
         # Costs count when rounded to 3 decimals, but rounding is slow. So it is only done for
         # costs that are nearly equal: neither below `clearly_less` nor above `clearly_more`.
         best_cost = clearly_less = clearly_more = inf
-        for distance, warehouse in self.rank(order):
+        try:  # the same as rank() without a call, which nearly always works
+            distances, positions = order[6]
+            ranked = zip(self.unpack_distances(distances), self.sequences[positions])
+        except (KeyError, TypeError):
+            ranked = self.rank(order)
+        for distance, warehouse in ranked:
             if distance > clearly_more:
                 break  # as are all that follow
             cost = distance
@@ -271,15 +277,18 @@ class Simulation:
                 if cost > clearly_more:
                     continue
             free = warehouse.free
-            for sku, quantity in lines:
-                if sku not in free or free[sku] - units_left < quantity:
-                    break
-            else:
-                if cost < clearly_less or (
-                    (round(cost, 3), warehouse.id) < (round(best_cost, 3), best.id)
-                ):
-                    best, best_distance, best_cost = warehouse, distance, cost
-                    clearly_less, clearly_more = cost - 0.002, cost + 0.002
+            try:
+                for sku, quantity in lines:
+                    if free[sku] - units_left < quantity:
+                        break
+                else:
+                    if cost < clearly_less or (
+                        (round(cost, 3), warehouse.id) < (round(best_cost, 3), best.id)
+                    ):
+                        best, best_distance, best_cost = warehouse, distance, cost
+                        clearly_less, clearly_more = cost - 0.002, cost + 0.002
+            except KeyError:
+                pass  # The warehouse has never had this product.
         if best is None:
             return False
         self.ship(order, best, best_distance, now)
@@ -295,7 +304,9 @@ class Simulation:
         if start < now:
             start = now
         warehouse.busy_until = end = start + warehouse.microseconds_per_line * len(lines)
-        arrival = end + round(distance / TRUCK_KM_PER_HOUR * 60) * MINUTE
+        # This is round(), but faster: a float as large as ROUNDING has no digits after the point.
+        minutes = distance / TRUCK_KM_PER_HOUR * 60 + ROUNDING - ROUNDING
+        arrival = end + minutes * MINUTE
         self.shipments.append(Shipment((order, warehouse_id, arrival - order[0])))
 
     def reserve(self, order: Order) -> None:
@@ -369,6 +380,14 @@ def parse_time(text: str) -> datetime:
     return time.replace(tzinfo=UTC) if time.tzinfo is None else time.astimezone(UTC)
 
 
+def intern_sku(sku: object) -> object:
+    """Return the one object for this text, which marshal keeps too.
+
+    Dictionaries find a key faster if it is the same object and not just an equal one.
+    """
+    return sys.intern(sku) if type(sku) is str else sku
+
+
 class JsonOptions:
     """The options of json.loads, as the scanner wants them."""
 
@@ -428,7 +447,7 @@ class EventParser:
         lines: dict[str, int] = {}
         for line in record["lines"]:
             sku = line["sku"]
-            sku = skus.setdefault(sku, sku)
+            sku = skus.get(sku) or skus.setdefault(sku, intern_sku(sku))
             lines[sku] = lines.get(sku, 0) + int(line["quantity"])
         if not record["id"] or not lines or min(lines.values()) <= 0:
             raise ValueError("an order needs an id, and a positive quantity of something")
@@ -635,9 +654,13 @@ def read_warehouses(
     for name, sku, quantity in read_table(f"{folder}/stock.csv", "warehouse", "sku", "quantity"):
         if name in warehouses and quantity and quantity.isdecimal():
             free = warehouses[name].free
+            sku = intern_sku(sku)
             free[sku] = free.get(sku, 0) + int(quantity)
+    skus = {sku for warehouse in warehouses.values() for sku in warehouse.free}
     for warehouse in warehouses.values():
         warehouse.units_at_start = sum(warehouse.free.values())
+        # With an entry for each product, looking one up seldom fails, which would be slow.
+        warehouse.free = dict.fromkeys(skus, 0) | warehouse.free
     return warehouses
 
 
