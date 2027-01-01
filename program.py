@@ -169,7 +169,12 @@ class Warehouse:
     def count_fillable(self, order: Order) -> int:
         units_left = UNITS_LEFT[order[4]]
         free = self.free
-        return sum(max(0, min(n, free.get(k, 0) - units_left)) for k, n in order[5].items())
+        units = 0
+        for sku, quantity in order[5].items():
+            available = free.get(sku, 0) - units_left
+            if available > 0:
+                units += available if available < quantity else quantity
+        return units
 
     def add_waiting(self, reservation: Reservation) -> None:
         order_id = reservation.order[1]
@@ -292,13 +297,15 @@ class Simulation:
         """Let the order wait in the warehouse that has the most of it."""
         now, order_id, service = order[0], order[1], order[4]
 
-        def preference(item: tuple[float, Warehouse]) -> tuple[int, float, str]:
-            distance, warehouse = item
-            backlog = max(warehouse.busy_until - now, 0) / MINUTE
-            cost = round(distance + backlog * KM_PER_BACKLOG_MINUTE[service], 3)
-            return -warehouse.count_fillable(order), cost, warehouse.id
-
-        _, warehouse = min(self.rank(order), key=preference)
+        most = -1
+        for distance, candidate in self.rank(order):
+            units = candidate.count_fillable(order)
+            if units >= most:
+                backlog = max(candidate.busy_until - now, 0) / MINUTE
+                cost = round(distance + backlog * KM_PER_BACKLOG_MINUTE[service], 3)
+                preference = cost, candidate.id
+                if units > most or preference < best_preference:
+                    warehouse, most, best_preference = candidate, units, preference
         warehouse.add_waiting(Reservation(order))
         heappush(self.expirations, (now + PATIENCE[service], order_id, warehouse.id))
         for sku in order[5]:
@@ -456,7 +463,7 @@ def split_blocks(data: mmap.mmap) -> list[tuple[int, int]]:
 
 def parse_in_child(
     parser: EventParser, data: mmap.mmap, blocks: list[tuple[int, int]]
-) -> tuple[int, io.BufferedReader]:
+) -> tuple[int, io.FileIO]:
     """Start a process that parses the blocks, and return its id and the pipe with the results."""
     import fcntl
 
@@ -501,23 +508,30 @@ def receive(pipe: io.FileIO) -> tuple[list[tuple], int]:
     return marshal.loads(read(int.from_bytes(read(8))))
 
 
-def parse_file(
+def start_parsing(
     path: object, warehouses: dict[str, Warehouse]
-) -> Iterator[tuple[list[tuple], int]]:
-    """Yield the events and the number of malformed lines of each block of the file."""
+) -> Iterable[tuple[list[tuple], int]]:
+    """Return the events and the number of malformed lines of each block of the file.
+
+    The blocks of a large file are parsed by child processes, which start at once.
+    """
     parser = EventParser(warehouses)
     if not os.path.getsize(path):
-        return
+        return []
     with open(path, "rb") as file:
         data = mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ)
     blocks = split_blocks(data)
     if len(blocks) <= 2:
-        for start, end in blocks:
-            yield parser.parse_block(data[start:end])
-        return
+        return (parser.parse_block(data[start:end]) for start, end in blocks)
     children = [parse_in_child(parser, data, blocks[i::PARSERS]) for i in range(PARSERS)]
+    return receive_blocks(children, len(blocks))
+
+
+def receive_blocks(
+    children: list[tuple[int, io.FileIO]], count: int
+) -> Iterator[tuple[list[tuple], int]]:
     try:
-        for number in range(len(blocks)):
+        for number in range(count):
             yield receive(children[number % PARSERS][1])
     finally:
         for process, pipe in children:
@@ -529,14 +543,16 @@ def read_events(
     path: object,
     warehouses: dict[str, Warehouse],
     on_block: Callable[[list[Event]], None] | None = None,
+    blocks: Iterable[tuple[list[tuple], int]] | None = None,
 ) -> tuple[list[Event], int]:
     """Return the events in the order of their time, and the number of malformed lines.
 
-    Each block of the file is also passed to on_block as soon as it is parsed.
+    Each block of the file is also passed to on_block as soon as it is parsed. `blocks` is the
+    result of start_parsing, if that was called before.
     """
     events: list[Event] = []
     malformed = 0
-    for block, malformed_here in parse_file(path, warehouses):
+    for block, malformed_here in blocks or start_parsing(path, warehouses):
         events += block
         malformed += malformed_here
         if on_block:
@@ -597,13 +613,20 @@ def read_table(path: str, *columns: str) -> Iterable[tuple[str | None, ...]]:
     return map(itemgetter(*[positions[name] for name in columns]), table)
 
 
-def read_warehouses(folder: object) -> dict[str, Warehouse]:
-    """Return the warehouses with their stock at the start of the day."""
+def read_warehouses(
+    folder: object, before_stock: Callable[[dict[str, Warehouse]], None] | None = None
+) -> dict[str, Warehouse]:
+    """Return the warehouses with their stock at the start of the day.
+
+    They are passed to before_stock when all but the stock is known.
+    """
     warehouses: dict[str, Warehouse] = {}
     columns = "id", "latitude", "longitude", "seconds_per_line"
     for name, latitude, longitude, seconds in read_table(f"{folder}/warehouses.csv", *columns):
         place = float(latitude), float(longitude)
         warehouses[name] = Warehouse(name, place, int(seconds))
+    if before_stock:
+        before_stock(warehouses)
     for name, sku, quantity in read_table(f"{folder}/stock.csv", "warehouse", "sku", "quantity"):
         if name in warehouses and quantity and quantity.isdecimal():
             free = warehouses[name].free
@@ -682,11 +705,16 @@ def describe_hours(movements: list[StockChange]) -> list[str]:
 def main() -> None:
     gc.disable()  # There are no cycles worth collecting.
     folder = sys.argv[1]
-    simulation = Simulation(read_warehouses(folder))
+    path = f"{folder}/events.jsonl"
+    blocks: Iterable[tuple[list[tuple], int]] = ()
+
+    def start_early(warehouses: dict[str, Warehouse]) -> None:
+        nonlocal blocks
+        blocks = start_parsing(path, warehouses)
+
+    simulation = Simulation(read_warehouses(folder, before_stock=start_early))
     early = EarlyStart(simulation)
-    events, malformed = read_events(
-        f"{folder}/events.jsonl", simulation.warehouses, early.add_block
-    )
+    events, malformed = read_events(path, simulation.warehouses, early.add_block, blocks)
     if early.failed:
         simulation = Simulation(read_warehouses(folder))
         for event in events:
