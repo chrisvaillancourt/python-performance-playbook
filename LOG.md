@@ -14,3 +14,9 @@ Times are medians of the whole program in ms, with `uv run` (about 20 of them), 
 | One long function for choosing and shipping | 283 | no faster in the simulation alone | no |
 | 2 workers; huge pages; mimalloc (again) | 270 | 275; 273; 270 | no |
 | Workers start before the stock is read; durations as floats, which sort faster than big integers (the machine was noisy; compared in turns) | 343 | 329 | yes |
+| Distances sent as packed `bytes` instead of tuples of numbers, to make `marshal.loads` faster | 323 | 323 | no, more code for nothing |
+| `PYTHON_JIT=1` with `-S -P` (again, 30 runs in turns) | 323 | 332 | no |
+
+The machine became slower during the session, so only the times within one row can be compared.
+At the end, original and final program in turns, 9 runs each: median 1618 and 347 ms, minimum 1587 and 296 ms.
+In a quieter phase the final structure took about 270 ms, and the original 1565 ms.
