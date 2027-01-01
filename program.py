@@ -36,7 +36,10 @@ STOPWORDS = frozenset(
 )
 # The first ending that fits is replaced, if at least MIN_STEM letters stay in front of it.
 ENDINGS = {"'s": "", "ies": "y", "ings": "", "ing": "", "ed": "", "ss": "ss", "s": ""}
-LAST_LETTERS = frozenset(ending[-1] for ending in ENDINGS)
+# The same by last letter, because most words can be told apart from all endings by that.
+ENDINGS_BY_LETTER = {
+    letter: [item for item in ENDINGS.items() if item[0][-1] == letter] for letter in {ending[-1] for ending in ENDINGS}
+}
 MIN_STEM = 3
 
 K1, B = 1.2, 0.75
@@ -227,10 +230,9 @@ def fold(text: str) -> str:
 
 
 def stem(word: str) -> str:
-    if word[-1:] in LAST_LETTERS:
-        for ending, replacement in ENDINGS.items():
-            if word.endswith(ending) and len(word) - len(ending) >= MIN_STEM:
-                return word.removesuffix(ending) + replacement
+    for ending, replacement in ENDINGS_BY_LETTER.get(word[-1:], ()):
+        if word.endswith(ending) and len(word) - len(ending) >= MIN_STEM:
+            return word.removesuffix(ending) + replacement
     return word
 
 
@@ -269,12 +271,16 @@ class TermTable(dict[str, "str | None | tuple[str | None, ...]"]):
         self.irregular: set[str] = set()
 
     def __missing__(self, chunk: str) -> str | None | tuple[str | None, ...]:
-        terms = tuple(map(to_term, find_words(chunk)))
-        if len(terms) != 1 or terms[0] == "":
-            value = terms
-            self.irregular.add(chunk)
+        if chunk.isalnum() and chunk.isascii():  # a word that is already folded
+            value = None if chunk in STOPWORDS else sys.intern(stem(chunk))
         else:
-            value = sys.intern(terms[0]) if terms[0] else None  # Identical strings compare faster.
+            terms = tuple(map(to_term, find_words(chunk)))
+            if len(terms) != 1 or terms[0] == "":
+                value = terms
+                self.irregular.add(chunk)
+            else:
+                # Identical strings are compared faster.
+                value = sys.intern(terms[0]) if terms[0] else None
         self[chunk] = value
         return value
 
