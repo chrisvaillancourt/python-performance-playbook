@@ -13,3 +13,5 @@ Times are the best of several runs of the whole program on data/, with the start
 - Two parsers instead of three: 0.455 -> 0.453 s and 0.451 -> 0.468 s, not kept.
 - PYTHON_JIT=1 again: 0.438 -> 0.440 s and 0.428 -> 0.432 s, not kept.
 - Median from a part of the durations instead of sorting all, no import of functools: 0.430 -> 0.425 s, kept.
+- Share the sequences of warehouses between routes, so that marshal writes each once: 0.409 -> 0.397 s, 0.411 -> 0.410 s, kept.
+- Python 3.15t: 0.397 -> 0.442 s, not kept.

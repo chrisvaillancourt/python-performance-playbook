@@ -356,6 +356,7 @@ def parse_lines(
     skus: dict[str, str] = {}
     places: dict[Place, Place] = {}
     customers: dict[str, str] = {}
+    sequences: dict[tuple[str, ...], tuple[str, ...]] = {}  # of warehouses in routes
     new_routes: dict[Place, Route] = {}
     malformed = 0
     lines = text.split("\n")
@@ -378,7 +379,9 @@ def parse_lines(
                 place = float(record["latitude"]), float(record["longitude"])
                 place = places.setdefault(place, place)
                 if place not in routes:
-                    routes[place] = new_routes[place] = find_route(place, warehouses)
+                    kms, warehouse_ids = find_route(place, warehouses)
+                    route = kms, sequences.setdefault(warehouse_ids, warehouse_ids)
+                    routes[place] = new_routes[place] = route
                 customer = record.get("customer") or "(unknown)"
                 if type(customer) is str:
                     customer = customers.setdefault(customer, customer)
