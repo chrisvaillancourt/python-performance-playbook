@@ -22,7 +22,11 @@ from fcntl import F_SETPIPE_SZ, fcntl
 from heapq import heappop, heappush
 from itertools import repeat
 from math import asin, cos, pi, sin, sqrt
-from operator import attrgetter, itemgetter, sub
+from operator import attrgetter, itemgetter
+
+# only for type hints, which are never evaluated here
+lazy from collections.abc import Iterator
+lazy from typing import BinaryIO
 
 EARTH_RADIUS_KM = 6371.0
 TRUCK_KM_PER_HOUR = 60
@@ -432,7 +436,7 @@ def parse_events(data: bytes, warehouses: dict[str, Warehouse], memo: Memo) -> t
     names, single_lines, place_numbers = memo.names, memo.single_lines, memo.place_numbers
     new_places: list[Place] = []
     new_routes: list[Routes] = []
-    # Most lines are pure ASCII. Alone they are decoded to compact strings, which are faster to scan.
+    # Most lines are pure ASCII. Alone they are decoded to compact strings, which scan faster.
     for text in map(bytes.decode, raw_lines):
         try:
             try:
@@ -476,7 +480,8 @@ def parse_events(data: bytes, warehouses: dict[str, Warehouse], memo: Memo) -> t
                 customer = record.get("customer") or "(unknown)"
                 customer = names.setdefault(customer, customer)
                 is_express = bool(record.get("express"))
-                fields = order_id, utc_text(time_text, time), customer, place_number, is_express, lines
+                time_text = utc_text(time_text, time)
+                fields = order_id, time_text, customer, place_number, is_express, lines
             else:
                 warehouse, quantity = record["warehouse"], int(record["quantity"])
                 is_positive = quantity > 0 or kind == "correction"
@@ -530,7 +535,9 @@ class EventBuilder:
             ).__next__
         if changes:
             times, *columns = changes
-            next_change = map(StockChange, map(datetime.fromisoformat, times), *columns).__next__
+            rows = zip(map(datetime.fromisoformat, times), *columns)
+            # This is what StockChange._make does, without a call of a Python function.
+            next_change = map(tuple.__new__, repeat(StockChange), rows).__next__
         return [next_order() if is_order else next_change() for is_order in are_orders]
 
 
@@ -773,7 +780,8 @@ def describe_hours(movements: list[StockChange]) -> list[str]:
         units.append((-sum(map(abs, quantities[start:end])), hour))
         start = end
     units.sort()
-    return ["Busiest hours", *(f"  {hour:%Y-%m-%d %H:%M}: {-n} units" for n, hour in units[:ROWS_SHOWN])]
+    busiest = units[:ROWS_SHOWN]
+    return ["Busiest hours", *(f"  {hour:%Y-%m-%d %H:%M}: {-n} units" for n, hour in busiest)]
 
 
 def main() -> None:
