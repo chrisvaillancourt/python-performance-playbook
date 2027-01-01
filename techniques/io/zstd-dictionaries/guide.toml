@@ -22,6 +22,6 @@ order = 85
 cells = [
     "Read many small Zstandard messages",
     "[One `ZstdDecompressor` of the package `zstandard`](README.md)",
-    "50 to 63× faster than `zstd.decompress` for each",
+    "With a dictionary 50 to 63× faster than `zstd.decompress` for each, without one 12 to 15×",
     "You need the free-threaded build, which has no wheel yet",
 ]

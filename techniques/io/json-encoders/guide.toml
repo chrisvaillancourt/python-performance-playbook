@@ -13,5 +13,5 @@ cells = [
     "Spend much of the time in `json`",
     "[orjson or msgspec](README.md)",
     "Writing 6.13× and 4.07×, reading 2.15× and 2.24×, or 2.58× into typed objects",
-    "Integers can have more than 64 bits: `orjson.loads` rounds them without an error",
+    "Integers can have more than 64 bits: `orjson.loads` rounds them without an error. Both write compact `bytes`, not `str`, and `null` for NaN",
 ]

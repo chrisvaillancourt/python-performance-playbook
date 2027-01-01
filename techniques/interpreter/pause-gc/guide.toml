@@ -12,6 +12,6 @@ order = 30
 cells = [
     "Build a large structure that stays",
     "[`gc.disable()`, load, `gc.enable()`, `gc.collect()`, `gc.freeze()`](README.md), all of them and in this order",
-    "Later full collections were 6.4 to 8× faster. The load gained 1.2 to 1.3× for bare dicts and lists, FT 1.8 to 2.4×, and nothing clear with `json.loads`",
+    "In a script that ends soon, `gc.disable()` at the start is enough: about 2× for building 50,000 records. In a program that goes on, the whole sequence made later full collections 6.4 to 8× faster. The load itself then gained 1.2 to 1.3× for bare dicts and lists, FT 1.8 to 2.4×, and nothing clear with `json.loads`",
     "The load is small, or the code creates many cycles",
 ]

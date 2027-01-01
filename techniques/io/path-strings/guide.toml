@@ -11,7 +11,7 @@ table = "Files and data formats"
 order = 110
 cells = [
     "Join paths in a hot loop",
-    "[Strings, not `Path`](README.md)",
-    "72.0×",
-    "You open each file",
+    "[An f-string with the folder made before the loop](README.md), or `os.path.join`",
+    "72.0×, or 8.99× with `os.path.join`",
+    "You open each file, or the parts come from users",
 ]

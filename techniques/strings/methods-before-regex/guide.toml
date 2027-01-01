@@ -23,5 +23,5 @@ cells = [
     "Run a pattern on each line",
     "[`pattern.findall(text)`](README.md)",
     "1.70×",
-    'You need to know the line of each match, or the pattern has `\s` or `[^...]`, which run on into the next line. If you make an object from every match anyway, the matching hardly counts',
+    'You need to know the line of each match, or the pattern has `\s` or `[^...]`, which run on into the next line. `^` and `$` need `re.MULTILINE`, and a pattern that you used with `match` needs a `^` in front. If you make an object from every match anyway, the matching hardly counts',
 ]
