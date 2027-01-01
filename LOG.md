@@ -15,3 +15,6 @@ Times are medians of the whole command from INSTRUCTIONS.md on data/, 30 runs ea
 10. Postings only for the terms of the queries, with a separate count of documents (timed alone): 7.3 ms -> 8.1 ms and more, not used.
 11. Free-threaded build 3.15t with the same program: 153.4 -> 166.5 ms, not used. So there is no RUN.txt.
 12. `search` itself takes the limit and is what the program calls: 154 -> 151.5 ms, within noise, kept because it replaces a second function.
+13. Unbuffered reading and prepared bits for the authors: 155.5 -> 155.3 ms, no gain, not kept.
+
+Final comparison: original 1742 ms (5 runs), final program 155 ms (40 runs).
