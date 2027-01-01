@@ -14,10 +14,11 @@ import math
 import os
 import re
 import sys
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict, namedtuple
 from collections.abc import Callable, Iterable, Iterator
 from datetime import date
-from itertools import chain, islice
+from itertools import accumulate, chain, islice
 from unicodedata import combining, normalize
 
 WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
@@ -124,7 +125,7 @@ class Index:
 
     def __init__(self) -> None:
         self.documents: list[Document] = []
-        self.text_terms: list[list[str]] = []
+        self.text_terms: list[list[str | None]] = []  # None for stop words
         self.lengths: list[int] = []
         # For each term the documents of this part that contain it, with the number of occurrences
         self.postings: dict[str, dict[int, int]] = defaultdict(dict)
@@ -139,17 +140,18 @@ class Index:
 
     def add(self, document: Document) -> None:
         number = len(self.documents)
-        text_terms = extract_terms(document.text)
+        text_terms = list_terms(document.text)
         frequencies = Counter(text_terms)
-        title_terms = extract_terms(document.title)
-        for term in title_terms:
+        length = len(text_terms) - frequencies.pop(None, 0)
+        for term in extract_terms(document.title):
             frequencies[term] += TITLE_WEIGHT
+            length += TITLE_WEIGHT
         postings = self.postings
         for term, frequency in frequencies.items():
             postings[term][number] = frequency
         self.documents.append(document)
         self.text_terms.append(text_terms)
-        self.lengths.append(len(text_terms) + TITLE_WEIGHT * len(title_terms))
+        self.lengths.append(length)
 
     def finish(self, team: Team) -> None:
         """Exchange the statistics, and prepare what the searches need for every document."""
@@ -213,18 +215,25 @@ class ChunkTerms(dict):
     Most chunks are one word, perhaps with a comma, and the same ones come again and again.
     """
 
-    def __missing__(self, chunk: str) -> tuple[str, ...]:
-        terms = [WORD_TERMS[word] for word in WORD.findall(chunk)]
-        found = self[chunk] = tuple([term for term in terms if term is not None])
-        return found
+    def __missing__(self, chunk: str) -> tuple[str | None, ...]:
+        word = chunk.rstrip(",.?!")
+        # What is alphanumeric for `str` is the same as [^\W_] in WORD.
+        words = [word] if word.isalnum() else WORD.findall(chunk)
+        terms = self[chunk] = tuple([WORD_TERMS[word] for word in words])
+        return terms
 
 
 WORD_TERMS = WordTerms()
 CHUNK_TERMS = ChunkTerms()
 
 
-def extract_terms(text: str) -> list[str]:
+def list_terms(text: str) -> list[str | None]:
+    """Return the term of every word, or None in the place of a stop word."""
     return list(chain.from_iterable(map(CHUNK_TERMS.__getitem__, text.split())))
+
+
+def extract_terms(text: str) -> list[str]:
+    return [term for term in list_terms(text) if term is not None]
 
 
 def clean(value: object) -> str:
@@ -406,54 +415,66 @@ def search(index: Index, query: Query) -> list[tuple[Document, float]]:
     return [(index.documents[key[-1]], -key[0]) for key in find_best(index, query)[1]]
 
 
-def find_best_window(length: int, matches: list[tuple[int, str]]) -> int:
+def find_best_window(length: int, positions: list[int], found: list[str]) -> int:
     """Return the first word of the excerpt with the most different, then the most, wanted terms.
 
-    `matches` holds the position and the term of each wanted word, and `length` counts all words.
+    `positions` and `found` are the places and the terms of the wanted words, and `length` counts
+    all words.
     """
     best_start, best_quality = 0, (0, 0)
     last_start = max(0, length - EXCERPT_WORDS)
-    previous = -1
-    for position, _ in matches:
+    first = end = 0  # the wanted words that are in the window
+    for position in positions:
         start = min(max(0, position - LEAD_WORDS), last_start)
-        if start == previous:
-            continue
-        previous = start
-        stop = start + EXCERPT_WORDS
-        found = [term for place, term in matches if start <= place < stop]
-        quality = (len(set(found)), len(found))
+        while positions[first] < start:
+            first += 1
+        while end < len(positions) and positions[end] < start + EXCERPT_WORDS:
+            end += 1
+        quality = (len(set(found[first:end])), end - first)
         if quality > best_quality:
             best_start, best_quality = start, quality
     return best_start
 
 
-def make_excerpt(text: str, wanted: set[str]) -> str:
-    """Return the best part of the text on one line, with the wanted words in square brackets."""
-    words = WORD.findall(text)
-    if not words:
+def make_excerpt(text: str, wanted: set[str], terms: list[str | None] | None = None) -> str:
+    """Return the best part of the text on one line, with the wanted words in square brackets.
+
+    `terms` is the result of `list_terms(text)`, if it is known already.
+    """
+    if terms is None:
+        terms = list_terms(text)
+    if not terms:
         return "(no words)"
-    terms = list(map(WORD_TERMS.__getitem__, words))
-    matches = [(position, term) for position, term in enumerate(terms) if term in wanted]
-    start = find_best_window(len(words), matches)
-    stop = min(start + EXCERPT_WORDS, len(words))
+    positions = [position for position, term in enumerate(terms) if term in wanted]
+    start = find_best_window(len(terms), positions, [terms[position] for position in positions])
+    stop = min(start + EXCERPT_WORDS, len(terms))
+    # Look for the words only in the chunks that hold the excerpt, and not in the whole text.
+    chunks = text.split()
+    words_until = list(accumulate([len(CHUNK_TERMS[chunk]) for chunk in chunks]))
+    first_chunk = bisect_right(words_until, start)
+    last_chunk = bisect_left(words_until, stop)
+    skipped = start - (words_until[first_chunk - 1] if first_chunk else 0)
+    part = " ".join(chunks[first_chunk : last_chunk + 1])
+    words = list(islice(WORD.finditer(part), skipped, skipped + stop - start))
     pieces: list[str] = []
-    position = -1
-    for word, term in zip(islice(WORD.finditer(text), start, stop), terms[start:stop]):
-        begin, end = word.span()
-        if position >= 0:
-            pieces.append(text[position:begin])
-        pieces.append(f"[{text[begin:end]}]" if term in wanted else text[begin:end])
-        position = end
-    return ("… " if start > 0 else "") + "".join(pieces) + (" …" if stop < len(words) else "")
+    position = words[0].start()
+    for word, term in zip(words, terms[start:stop]):
+        if term in wanted:
+            begin, end = word.span()
+            pieces.append(f"{part[position:begin]}[{part[begin:end]}]")
+            position = end
+    pieces.append(part[position : words[-1].end()])
+    return ("… " if start > 0 else "") + "".join(pieces) + (" …" if stop < len(terms) else "")
 
 
-def describe_match(document: Document, score: float, wanted: set[str]) -> str:
+def describe_match(index: Index, number: int, score: float, wanted: set[str]) -> str:
     """Return the two lines of the report for one result, without its rank."""
+    document = index.documents[number]
     title, author = document.title or "(untitled)", document.author or "(unknown)"
     day = document.date.isoformat() if document.date else "no date"
     return (
         f"{score:.4f} {document.id} | {title} | {author} | {day}\n"
-        f"     {make_excerpt(document.text, wanted)}"
+        f"     {make_excerpt(document.text, wanted, index.text_terms[number])}"
     )
 
 
@@ -479,7 +500,7 @@ def answer_all(index: Index, queries: list[Query], team: Team) -> list[str]:
         wanted = set(query.terms)
         for score, _, _, number, member in best:
             if member == team.number:
-                own.append(describe_match(index.documents[number], -score, wanted))
+                own.append(describe_match(index, number, -score, wanted))
     parts = team.gather(own)
     if parts is None:
         return []
@@ -501,29 +522,67 @@ def most_common(counts: dict[str, int], limit: int) -> list[tuple[str, int]]:
 
 
 def count_years(index: Index) -> dict[str, dict[str, int]]:
-    """Return how often each term is used in the texts of each year."""
-    texts: dict[str, list[list[str]]] = defaultdict(list)
+    """Return how often each term is used in this member's texts of each year."""
+    texts: dict[str, list[list[str | None]]] = defaultdict(list)
     for document, terms in zip(index.documents, index.text_terms):
         texts[str(document.date.year) if document.date else "no date"].append(terms)
-    return {year: dict(Counter(chain.from_iterable(found))) for year, found in texts.items()}
+    years = {year: dict(Counter(chain.from_iterable(found))) for year, found in texts.items()}
+    for counts in years.values():
+        counts.pop(None, None)
+    return years
 
 
-def describe_years(parts: list[dict[str, dict[str, int]]]) -> list[str]:
+def merge_years(parts: list[dict[str, dict[str, int]]]) -> dict[str, dict[str, int]]:
+    years = sorted(set().union(*parts))
+    return {year: add_counts([part[year] for part in parts if year in part]) for year in years}
+
+
+def describe_years(index: Index, team: Team) -> list[str]:
+    """Return the line for each year, without sending the counts of all terms around.
+
+    If the fifth most common term of a year has n uses, then each of the first five has at least
+    n / team.size uses in the texts of one member. So only terms with that many can be among them.
+    """
+    limit = 5
+    years = count_years(index)
+    totals = team.combine({year: sum(used.values()) for year, used in years.items()}, add_counts)
+
+    def add_up(candidates: dict[str, dict[str, int]]) -> dict[str, dict[str, int]]:
+        """Return the uses in the whole collection of every term that some member proposes."""
+        proposed = team.combine(candidates, merge_years)
+        own = {
+            year: {term: years[year].get(term, 0) for term in terms}
+            for year, terms in proposed.items()
+            if year in years
+        }
+        return team.combine(own, merge_years)
+
+    first_guess = add_up({year: dict(most_common(used, limit)) for year, used in years.items()})
+    at_least = {
+        year: sorted(used.values())[-limit] if len(used) >= limit else 0
+        for year, used in first_guess.items()
+    }
+    candidates = add_up(
+        {
+            year: {term: n for term, n in used.items() if n * team.size >= at_least[year]}
+            for year, used in years.items()
+        }
+    )
     lines = []
-    for year in sorted(set().union(*parts)):
-        used = add_counts(part[year] for part in parts if year in part)
-        common = ", ".join([f"{term} ({n})" for term, n in most_common(used, 5)])
-        lines.append(f"  {year}: {sum(used.values())} terms, most often {common}")
+    for year, used in candidates.items():
+        common = ", ".join([f"{term} ({n})" for term, n in most_common(used, limit)])
+        lines.append(f"  {year}: {totals[year]} terms, most often {common}")
     return lines
 
 
 def describe_collection(index: Index, left_out: Counter[str], team: Team) -> list[str]:
     """Return the lines about the whole collection in the main process."""
     authors = Counter([document.author for document in index.documents if document.author])
-    parts = team.gather((dict(left_out), dict(authors), count_years(index)))
+    years = describe_years(index, team)
+    parts = team.gather((dict(left_out), dict(authors)))
     if parts is None:
         return []
-    left_out_parts, author_parts, year_parts = zip(*parts)
+    left_out_parts, author_parts = zip(*parts)
     all_left_out = Counter(add_counts(left_out_parts))
     return [
         f"Collection of {index.size} documents",
@@ -531,7 +590,7 @@ def describe_collection(index: Index, left_out: Counter[str], team: Team) -> lis
         f"  different terms: {len(index.document_counts)}",
         f"  average length: {index.average_length:.2f}",
         "Years",
-        *describe_years(year_parts),
+        *years,
         "Authors",
         *(f"  {name}: {n}" for name, n in most_common(add_counts(author_parts), 10)),
         "Terms by number of documents",
