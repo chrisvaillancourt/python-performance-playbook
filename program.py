@@ -18,7 +18,9 @@ from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict, namedtuple
 from collections.abc import Callable, Iterable, Iterator
 from datetime import date
+from functools import reduce
 from itertools import accumulate, chain, islice
+from operator import attrgetter, or_
 from unicodedata import combining, normalize
 
 WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
@@ -30,7 +32,11 @@ STOPWORDS = frozenset(
 )
 # The first ending that fits is replaced, if at least MIN_STEM letters stay in front of it.
 ENDINGS = {"'s": "", "ies": "y", "ings": "", "ing": "", "ed": "", "ss": "ss", "s": ""}
-LAST_LETTERS = frozenset(ending[-1] for ending in ENDINGS)
+# The same endings by their last letter, so that most words need only one lookup.
+ENDINGS_BY_LETTER = {
+    letter: [(ending, new) for ending, new in ENDINGS.items() if ending[-1] == letter]
+    for letter in {ending[-1] for ending in ENDINGS}
+}
 MIN_STEM = 3
 
 K1, B = 1.2, 0.75
@@ -38,11 +44,17 @@ TITLE_WEIGHT = 3
 RESULTS_PER_QUERY = 5
 EXCERPT_WORDS = 24
 LEAD_WORDS = 4
+# Scores are compared after rounding to 6 decimals, which moves each by up to 5e-7. So documents
+# are only left out if their score is lower by more than this.
+ROUNDING = 2e-6
 MAX_PROCESSES = 4
 
 # Named tuples, because importing dataclasses takes longer than reading the input.
 Document = namedtuple("Document", "id title author date text")
 Query = namedtuple("Query", "id text terms author earliest latest")
+# What one term adds to the score of each document by number, the highest of these values, the
+# highest that RESULTS_PER_QUERY documents reach, and the documents as bits of an integer.
+TermScores = namedtuple("TermScores", "scores highest reached members")
 
 
 class Team:
@@ -136,7 +148,11 @@ class Index:
         # Made for the searches
         self.length_factors: list[float] = []
         self.days: list[int] = []
-        self.term_scores: dict[str, dict[int, float]] = {}
+        self.term_scores: dict[str, TermScores] = {}
+        # Sets of documents as integers, in which bit n stands for document n
+        self.by_day: list[int] = []  # the sorted days of all documents
+        self.before: list[int] = []  # for each place in by_day, the documents before it
+        self.by_author: dict[str, int] = defaultdict(int)
 
     def add(self, document: Document) -> None:
         number = len(self.documents)
@@ -153,19 +169,28 @@ class Index:
         self.text_terms.append(text_terms)
         self.lengths.append(length)
 
-    def finish(self, team: Team) -> None:
-        """Exchange the statistics, and prepare what the searches need for every document."""
-        counts = dict(zip(self.postings, map(len, self.postings.values())))
-        own = (len(self.documents), sum(self.lengths), counts)
-        self.size, total_length, self.document_counts = team.combine(own, merge_statistics)
-        self.average_length = average = total_length / self.size if self.size else 0.0
+    def finish(self, team: Team, terms: list[str] | None = None) -> None:
+        """Exchange the statistics, and prepare what the searches need for every document.
+
+        The number of documents is found for the given terms, or for those of this part.
+        """
+        terms = list(self.postings) if terms is None else terms
+        counts = [len(self.postings.get(term, ())) for term in terms]
+        own = [len(self.documents), sum(self.lengths), *counts]
+        self.size, length, *counts = team.combine(own, lambda parts: list(map(sum, zip(*parts))))
+        self.document_counts = dict(zip(terms, counts))
+        self.average_length = average = length / self.size if self.size else 0.0
         self.length_factors = [K1 * (1 - B + B * n / average) for n in self.lengths if average]
+        # A document without a date has day 0, which is before every date.
         self.days = [day.toordinal() if day else 0 for _, _, _, day, _ in self.documents]
-
-
-def merge_statistics(parts: list[tuple[int, int, dict[str, int]]]) -> tuple[int, int, dict]:
-    sizes, lengths, counts = zip(*parts)
-    return sum(sizes), sum(lengths), add_counts(counts)
+        by_day = sorted(zip(self.days, range(len(self.days))))
+        self.by_day = [day for day, _ in by_day]
+        self.before = list(accumulate([1 << number for _, number in by_day], or_, initial=0))
+        authors: dict[str, int] = defaultdict(int)
+        for number, document in enumerate(self.documents):
+            authors[document.author] |= 1 << number
+        for author, members in authors.items():
+            self.by_author[fold(author)] |= members
 
 
 def add_counts(parts: Iterable[dict[str, int]]) -> dict[str, int]:
@@ -188,10 +213,9 @@ def fold(text: str) -> str:
 
 
 def stem(word: str) -> str:
-    if word[-1:] in LAST_LETTERS:
-        for ending, replacement in ENDINGS.items():
-            if word.endswith(ending) and len(word) - len(ending) >= MIN_STEM:
-                return word.removesuffix(ending) + replacement
+    for ending, replacement in ENDINGS_BY_LETTER.get(word[-1:], ()):
+        if word.endswith(ending) and len(word) - len(ending) >= MIN_STEM:
+            return word.removesuffix(ending) + replacement
     return word
 
 
@@ -322,9 +346,12 @@ def find_repeated(parts: list[list[str]]) -> dict[str, int]:
 
 
 def build_index(
-    folder: str | os.PathLike[str], team: Team | None = None
+    folder: str | os.PathLike[str], team: Team | None = None, terms: list[str] | None = None
 ) -> tuple[Index, Counter[str]]:
-    """Index this member's part of a folder and count the records that were left out of it."""
+    """Index this member's part of a folder and count the records that were left out of it.
+
+    With more than one member, `terms` are the terms that will be searched.
+    """
     team = team or Team()
     left_out: Counter[str] = Counter()
     documents: dict[str, Document] = {}
@@ -342,72 +369,85 @@ def build_index(
             index.add(document)
         else:
             left_out["duplicate"] += 1
-    index.finish(team)
+    index.finish(team, terms)
     return index, left_out
 
 
-def score_term(index: Index, term: str) -> dict[int, float]:
+def score_term(index: Index, term: str) -> TermScores:
     """Return what a term adds to the BM25 score of every document that contains it."""
     found = index.term_scores.get(term)
     if found is None:
         count = index.document_counts.get(term, 0)
         rarity = math.log(1 + (index.size - count + 0.5) / (count + 0.5))
         factors = index.length_factors
-        found = index.term_scores[term] = {
+        scores = {
             number: rarity * frequency * (K1 + 1) / (frequency + factors[number])
             for number, frequency in index.postings.get(term, {}).items()
         }
+        ordered = sorted(scores.values())
+        found = index.term_scores[term] = TermScores(
+            scores=scores,
+            highest=ordered[-1] if ordered else 0.0,
+            reached=ordered[-RESULTS_PER_QUERY] if len(ordered) >= RESULTS_PER_QUERY else 0.0,
+            members=sum([1 << number for number in scores]),
+        )
     return found
 
 
-def score_documents(index: Index, terms: list[str]) -> dict[int, float]:
-    """Return the BM25 score of every document that contains at least one of the terms."""
-    if not terms:
-        return {}
-    scores = score_term(index, terms[0])
-    for term in terms[1:]:
-        # The sums are made in the order of the terms, because another order can round differently.
-        get = scores.get
-        scores = scores | {
-            number: get(number, 0.0) + score for number, score in score_term(index, term).items()
-        }
-    return scores
-
-
-def apply_filters(index: Index, query: Query, scores: dict[int, float]) -> dict[int, float]:
+def find_allowed(index: Index, query: Query) -> int | None:
+    """Return the documents that pass the filters as bits, or None if the query has no filters."""
+    allowed = None
     if query.earliest or query.latest:
-        days = index.days  # A document without a date has day 0, which is before every date.
-        earliest = (query.earliest or date.min).toordinal()
-        latest = (query.latest or date.max).toordinal()
-        scores = {n: score for n, score in scores.items() if earliest <= days[n] <= latest}
+        first = bisect_left(index.by_day, (query.earliest or date.min).toordinal())
+        end = bisect_right(index.by_day, (query.latest or date.max).toordinal())
+        allowed = index.before[end] & ~index.before[first]
     if query.author:
-        documents, folded = index.documents, FOLDED_AUTHORS
-        scores = {n: x for n, x in scores.items() if folded[documents[n].author] == query.author}
-    return scores
-
-
-class FoldedTexts(dict):
-    def __missing__(self, text: str) -> str:
-        folded = self[text] = fold(text)
-        return folded
-
-
-FOLDED_AUTHORS = FoldedTexts()
+        by_author = index.by_author.get(query.author, 0)
+        allowed = by_author if allowed is None else allowed & by_author
+    return allowed
 
 
 def find_best(
     index: Index, query: Query, limit: int | None = None
 ) -> tuple[int, list[tuple[float, int, str, int]]]:
-    """Return how many documents match, and the sort key and number of each of the best ones."""
-    scores = apply_filters(index, query, score_documents(index, query.terms))
-    best: Iterable[tuple[int, float]] = scores.items()
-    if limit and len(scores) > limit:
-        # Rounding is slow, so leave out first what can't get among the best by rounding.
-        lowest = sorted(scores.values())[-limit] - 2e-6
-        best = [(number, score) for number, score in best if score >= lowest]
+    """Return how many documents match, and the sort key and number of each of the best ones.
+
+    `limit` is at least RESULTS_PER_QUERY. The documents are scored term by term, beginning with
+    the term that can add the most, and only if they can still get among the best.
+    """
+    terms = [score_term(index, term) for term in query.terms]
+    matching = reduce(or_, [term.members for term in terms], 0)
+    allowed = find_allowed(index, query)
+    if allowed is not None:
+        matching &= allowed
+    lowest = 0.0  # A document with a lower score isn't among the best.
+    if limit == RESULTS_PER_QUERY and allowed is None and terms:
+        lowest = max([term.reached for term in terms]) - ROUNDING
+    found: dict[int, float] = {}
+    reachable = sum([term.highest for term in terms])
+    for term in sorted(terms, key=attrgetter("highest"), reverse=True):
+        if reachable < lowest:
+            break
+        reachable -= term.highest  # what the terms after this one can add
+        needed = lowest - reachable
+        numbers = [n for n, x in term.scores.items() if x >= needed and n not in found]
+        if allowed is not None:
+            numbers = [n for n in numbers if allowed >> n & 1]
+        totals = [0.0] * len(numbers)
+        # Add in the order of the query and without `sum`, because both change the last digits.
+        for other in terms:
+            get = other.scores.get
+            totals = [total + get(n, 0.0) for total, n in zip(totals, numbers)]
+        found.update(zip(numbers, totals))
+        if limit and len(found) > limit:
+            lowest = max(lowest, sorted(found.values())[-limit] - ROUNDING)
     days, documents = index.days, index.documents
-    keys = [(-round(score, 6), -days[n], documents[n].id, n) for n, score in best]
-    return len(scores), sorted(keys)[:limit]
+    keys = [
+        (-round(score, 6), -days[n], documents[n].id, n)
+        for n, score in found.items()
+        if score >= lowest
+    ]
+    return matching.bit_count(), sorted(keys)[:limit]
 
 
 def search(index: Index, query: Query) -> list[tuple[Document, float]]:
@@ -532,69 +572,74 @@ def count_years(index: Index) -> dict[str, dict[str, int]]:
     return years
 
 
-def merge_years(parts: list[dict[str, dict[str, int]]]) -> dict[str, dict[str, int]]:
-    years = sorted(set().union(*parts))
-    return {year: add_counts([part[year] for part in parts if year in part]) for year in years}
+def merge_tables(parts: list[dict[str, dict[str, int]]]) -> dict[str, dict[str, int]]:
+    names = set().union(*parts)
+    return {name: add_counts([part[name] for part in parts if name in part]) for name in names}
 
 
-def describe_years(index: Index, team: Team) -> list[str]:
-    """Return the line for each year, without sending the counts of all terms around.
+def find_most_common(
+    tables: dict[str, dict[str, int]], limit: int, team: Team
+) -> dict[str, list[tuple[str, int]]]:
+    """Return the highest counts of each table in the whole team, without sending all counts.
 
-    If the fifth most common term of a year has n uses, then each of the first five has at least
-    n / team.size uses in the texts of one member. So only terms with that many can be among them.
+    If the last of the highest counts is n, then each of them is at least n / team.size in the
+    table of one member. So only keys with that many can be among them.
     """
-    limit = 5
-    years = count_years(index)
-    totals = team.combine({year: sum(used.values()) for year, used in years.items()}, add_counts)
 
     def add_up(candidates: dict[str, dict[str, int]]) -> dict[str, dict[str, int]]:
-        """Return the uses in the whole collection of every term that some member proposes."""
-        proposed = team.combine(candidates, merge_years)
+        """Return the counts in the whole team of every key that some member proposes."""
+        proposed = team.combine(candidates, merge_tables)
         own = {
-            year: {term: years[year].get(term, 0) for term in terms}
-            for year, terms in proposed.items()
-            if year in years
+            name: {key: table.get(key, 0) for key in proposed[name]}
+            for name, table in tables.items()
         }
-        return team.combine(own, merge_years)
+        return team.combine(own, merge_tables)
 
-    first_guess = add_up({year: dict(most_common(used, limit)) for year, used in years.items()})
+    first_guess = add_up({name: dict(most_common(table, limit)) for name, table in tables.items()})
     at_least = {
-        year: sorted(used.values())[-limit] if len(used) >= limit else 0
-        for year, used in first_guess.items()
+        name: sorted(found.values())[-limit] / team.size if len(found) >= limit else 0
+        for name, found in first_guess.items()
     }
     candidates = add_up(
         {
-            year: {term: n for term, n in used.items() if n * team.size >= at_least[year]}
-            for year, used in years.items()
+            name: {key: n for key, n in table.items() if n >= at_least[name]}
+            for name, table in tables.items()
         }
     )
-    lines = []
-    for year, used in candidates.items():
-        common = ", ".join([f"{term} ({n})" for term, n in most_common(used, limit)])
-        lines.append(f"  {year}: {totals[year]} terms, most often {common}")
-    return lines
+    return {name: most_common(found, limit) for name, found in candidates.items()}
 
 
 def describe_collection(index: Index, left_out: Counter[str], team: Team) -> list[str]:
     """Return the lines about the whole collection in the main process."""
     authors = Counter([document.author for document in index.documents if document.author])
-    years = describe_years(index, team)
-    parts = team.gather((dict(left_out), dict(authors)))
+    years = count_years(index)
+    common_by_year = find_most_common(years, 5, team)
+    document_counts = dict(zip(index.postings, map(len, index.postings.values())))
+    common_terms = find_most_common({"all": document_counts}, 10, team)["all"]
+    year_totals = {year: sum(used.values()) for year, used in years.items()}
+    # One long string is sent much faster than many short ones. Terms have no line breaks.
+    terms = "\n".join(index.postings)
+    parts = team.gather((dict(left_out), dict(authors), year_totals, terms))
     if parts is None:
         return []
-    left_out_parts, author_parts = zip(*parts)
-    all_left_out = Counter(add_counts(left_out_parts))
+    left_out, authors, year_totals = (add_counts([part[i] for part in parts]) for i in range(3))
+    different_terms = set().union(*[part[3].split("\n") for part in parts if part[3]])
     return [
         f"Collection of {index.size} documents",
-        f"  left out: {all_left_out['malformed']} malformed, {all_left_out['duplicate']} duplicate",
-        f"  different terms: {len(index.document_counts)}",
+        f"  left out: {left_out.get('malformed', 0)} malformed, "
+        f"{left_out.get('duplicate', 0)} duplicate",
+        f"  different terms: {len(different_terms)}",
         f"  average length: {index.average_length:.2f}",
         "Years",
-        *years,
+        *(
+            f"  {year}: {total} terms, most often "
+            + ", ".join([f"{term} ({n})" for term, n in common_by_year[year]])
+            for year, total in sorted(year_totals.items())
+        ),
         "Authors",
-        *(f"  {name}: {n}" for name, n in most_common(add_counts(author_parts), 10)),
+        *(f"  {name}: {n}" for name, n in most_common(authors, 10)),
         "Terms by number of documents",
-        *(f"  {term}: {n}" for term, n in most_common(index.document_counts, 10)),
+        *(f"  {term}: {n}" for term, n in common_terms),
     ]
 
 
@@ -602,9 +647,10 @@ def main() -> None:
     gc.disable()  # The program ends soon, and it makes no reference cycles worth collecting.
     folder = sys.argv[1]
     team = Team(min(MAX_PROCESSES, os.process_cpu_count() or 1))
-    index, left_out = build_index(os.path.join(folder, "documents"), team)
     parsed = [parse_query(record) for record in read_records(os.path.join(folder, "queries.jsonl"))]
     queries = [query for query in parsed if query is not None]
+    terms = list(dict.fromkeys(chain.from_iterable([query.terms for query in queries])))
+    index, left_out = build_index(os.path.join(folder, "documents"), team, terms)
     report = answer_all(index, queries, team)
     report.append(f"Malformed queries: {len(parsed) - len(queries)}")
     report += describe_collection(index, left_out, team)
