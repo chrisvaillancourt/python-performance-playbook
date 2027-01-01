@@ -21,3 +21,8 @@ Times are the median (and minimum) of several runs of the whole program on data/
 - RUN.txt with PYTHON_JIT=1 and -S: 232 -> 226 ms (224), compared in turns. Kept. PYTHONMALLOC=mimalloc and PYTHON_PYMALLOC_HUGEPAGES=1 on top: 225 and 226 ms, no clear gain. Not kept.
 - Distance formula written out in find_route: would save 7 of 110 ms in each parser, but the program would no longer use distance_km. Not kept.
 - Each warehouse adds up its movements when they are booked, instead of a loop over all movements at the end; late orders with a comprehension: 229 -> 225 ms (220), in turns. Kept.
+- Parsers send only the nearest 4 distances, the rest is measured when needed, to unpack less: 223 -> 259 ms (3: 272, 2: 297, 6: 251 ms), because busy warehouses make many orders look farther. Not kept.
+- Parts of at most 200 kB or 800 kB instead of 400 kB: 224 -> 226 and 230 ms; first part of 30 kB instead of 60 kB: 224 ms. Not kept.
+
+Final: 1540 -> 224 ms (222) with the line in RUN.txt, 232 ms without it.
+Also compared with the original on 11 other inputs: other sizes, little stock, broken lines, CR LF, shuffled, reversed and empty events.
