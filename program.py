@@ -16,7 +16,7 @@ import os
 import sys
 from bisect import bisect_left, bisect_right
 from collections import Counter, namedtuple
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from fcntl import F_SETPIPE_SZ, fcntl
@@ -24,7 +24,6 @@ from heapq import heappop, heappush
 from itertools import repeat
 from math import asin, cos, inf, radians, sin, sqrt
 from operator import attrgetter, itemgetter
-from signal import SIGKILL
 
 EARTH_RADIUS_KM = 6371.0
 TRUCK_KM_PER_HOUR = 60
@@ -38,6 +37,7 @@ MOVEMENT_KINDS = (*CHANGE_KINDS, "shipment")
 ROWS_SHOWN = 10
 ROUNDING_MARGIN = 0.002  # Costs that differ by more than this differ also when rounded.
 PARSERS = 3  # processes, besides the one that simulates
+SIGKILL = 9  # The module `signal` takes long to import.
 PIPE_BYTES = 1 << 20  # the most that Linux allows
 # A parsed part of this size fits into a pipe, so that no parser has to wait for the simulation.
 # A file that isn't larger is parsed without other processes.
@@ -369,7 +369,7 @@ def parse_part(
                         routes[place] = find_route(place, places)
                     except ValueError:  # infinite: this matters only if the order is handled
                         routes[place] = None
-                customer = record.get("customer") or "(unknown)"
+                customer = intern_text(record.get("customer") or "(unknown)")
                 route = routes[place]
                 plan = route and (to_microseconds(time), route)
                 orders.append((order_id, customer, place, express, lines, plan))
@@ -445,13 +445,15 @@ def start_parser(
 
 
 def read_parts(path: str, warehouses: dict[str, Warehouse]) -> Iterator[tuple[list[Event], int]]:
-    """Yield the events of each part of the file by time, and the number of malformed lines."""
+    """Return an iterator over the events of each part by time, and its number of malformed lines.
+
+    The other processes start at once, before the first part is asked for.
+    """
     places = {warehouse_id: warehouse.place for warehouse_id, warehouse in warehouses.items()}
     size = os.path.getsize(path)
     if size <= PART_BYTES:
         part = parse_part(path, 0, size, places, {})
-        yield build_events(part), part[-1]
-        return
+        return iter([(build_events(part), part[-1])])
     jobs, readers = [], []
     for start in range(0, size, PART_BYTES):
         reader, writer = os.pipe()
@@ -462,6 +464,10 @@ def read_parts(path: str, warehouses: dict[str, Warehouse]) -> Iterator[tuple[li
     processes = [start_parser(path, jobs, number, places) for number in range(PARSERS)]
     for _, _, writer in jobs:
         os.close(writer)
+    return receive_parts(readers, processes)
+
+
+def receive_parts(readers: list[int], processes: list[int]) -> Iterator[tuple[list[Event], int]]:
     try:
         for reader in readers:
             with open(reader, "rb", buffering=0) as pipe:
@@ -484,13 +490,20 @@ def read_events(path: str, warehouses: dict[str, Warehouse]) -> tuple[list[Event
     return events, malformed
 
 
-def read_warehouses(folder: str) -> dict[str, Warehouse]:
-    """Return the warehouses with their stock at the start of the day."""
+def read_warehouses(
+    folder: str, before_stock: Callable[[dict[str, Warehouse]], None] | None = None
+) -> dict[str, Warehouse]:
+    """Return the warehouses with their stock at the start of the day.
+
+    `before_stock` is called with the warehouses when only their stock is still missing.
+    """
     warehouses: dict[str, Warehouse] = {}
     with open(os.path.join(folder, "warehouses.csv"), encoding="utf-8-sig", newline="") as file:
         for row in csv.DictReader(file):
             place = float(row["latitude"]), float(row["longitude"])
             warehouses[row["id"]] = Warehouse(row["id"], place, int(row["seconds_per_line"]))
+    if before_stock is not None:
+        before_stock(warehouses)
     with open(os.path.join(folder, "stock.csv"), encoding="utf-8-sig", newline="") as file:
         rows = csv.reader(file)
         column = {name: index for index, name in enumerate(next(rows, []))}
@@ -510,7 +523,8 @@ def describe_orders(simulation: Simulation) -> list[str]:
     def late_by(shipment: Shipment) -> int:
         return shipment.duration - shipment.order.service.promise
 
-    late = [shipment for shipment in simulation.shipments if late_by(shipment) > 0]
+    shortest = min(service.promise for service in SERVICES)
+    late = [s for s in simulation.shipments if s[2] > shortest and late_by(s) > 0]
     late.sort(key=lambda shipment: (-late_by(shipment), shipment.order.id))
     waiting = sum(len(warehouse.waiting) for warehouse in simulation.warehouses.values())
     lines = [
@@ -561,7 +575,9 @@ def describe_hours(movements: list[tuple[datetime, str, str, str, int]]) -> list
     return ["Busiest hours", *(f"  {hour:%Y-%m-%d %H:%M}: {n} units" for hour, n in busiest)]
 
 
-def replay_while_reading(path: str, simulation: Simulation) -> tuple[int, int] | None:
+def replay_while_reading(
+    parts: Iterator[tuple[list[Event], int]], simulation: Simulation
+) -> tuple[int, int] | None:
     """Handle the events while the rest of the file is still being parsed.
 
     The file is roughly in the order of time. So we guess that no later part has an event from
@@ -572,7 +588,7 @@ def replay_while_reading(path: str, simulation: Simulation) -> tuple[int, int] |
     count = malformed = 0
     waiting: list[Event] = []  # in the order of their time
     handled_until = None
-    for part, malformed_in_part in read_parts(path, simulation.warehouses):
+    for part, malformed_in_part in parts:
         malformed += malformed_in_part
         count += len(part)
         if part:
@@ -596,8 +612,14 @@ def main() -> None:
     gc.disable()  # nearly everything lives until the end, so there is nothing to collect
     folder = sys.argv[1]
     path = os.path.join(folder, "events.jsonl")
-    simulation = Simulation(read_warehouses(folder))
-    counts = replay_while_reading(path, simulation)
+    parts: Iterator[tuple[list[Event], int]] = iter(())
+
+    def start_reading(warehouses: dict[str, Warehouse]) -> None:
+        nonlocal parts
+        parts = read_parts(path, warehouses)
+
+    simulation = Simulation(read_warehouses(folder, before_stock=start_reading))
+    counts = replay_while_reading(parts, simulation)
     if counts is None:  # start again, with all events in their order
         simulation = Simulation(read_warehouses(folder))
         events, malformed = read_events(path, simulation.warehouses)

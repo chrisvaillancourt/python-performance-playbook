@@ -12,3 +12,5 @@ Times are the median of 10 runs of the whole program, with `uv run`. The origina
 | `PYTHON_JIT=1` once more | The simulation is now the longest part | 0.301 | 0.298 | no: noise |
 | `round` of the cost only for close calls, units moved counted in the warehouse instead of over all movements | `round(x, 3)` goes through a decimal text; the report read 110,000 movements twice | 0.318 (the machine was slower) | 0.289 | yes |
 | The plan of an order is a field of its named tuple, not an attribute; stock read with `get` | 50,000 attribute dictionaries less | 0.289 | 0.272 | yes |
+| The parsers start before stock.csv is read; no import of `signal`; customer names interned | They were idle while the main process read the stock | 0.273 | 0.258 | yes. Parts of 250 kB: 0.260, no |
+| Options `-I -S` in RUN.txt | `site` is not needed | see above | about -3 ms | yes |
