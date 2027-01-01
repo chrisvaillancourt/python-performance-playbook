@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Objects"
+title = "Records to dicts"
+when = "A profile shows `dataclasses.asdict`"
+order = 220
+
+[[rows]]
+table = "Functions and objects"
+order = 100
+cells = [
+    "Call `dataclasses.asdict` for many records",
+    "[Write out the dict](README.md)",
+    "9×, and 6× with nested records",
+    "You convert a few",
+]

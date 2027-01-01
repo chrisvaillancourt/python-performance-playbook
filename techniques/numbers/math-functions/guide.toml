@@ -1,0 +1,27 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Numbers"
+title = "`math` functions"
+when = "You write a dot product, a distance or bit counting by hand"
+order = 490
+
+[[rows]]
+table = "Numbers"
+order = 40
+cells = [
+    "Write a dot product",
+    "[`math.sumprod`](README.md) (3.12)",
+    "2.84×",
+    "",
+]
+
+[[rows]]
+table = "Numbers"
+order = 50
+cells = [
+    "Count bits, take a power with a modulus",
+    "[`x.bit_count()`, `pow(a, b, m)`](README.md)",
+    "4.46× and 461×",
+    "",
+]

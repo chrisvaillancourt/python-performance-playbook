@@ -1,0 +1,15 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Old advice"
+title = "Hoisted methods"
+when = "You see `append = items.append` before a loop"
+order = 790
+
+[[rows]]
+table = "Advice to drop"
+order = 10
+cells = [
+    "Hoist methods: `append = out.append`",
+    "[Slower](README.md) for `append`: 1.23×, and 1.37× with the JIT",
+]

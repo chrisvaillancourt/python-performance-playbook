@@ -1,0 +1,9 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+rows = []  # GUIDE.md links to this note outside of the generated tables
+
+[index]
+topic = "Interpreter"
+title = "Why the JIT slows some programs down"
+when = "The JIT didn't help, or made things worse"
+order = 90

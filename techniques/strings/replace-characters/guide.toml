@@ -1,0 +1,25 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Strings"
+title = "Replacing characters"
+when = "You escape or delete characters"
+order = 430
+
+[[rows]]
+table = "Text and bytes"
+order = 60
+cells = [
+    "Delete characters, or replace rare ones",
+    "[`text.translate(table)`](README.md)",
+    "Five `.replace()` calls were 2.55× slower",
+    "Most texts need escaping: then chained `.replace()` was 3.73× faster",
+]
+
+[[rows]]
+table = "Advice to drop"
+order = 120
+cells = [
+    "Always use `translate` for escaping",
+    "[Chained `.replace()` won](README.md) where many characters needed it",
+]

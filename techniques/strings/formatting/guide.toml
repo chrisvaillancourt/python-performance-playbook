@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Strings"
+title = "Formatting"
+when = "You put values into text"
+order = 410
+
+[[rows]]
+table = "Text and bytes"
+order = 10
+cells = [
+    "Join a few strings with `+`",
+    "[An f-string](README.md)",
+    "1.98×. With numbers it is level with `%`, and `{n:d}` is slower than `{n}`",
+    "It is a log message or SQL",
+]

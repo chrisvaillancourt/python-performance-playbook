@@ -83,7 +83,7 @@ Peak memory allocated by one call, from `tracemalloc`:
 
 The file has two million lines. The time of the loop over the lines varied between runs, from 298 to 417 ms for one text, while `mmap.find` always took 114 to 122 ms.
 
-"Not in the cache" means that Linux was told to forget the file before each search, and a check showed that it did. The disk of this machine then delivered 2 GB/s, so little changed. On a slow disk, waiting for the data takes most of the time, and the way to search matters less.
+"Not in the cache" means that Linux was told to forget the file before each search, and [page_cache.py](page_cache.py) shows that it did. The disk of this machine then delivered 2 GB/s, so little changed. On a slow disk, waiting for the data takes most of the time, and the way to search matters less.
 
 `tracemalloc` sees only what Python allocates. Mapped pages and the memory of `grep` aren't part of the second table, and the system can take back mapped pages whenever it needs the memory.
 

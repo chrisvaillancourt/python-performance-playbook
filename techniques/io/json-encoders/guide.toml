@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Files and data"
+title = "orjson and msgspec"
+when = "A profile shows a lot of time in `json`"
+order = 700
+
+[[rows]]
+table = "Files and data formats"
+order = 60
+cells = [
+    "Spend much of the time in `json`",
+    "[orjson or msgspec](README.md)",
+    "Writing 6.13× and 4.07×, reading 2.15× and 2.24×, or 2.58× into typed objects",
+    "Integers can have more than 64 bits: `orjson.loads` rounds them without an error",
+]

@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Concurrency"
+title = "Large arguments"
+when = "Workers receive megabytes of data"
+order = 580
+
+[[rows]]
+table = "Threads, processes and asyncio"
+order = 70
+cells = [
+    "Send large data to a worker",
+    "[`SharedMemory`, or a `memoryview` to an interpreter](README.md)",
+    "2.19× and 203× for 16 MiB",
+    "The worker can read it itself",
+]

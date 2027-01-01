@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Functions"
+title = "Caching"
+when = "The same arguments come up again"
+order = 140
+
+[[rows]]
+table = "Functions and objects"
+order = 10
+cells = [
+    "Compute the same result again",
+    "[`functools.cache`](README.md) or `lru_cache`",
+    "4.94× for a ten-step loop",
+    "The call takes under 100 ns, or arguments rarely repeat",
+]

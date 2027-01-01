@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Collections"
+title = "Memory order"
+when = "You make an object for each of many rows to count or add them up"
+order = 380
+
+[[rows]]
+table = "Collections and algorithms"
+order = 210
+cells = [
+    "Make an object for each of 100,000 rows, only to add them up",
+    "[Add up while you read](README.md)",
+    "7× to 9.6× without parsing, 1.15× for a whole program. Visiting a million objects in random order took 6.91× as long as in the order they were made",
+    "Later steps need the records",
+]

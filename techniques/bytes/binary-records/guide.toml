@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Bytes"
+title = "Binary records"
+when = "You decode fixed-size records"
+order = 480
+
+[[rows]]
+table = "Text and bytes"
+order = 100
+cells = [
+    "Decode fixed-size records",
+    "[`Struct.iter_unpack`](README.md)",
+    "4.87×",
+    "",
+]

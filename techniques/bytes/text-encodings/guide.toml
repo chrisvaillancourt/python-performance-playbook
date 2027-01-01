@@ -1,0 +1,25 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Bytes"
+title = "Text encodings"
+when = "You encode a lot of data as base64, base85 or hex"
+order = 470
+
+[[rows]]
+table = "Text and bytes"
+order = 110
+cells = [
+    "Encode or decode many megabytes as base64",
+    "[`pybase64`](README.md), a package",
+    "12.5× and 13.9× for 64 KiB",
+    "The data is small",
+]
+
+[[rows]]
+table = "Advice to drop"
+order = 190
+cells = [
+    "Base 32 and base 85 are too slow in the standard library",
+    "[Not any more](README.md). They are written in C since 3.15. For base 64, a package is still much faster",
+]

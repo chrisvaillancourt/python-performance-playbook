@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Interpreter"
+title = "One type per loop"
+when = "A hot loop sees objects of several classes, or both `int` and `float`"
+order = 100
+
+[[rows]]
+table = "Startup and memory"
+order = 40
+cells = [
+    "Mix classes, or `int` and `float`, in one loop",
+    "[One type for each loop](README.md)",
+    "Six classes were 1.47× slower than one, mixed numbers 1.60× slower than integers",
+    "The loop body does real work",
+]

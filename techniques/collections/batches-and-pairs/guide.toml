@@ -1,0 +1,27 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Collections"
+title = "Batches and pairs"
+when = "You process items in chunks, or compare neighbors"
+order = 340
+
+[[rows]]
+table = "Collections and algorithms"
+order = 130
+cells = [
+    "Compare each item with the next one by index",
+    "[`itertools.pairwise`](README.md)",
+    "1.28×",
+    "",
+]
+
+[[rows]]
+table = "Collections and algorithms"
+order = 140
+cells = [
+    "Turn a generator into a list to cut it into chunks",
+    "[`itertools.batched`](README.md)",
+    "Memory. It is no faster than slicing a list",
+    "",
+]

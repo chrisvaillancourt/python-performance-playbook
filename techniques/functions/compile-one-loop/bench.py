@@ -28,6 +28,7 @@ except ImportError:
     numba = None
 
 GIL_ONLY = ["numba>=0.68"]
+GIL_RETURNS = True  # "Cython, unchanged" doesn't declare that it supports free threading.
 random_source = random.Random(1)
 LETTERS = "abcdefghij"
 A = "".join(random_source.choices(LETTERS, k=150))

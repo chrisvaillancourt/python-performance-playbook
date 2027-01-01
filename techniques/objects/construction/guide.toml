@@ -1,0 +1,27 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Objects"
+title = "Record types"
+when = "You create or keep many small records"
+order = 200
+
+[[rows]]
+table = "Functions and objects"
+order = 110
+cells = [
+    "Create many small records",
+    "[`@dataclass(slots=True)`](README.md)",
+    "55.6 KiB instead of 94.7 KiB for 1,000",
+    "You add attributes later",
+]
+
+[[rows]]
+table = "Functions and objects"
+order = 120
+cells = [
+    "Use `frozen=True` on records made in bulk",
+    "[Leave it out, or use a tuple](README.md)",
+    "Frozen was 2.33× slower to create",
+    "You create few",
+]

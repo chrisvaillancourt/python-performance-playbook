@@ -1,0 +1,15 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Startup"
+title = "Interpreter options"
+when = "You are thinking of running with `-O`, `-S` or `-I` for speed"
+order = 60
+
+[[rows]]
+table = "Advice to drop"
+order = 170
+cells = [
+    "Run with `-O` or `-OO`",
+    "[Removes asserts and `if __debug__:` blocks](README.md), and with `-OO` docstrings. Nothing gets faster by itself",
+]

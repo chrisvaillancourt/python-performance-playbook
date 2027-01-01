@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Bytes"
+title = "`memoryview` slices"
+when = "You cut large buffers into pieces"
+order = 460
+
+[[rows]]
+table = "Text and bytes"
+order = 80
+cells = [
+    "Slice large `bytes`",
+    "[`memoryview`](README.md)",
+    "1.60× at 4 KiB, 16.4× at 64 KiB",
+    "Pieces are tiny",
+]

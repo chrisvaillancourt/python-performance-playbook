@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Functions"
+title = "Function calls"
+when = "A tiny function is called millions of times"
+order = 130
+
+[[rows]]
+table = "Functions and objects"
+order = 20
+cells = [
+    "Call a tiny function millions of times",
+    "[Write it out, or pass a batch](README.md)",
+    "1.53×",
+    "The function does real work",
+]

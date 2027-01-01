@@ -1,0 +1,25 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Objects"
+title = "Attributes and properties"
+when = "A hot loop reads a `@property`"
+order = 190
+
+[[rows]]
+table = "Functions and objects"
+order = 70
+cells = [
+    "Read a `@property` in a hot loop",
+    "[A plain attribute](README.md) or `cached_property`",
+    "A property took 1.79× as long, 2.25× with the JIT",
+    "It computes something",
+]
+
+[[rows]]
+table = "Advice to drop"
+order = 70
+cells = [
+    "`__slots__` makes attribute access faster",
+    "[Within noise](README.md) for reading. It saves memory",
+]

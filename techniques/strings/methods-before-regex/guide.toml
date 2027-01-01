@@ -1,0 +1,27 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Strings"
+title = "String methods before `re`"
+when = "You search text for something fixed"
+order = 420
+
+[[rows]]
+table = "Text and bytes"
+order = 40
+cells = [
+    "Search for fixed text with `re`",
+    "[`in`, `startswith`, `partition`](README.md)",
+    "2.34×, 4.17× and 1.32×",
+    "The format varies",
+]
+
+[[rows]]
+table = "Text and bytes"
+order = 50
+cells = [
+    "Run a pattern on each line",
+    "[`pattern.findall(text)`](README.md)",
+    "1.66×",
+    "You make an object from every match anyway. Then the matching hardly counts",
+]

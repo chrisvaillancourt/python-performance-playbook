@@ -99,6 +99,8 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 
 ### Collections and algorithms
 
+<!-- table: Collections and algorithms -->
+
 | When you | Do this | Gain | Unless |
 |---|---|---|---|
 | Test `x in items` more than once | Build [a set](techniques/collections/membership/README.md) once | 4.00× at 10 items, 30.8× at 100 | You test one time only |
@@ -124,7 +126,11 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Make an object for each of 100,000 rows, only to add them up | [Add up while you read](techniques/collections/memory-order/README.md) | 7× to 9.6× without parsing, 1.15× for a whole program. Visiting a million objects in random order took 6.91× as long as in the order they were made | Later steps need the records |
 | Keep millions of numbers in a list | [`array("d")`](techniques/collections/compact-numbers/README.md) | 798 KiB instead of 3.05 MiB | You loop over them in Python |
 
+<!-- end -->
+
 ### Functions and objects
+
+<!-- table: Functions and objects -->
 
 | When you | Do this | Gain | Unless |
 |---|---|---|---|
@@ -142,7 +148,11 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Use `frozen=True` on records made in bulk | [Leave it out, or use a tuple](techniques/objects/construction/README.md) | Frozen was 2.33× slower to create | You create few |
 | Call `copy.deepcopy` | [Copy the known shape by hand](techniques/objects/copying/README.md) | 10.15×; pickle 3.19× | Objects are shared inside the data |
 
+<!-- end -->
+
 ### Text and bytes
+
+<!-- table: Text and bytes -->
 
 | When you | Do this | Gain | Unless |
 |---|---|---|---|
@@ -158,7 +168,11 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Decode fixed-size records | [`Struct.iter_unpack`](techniques/bytes/binary-records/README.md) | 4.87× | |
 | Encode or decode many megabytes as base64 | [`pybase64`](techniques/bytes/text-encodings/README.md), a package | 12.5× and 13.9× for 64 KiB | The data is small |
 
+<!-- end -->
+
 ### Numbers
+
+<!-- table: Numbers -->
 
 | When you | Do this | Gain | Unless |
 |---|---|---|---|
@@ -168,7 +182,11 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Write a dot product | [`math.sumprod`](techniques/numbers/math-functions/README.md) (3.12) | 2.84× | |
 | Count bits, take a power with a modulus | [`x.bit_count()`, `pow(a, b, m)`](techniques/numbers/math-functions/README.md) | 4.46× and 461× | |
 
+<!-- end -->
+
 ### Files and data formats
+
+<!-- table: Files and data formats -->
 
 | When you | Do this | Gain | Unless |
 |---|---|---|---|
@@ -191,7 +209,11 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Log with an f-string | [`logger.debug("saved %s", x)`](techniques/io/disabled-logging/README.md) | 10.9× when the level is off | |
 | Pickle large buffers | [`buffer_callback=`](techniques/io/pickle-buffers/README.md) | No copies at all | `multiprocessing` does the pickling |
 
+<!-- end -->
+
 ### Threads, processes and asyncio
+
+<!-- table: Threads, processes and asyncio -->
 
 | When you | Do this | Gain | Unless |
 |---|---|---|---|
@@ -208,7 +230,11 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Let threads share one generator | [`threading.serialize_iterator`](techniques/concurrency/shared-iterators/README.md) (3.15) with batches | 2.41×, FT 4.65× | You can split a list |
 | Leave out a subprocess timeout for speed | [`run(..., timeout=60)`](techniques/concurrency/subprocess-wait/README.md) | No delay any more since 3.15 | |
 
+<!-- end -->
+
 ### Startup and memory
+
+<!-- table: Startup and memory -->
 
 | When you | Do this | Gain | Unless |
 |---|---|---|---|
@@ -217,9 +243,13 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 | Build a large structure that stays | [`gc.disable()` while loading, then `gc.freeze()`](techniques/interpreter/pause-gc/README.md) | 1.81×, FT 3.08× | The code creates cycles |
 | Mix classes, or `int` and `float`, in one loop | [One type for each loop](techniques/interpreter/one-type-per-loop/README.md) | Six classes were 1.47× slower than one, mixed numbers 1.60× slower than integers | The loop body does real work |
 
+<!-- end -->
+
 ### When one small loop is still too slow
 
 First check that a better algorithm, the standard library and NumPy don't solve it, and rewrite it in [plain Python without hidden calls](techniques/functions/compile-one-loop/README.md), which gained 1.73× for an edit distance. Then compile that loop, with C types. The [note](techniques/functions/compile-one-loop/README.md) compares the tools.
+
+<!-- table: When one small loop is still too slow -->
 
 | Your loop | Compile it with | Gain | Unless |
 |---|---|---|---|
@@ -229,6 +259,8 @@ First check that a better algorithm, the standard library and NumPy don't solve 
 | Is typed Python that you don't want to change | [mypyc](techniques/functions/compile-one-loop/README.md) | 6.55× for numbers, but only 1.07× for text | |
 | Is a tiny function that Python calls in a loop | [Compile the loop around it](techniques/functions/compile-one-loop/README.md) | The call alone made it 2.88× slower with cffi, 13.46× with ctypes | |
 
+<!-- end -->
+
 The gains for text are against the better Python version. Compiled loops don't check indexes and integer sizes unless you do it: test them with empty and wrong input.
 
 On the free-threaded build, check `sys._is_gil_enabled()` after the import. Cython modules turn the GIL back on unless they are compiled with `freethreading_compatible=True`.
@@ -236,6 +268,8 @@ On the free-threaded build, check `sys._is_gil_enabled()` after the import. Cyth
 ## Advice to drop
 
 These tips are common, and were wrong or not worth it when measured on 3.15.
+
+<!-- table: Advice to drop -->
 
 | Old advice | Measured on 3.15 |
 |---|---|
@@ -261,6 +295,8 @@ These tips are common, and were wrong or not worth it when measured on 3.15.
 | Threads never help CPU-bound Python | [They do on the free-threaded build](techniques/concurrency/free-threaded-scaling/README.md) |
 | The JIT doesn't help integer loops | [It does](techniques/interpreter/choose-a-build/README.md): 38 µs against 53.2 µs |
 | Turn the JIT on for any long-running program | [Six of fifteen jobs](techniques/interpreter/jit-real-programs/README.md) with real libraries got slower, most of them by 1.10× to 1.26× |
+
+<!-- end -->
 
 ## APIs worth knowing
 

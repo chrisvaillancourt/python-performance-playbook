@@ -1,0 +1,27 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Collections"
+title = "Built-in aggregation"
+when = "You use `sum`, `min` or `any` over many items"
+order = 360
+
+[[rows]]
+table = "Collections and algorithms"
+order = 150
+cells = [
+    "Write `sum(x for x in xs)`",
+    "[`sum(xs)`](README.md)",
+    "2.97× against a loop",
+    "",
+]
+
+[[rows]]
+table = "Collections and algorithms"
+order = 160
+cells = [
+    "Use `any(... for ...)` where nothing matches",
+    "[A loop](README.md)",
+    "`any` was 1.50× slower",
+    "It isn't hot, or the match comes early",
+]

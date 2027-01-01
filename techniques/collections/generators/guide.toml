@@ -1,0 +1,25 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Collections"
+title = "Generators"
+when = "You choose between a list and a generator expression"
+order = 370
+
+[[rows]]
+table = "Collections and algorithms"
+order = 170
+cells = [
+    "Pass a generator to `str.join` or `list`",
+    "[A list comprehension](README.md)",
+    "The generator was 1.14× and 1.31× slower",
+    "Memory matters for the consumer, as with `sum`",
+]
+
+[[rows]]
+table = "Advice to drop"
+order = 110
+cells = [
+    "Use generators for speed",
+    "[They save memory](README.md), not time",
+]

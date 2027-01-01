@@ -1,0 +1,27 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Files and data"
+title = "Writing JSON"
+when = "You use `json.dump`, or `json.dumps` with options in a loop"
+order = 690
+
+[[rows]]
+table = "Files and data formats"
+order = 40
+cells = [
+    "Call `json.loads` or `json.dumps` with options in a loop",
+    "[One `JSONDecoder` or `JSONEncoder`](README.md)",
+    "1.90× and 1.58×. Each call with an option creates a new one",
+    "",
+]
+
+[[rows]]
+table = "Files and data formats"
+order = 50
+cells = [
+    "Call `json.dump(data, file)`",
+    "[`file.write(json.dumps(data))`](README.md)",
+    "5.46×",
+    "The text doesn't fit in memory",
+]

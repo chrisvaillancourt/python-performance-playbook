@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Files and data"
+title = "Zstandard"
+when = "You compress with gzip and control both ends"
+order = 710
+
+[[rows]]
+table = "Files and data formats"
+order = 70
+cells = [
+    "Compress with gzip",
+    "[`compression.zstd`](README.md) (3.14)",
+    "2.14× to compress, 3.04× to decompress, and smaller",
+    "The reader needs gzip",
+]

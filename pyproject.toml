@@ -47,6 +47,7 @@ testpaths = ["tests", "case-studies"]
 
 [tool.ruff]
 line-length = 100
+extend-exclude = ["records"]
 target-version = "py315"
 
 [tool.ruff.lint]

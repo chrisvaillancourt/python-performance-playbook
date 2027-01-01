@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Concurrency"
+title = "Starting workers"
+when = "A short program starts processes or interpreters"
+order = 570
+
+[[rows]]
+table = "Threads, processes and asyncio"
+order = 60
+cells = [
+    "Start a pool in a short program",
+    "[Make imports lazy that the tasks don't use](README.md), and reuse the pool",
+    "Starting four workers took 102 ms, 71.1 ms with lazy imports, and 13.9 ms with `fork`",
+    "The pool lives for minutes. Don't `fork` a program that has threads",
+]

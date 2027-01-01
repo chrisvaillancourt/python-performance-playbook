@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Files and data"
+title = "Searching a large file"
+when = "You look for a few strings in a file of hundreds of megabytes"
+order = 650
+
+[[rows]]
+table = "Files and data formats"
+order = 30
+cells = [
+    "Search a large file line by line for a fixed text",
+    "[Search the bytes](README.md) with `mmap` and `find`, or in pieces of 1 MiB",
+    "2.4× to 3.5×, and at least 2.07× for ten texts. One regular expression for all of them is faster only if they start the same",
+    "You need to look at every line. Don't use `mmap` if the file can get truncated",
+]

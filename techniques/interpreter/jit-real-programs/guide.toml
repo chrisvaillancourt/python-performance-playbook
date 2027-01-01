@@ -1,0 +1,15 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Interpreter"
+title = "The JIT on real programs"
+when = "You think of running with `PYTHON_JIT=1`"
+order = 80
+
+[[rows]]
+table = "Advice to drop"
+order = 220
+cells = [
+    "Turn the JIT on for any long-running program",
+    "[Six of fifteen jobs](README.md) with real libraries got slower, most of them by 1.10× to 1.26×",
+]

@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Functions"
+title = "Context managers"
+when = "A `with` statement runs in a hot loop"
+order = 180
+
+[[rows]]
+table = "Functions and objects"
+order = 60
+cells = [
+    "Enter a `@contextmanager` in a hot loop",
+    "[A class with `__enter__` and `__exit__`](README.md)",
+    "3.70×",
+    "The body does I/O",
+]

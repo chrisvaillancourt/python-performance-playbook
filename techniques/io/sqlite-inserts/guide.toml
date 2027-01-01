@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Files and data"
+title = "SQLite inserts"
+when = "You write many rows"
+order = 740
+
+[[rows]]
+table = "Files and data formats"
+order = 120
+cells = [
+    "Commit each inserted row",
+    "[`executemany` in one transaction](README.md)",
+    "147×",
+    "Each row must survive a crash",
+]

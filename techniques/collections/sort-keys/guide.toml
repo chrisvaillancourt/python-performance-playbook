@@ -1,0 +1,27 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Collections"
+title = "Sorting"
+when = "You sort thousands of records"
+order = 300
+
+[[rows]]
+table = "Collections and algorithms"
+order = 70
+cells = [
+    "Sort with `cmp_to_key`",
+    "[A `key` function](README.md), or a tuple of keys",
+    "`cmp_to_key` was 5.94× slower",
+    "The rule needs both items",
+]
+
+[[rows]]
+table = "Collections and algorithms"
+order = 80
+cells = [
+    "Sort a mix of `int` and `float`",
+    "[Convert to one type first](README.md)",
+    "The mix was 2.45× slower",
+    "",
+]

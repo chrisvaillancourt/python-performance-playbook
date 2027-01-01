@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Strings"
+title = "Regex backtracking"
+when = "A pattern hangs on some input"
+order = 440
+
+[[rows]]
+table = "Text and bytes"
+order = 70
+cells = [
+    'Nest quantifiers, as in `(\w+\s?)+`',
+    "[Possessive `++` or a simpler pattern](README.md)",
+    "Exponential time becomes linear",
+    "",
+]

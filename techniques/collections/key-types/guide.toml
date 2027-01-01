@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Collections"
+title = "Compound keys"
+when = "A dict has keys of two or more parts"
+order = 250
+
+[[rows]]
+table = "Collections and algorithms"
+order = 190
+cells = [
+    "Use a frozen dataclass as a dict key in a hot loop",
+    "[A tuple or `NamedTuple`](README.md)",
+    "The dataclass was 4.77× slower than a tuple, a `NamedTuple` 2.49×",
+    "The lookups aren't hot",
+]

@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Interpreter"
+title = "Pausing garbage collection"
+when = "You load a large structure that stays in memory"
+order = 110
+
+[[rows]]
+table = "Startup and memory"
+order = 30
+cells = [
+    "Build a large structure that stays",
+    "[`gc.disable()` while loading, then `gc.freeze()`](README.md)",
+    "1.81×, FT 3.08×",
+    "The code creates cycles",
+]
