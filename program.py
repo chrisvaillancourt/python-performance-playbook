@@ -19,7 +19,7 @@ import os
 import sys
 from _csv import reader as csv_reader
 from _json import make_scanner
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
@@ -193,6 +193,10 @@ class Warehouse:
         units.update(self.free)
         return units
 
+    def release(self, waiting: WaitingOrder) -> None:
+        for sku, quantity in waiting.held.items():
+            self.free[sku] += quantity
+
     def count_fillable(self, order: Order) -> int:
         left = order.service.units_left
         return sum(min(n, max(0, self.free[sku] - left)) for sku, n in order.lines)
@@ -275,20 +279,17 @@ class Simulation:
                 limit = cost + ROUNDING_KM
         if best is None:
             return False
-        free = best.free
-        for sku, quantity in lines:
-            free[sku] -= quantity
         self.ship(order, best, now)
         return True
 
     def ship(self, order: Order, warehouse: Warehouse, now: int) -> None:
-        """Ship units that were already taken from the free ones."""
         lines = order[5]
         warehouse_id = warehouse.id
+        free = warehouse.free
+        add_movement = self.movements.append
         for sku, quantity in lines:
-            self.movements.append(
-                new_tuple(StockChange, (now, "shipment", warehouse_id, sku, -quantity))
-            )
+            free[sku] -= quantity
+            add_movement(new_tuple(StockChange, (now, "shipment", warehouse_id, sku, -quantity)))
         start = warehouse.busy_until
         if start < now:
             start = now
@@ -335,6 +336,7 @@ class Simulation:
                 del waiting.missing[sku], wanted[order_id]
                 if not waiting.missing:
                     del warehouse.waiting[order_id]
+                    warehouse.release(waiting)
                     self.ship(waiting.order, warehouse, now)
 
     def expire_reservations(self, now: int) -> None:
@@ -346,8 +348,7 @@ class Simulation:
             if waiting is not None:
                 for sku in waiting.missing:
                     del warehouse.wanted[sku][order_id]
-                for sku, quantity in waiting.held.items():
-                    warehouse.free[sku] += quantity
+                warehouse.release(waiting)
                 if not self.ship_from_best(waiting.order, expiration):
                     self.canceled.append(waiting.order)
                 for sku in waiting.held:
@@ -645,9 +646,13 @@ def describe_warehouses(simulation: Simulation) -> list[str]:
 
 
 def describe_hours(movements: list[StockChange]) -> list[str]:
-    units: dict[int, int] = defaultdict(int)
-    for ticks, _, _, _, quantity in movements:
-        units[ticks // HOUR] += abs(quantity)
+    units: dict[int, int] = {}
+    begin = 0
+    while begin < len(movements):  # The movements are in the order of their time.
+        hour = movements[begin][0] // HOUR
+        end = bisect_left(movements, (hour + 1) * HOUR, begin, key=itemgetter(0))
+        units[hour] = sum(map(abs, map(itemgetter(4), movements[begin:end])))
+        begin = end
     busiest = sorted(units.items(), key=lambda item: (-item[1], item[0]))[:ROWS_SHOWN]
     return [
         "Busiest hours",
