@@ -238,7 +238,7 @@ def stem(word: str) -> str:
     if word.endswith(ANY_ENDING):
         for ending, replacement in ENDINGS.items():
             if word.endswith(ending) and len(word) - len(ending) >= MIN_STEM:
-                return word.removesuffix(ending) + replacement
+                return word[: -len(ending)] + replacement
     return word
 
 
@@ -280,6 +280,9 @@ class ChunkTerms(dict):
         word = composed.strip(PUNCTUATION).lower()
         if word in self.word_terms:
             term = self.word_terms[word]
+        elif word.isascii() and word.isalnum():
+            # The usual case: one word that is folded already
+            term = self.word_terms[word] = None if word in STOPWORDS else stem(word)
         else:
             words = find_words(composed)
             if len(words) == 1:
@@ -426,7 +429,8 @@ def build_index(
     left_out = {"malformed": len(parsed) - len(documents), "duplicate": len(duplicates)}
     for place in reversed(duplicates):
         del documents[place]
-    documents.sort(key=lambda document: document.date or date.min)
+    # Documents without a date come first.
+    documents.sort(key=lambda document: document.date.toordinal() if document.date else 0)
     for document in documents:
         index.add(document)
     index.finish(team)
@@ -437,7 +441,7 @@ def find_numbers(index: Index, query: Query) -> tuple[int, int, set[int] | None]
     """Return the range of numbers that passes the dates, and the numbers that pass the author."""
     start, stop = 0, len(index.documents)
     if query.earliest or query.latest:
-        # Documents without a date have the lowest numbers. They can be told from date.min.
+        # Documents without a date have the lowest numbers.
         start = bisect_left(index.documents, True, key=lambda document: document.date is not None)
         if query.earliest:
             start = bisect_left(index.documents, query.earliest, start, key=get_date)
@@ -646,11 +650,12 @@ def add_highest_counts(
     least the lowest of the highest `limit` in any process, so that at least one process has a
     count of this divided by the number of processes. Only such terms are exchanged.
     """
-    lowest = {
-        name: sorted(counts.values())[-limits[name]]
-        for name, counts in tables.items()
-        if len(counts) >= limits[name]
-    }
+    lowest = {}
+    for name, counts in tables.items():
+        # Without equal counts there is less to sort, and the bound can only become lower.
+        different = sorted(set(counts.values()))
+        if len(different) >= limits[name]:
+            lowest[name] = different[-limits[name]]
     lowest = team.share(
         lowest,
         lambda found: {
@@ -732,6 +737,8 @@ def main() -> None:
         status = 0
     except BaseException:
         sys.excepthook(*sys.exc_info())
+        for child in team.children:  # they would wait for this process
+            os.kill(child, 9)
     finally:
         for child in team.children:
             os.waitpid(child, 0)
