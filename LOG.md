@@ -18,3 +18,6 @@ Times are medians of `python program.py data/` in ms, without the 9 ms that `uv 
 - Sent the terms to process 0 before the search, so that it counts them while the others work: 166 -> 164. Kept.
 - `-X no_debug_ranges` and `-OO`, to compile the program faster: 164 -> 165, 166. Not kept.
 - Replaced empty lines in a text in one step instead of two: 159 -> 157. Kept. Another 120 random inputs without a difference.
+- Looked up the rarity and the weights of a term together: 157 -> 157. Kept, as the code is shorter.
+
+Final, with the command in RUN.txt and including `uv run`: 2287 -> 176 (medians of 9 alternating runs).

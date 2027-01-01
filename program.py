@@ -190,25 +190,23 @@ class Index:
         self, terms: set[str], size: int, average_length: float, document_counts: dict[str, int]
     ) -> None:
         """Compute what each of the terms adds to the score of each document that contains it."""
-        rarities = {}
+        factors = {}
         for term in terms:
             count = document_counts.get(term, 0)
-            rarities[term] = log(1 + (size - count + 0.5) / (count + 0.5))
-            self.weights[term] = {}
-        # Most frequencies are 1, so prepare as much as possible for these.
-        rarities_times_k = {term: rarity * (K1 + 1) for term, rarity in rarities.items()}
-        all_weights = self.weights
+            rarity = log(1 + (size - count + 0.5) / (count + 0.5))
+            self.weights[term] = weights = {}
+            # Most frequencies are 1, so prepare as much as possible for these.
+            factors[term] = weights, rarity, rarity * (K1 + 1)
         for number, frequencies in enumerate(self.frequencies):
             if found := terms.intersection(frequencies):
                 norm = K1 * (1 - B + B * self.lengths[number] / average_length)
                 norm_plus_1 = 1 + norm
                 for term in found:
+                    weights, rarity, rarity_times_k = factors[term]
                     if (frequency := frequencies[term]) == 1:
-                        all_weights[term][number] = rarities_times_k[term] / norm_plus_1
+                        weights[number] = rarity_times_k / norm_plus_1
                     else:
-                        all_weights[term][number] = (
-                            rarities[term] * frequency * (K1 + 1) / (frequency + norm)
-                        )
+                        weights[number] = rarity * frequency * (K1 + 1) / (frequency + norm)
 
     def find_author(self, name: str) -> set[int]:
         """Return the documents of an author, whose name has to be folded."""
