@@ -150,7 +150,7 @@ class Index:
         self.document_counts: dict[str, int] = {}
         # Made for the searches
         self.length_factors: list[float] = []
-        self.days: list[int] = []
+        self.numbers: dict[str, int] = {}  # of the documents by id
         self.term_scores: dict[str, TermScores] = {}
         # Sets of documents as integers, in which bit n stands for document n
         self.bits: list[int] = []  # the integer with only bit n, for each document n
@@ -197,11 +197,12 @@ class Index:
         self.average_length = average = length / self.size if self.size else 0.0
         self.length_factors = [K1 * (1 - B + B * n / average) for n in self.lengths if average]
         # A document without a date has day 0, which is before every date.
-        self.days = [day.toordinal() if day else 0 for _, _, _, day, _ in self.documents]
+        days = [day.toordinal() if day else 0 for _, _, _, day, _ in self.documents]
         self.bits = [1 << number for number in range(len(self.documents))]
-        by_day = sorted(zip(self.days, range(len(self.days))))
+        by_day = sorted(zip(days, range(len(days))))
         self.by_day = [day for day, _ in by_day]
         self.before = list(accumulate([self.bits[number] for _, number in by_day], or_, initial=0))
+        self.numbers = {document.id: n for n, document in enumerate(self.documents)}
         authors: dict[str, int] = defaultdict(int)
         for number, document in enumerate(self.documents):
             authors[document.author] |= 1 << number
@@ -383,7 +384,11 @@ def build_index(
     # Few documents are repeated in another part, so it is faster to remove them afterwards
     # than to wait for the ids of all parts before indexing.
     first_members = team.combine(list(numbers), find_repeated)
-    repeated = [n for doc_id, n in numbers.items() if first_members.get(doc_id, team.number) != team.number]
+    repeated = [
+        number
+        for doc_id, number in numbers.items()
+        if first_members.get(doc_id, team.number) != team.number
+    ]
     for number in reversed(repeated):
         index.remove(number)
     left_out["duplicate"] += len(repeated)
@@ -423,13 +428,25 @@ def find_allowed(index: Index, query: Query) -> int | None:
     return allowed
 
 
-def find_best(
-    index: Index, query: Query, limit: int | None = None
-) -> tuple[int, list[tuple[float, int, str, int]]]:
-    """Return how many documents match, and the sort key and number of each of the best ones.
+class Matches(list):
+    """The best documents for a query with their scores, and the number of all that match."""
 
-    The documents are scored term by term, beginning with
-    the term that can add the most, and only if they can still get among the best.
+    def __init__(self, best: Iterable[tuple[Document, float]], count: int) -> None:
+        super().__init__(best)
+        self.count = count
+
+
+def sort_key(match: tuple[Document, float]) -> tuple[float, int, str]:
+    """Return the sort key of a match, by which the best one comes first."""
+    document, score = match
+    return -score, -document.date.toordinal() if document.date else 0, document.id
+
+
+def search(index: Index, query: Query, limit: int | None = None) -> Matches:
+    """Return the documents that match the query with their scores, the best first.
+
+    With a limit, documents that can't get among the best are counted, but not scored. For this
+    the documents are scored term by term, beginning with the term that can add the most.
     """
     terms = [score_term(index, term) for term in query.terms]
     matching = reduce(or_, [term.members for term in terms], 0)
@@ -463,18 +480,10 @@ def find_best(
         found.update(zip(numbers, totals))
         if limit and len(found) >= limit:
             lowest = sorted(found.values())[-limit] - ROUNDING
-    days, documents = index.days, index.documents
-    keys = [
-        (-round(score, 6), -days[n], documents[n].id, n)
-        for n, score in found.items()
-        if score >= lowest
-    ]
-    return matching.bit_count(), sorted(keys)[:limit]
-
-
-def search(index: Index, query: Query) -> list[tuple[Document, float]]:
-    """Return all documents that match the query with their scores, the best first."""
-    return [(index.documents[key[-1]], -key[0]) for key in find_best(index, query)[1]]
+    documents = index.documents
+    best = [(documents[n], round(score, 6)) for n, score in found.items() if score >= lowest]
+    best.sort(key=sort_key)
+    return Matches(best[:limit], matching.bit_count())
 
 
 def find_best_window(length: int, positions: list[int], found: list[str]) -> int:
@@ -534,24 +543,21 @@ def make_excerpt(
     return ("… " if start > 0 else "") + "".join(pieces) + (" …" if stop < len(terms) else "")
 
 
-def describe_match(index: Index, number: int, score: float, wanted: set[str]) -> str:
+def describe_match(index: Index, document: Document, score: float, wanted: set[str]) -> str:
     """Return the two lines of the report for one result, without its rank."""
-    document = index.documents[number]
     title, author = document.title or "(untitled)", document.author or "(unknown)"
     day = document.date.isoformat() if document.date else "no date"
+    number = index.numbers[document.id]
     excerpt = make_excerpt(
         document.text, wanted, index.chunk_terms[number], index.text_terms[number]
     )
-    return (
-        f"{score:.4f} {document.id} | {title} | {author} | {day}\n"
-        f"     {excerpt}"
-    )
+    return f"{score:.4f} {document.id} | {title} | {author} | {day}\n     {excerpt}"
 
 
 def merge_best(parts: list[list[tuple[int, list]]]) -> list[tuple[int, list]]:
     """Return for each query the number of matches and the best ones of all members.
 
-    A match is a sort key, followed by its number there and the number of the member.
+    A match is a sort key, followed by its place in the list of the member and the member's number.
     """
     merged = []
     for found in zip(*parts):
@@ -562,15 +568,18 @@ def merge_best(parts: list[list[tuple[int, list]]]) -> list[tuple[int, list]]:
 
 def answer_all(index: Index, queries: list[Query], team: Team) -> list[str]:
     """Return the lines of the report for all queries in the main process."""
-    found = team.combine(
-        [find_best(index, query, RESULTS_PER_QUERY) for query in queries], merge_best
-    )
+    own_matches = [search(index, query, RESULTS_PER_QUERY) for query in queries]
+    keys = [
+        (matches.count, [(*sort_key(match), place) for place, match in enumerate(matches)])
+        for matches in own_matches
+    ]
+    found = team.combine(keys, merge_best)
     own: list[str] = []
-    for query, (_, best) in zip(queries, found):
+    for query, matches, (_, best) in zip(queries, own_matches, found):
         wanted = set(query.terms)
-        for score, _, _, number, member in best:
+        for *_, place, member in best:
             if member == team.number:
-                own.append(describe_match(index, number, -score, wanted))
+                own.append(describe_match(index, *matches[place], wanted))
     parts = team.gather(own)
     if parts is None:
         return []
