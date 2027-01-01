@@ -30,24 +30,24 @@ Possessive quantifiers came with Python 3.11.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 14 of 38 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 11 of 38 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| matches | `(?:\w+\s?)+:` | 248 ns ±4%, baseline | 266 ns ±25%, baseline | 276 ns ±20%, baseline |
-| matches | `(?:\w++\s?)++:` | 233 ns ±1%, 1.07× faster | 234 ns ±10%, within noise | 226 ns ±12%, within noise |
-| matches | `\w[\w\s]*:` | 174 ns ±1%, 1.43× faster | 167 ns ±2%, 1.59× faster | 159 ns ±2%, 1.73× faster |
-| matches | `re2: (?:\w+\s?)+:` | 2.38 µs ±2%, 9.60× slower | 2.44 µs ±8%, 9.16× slower | not available |
-| fails after 18 characters | `(?:\w+\s?)+:` | 9.74 ms ±8%, baseline | 9.53 ms ±2%, baseline | 9.94 ms ±5%, baseline |
-| fails after 18 characters | `(?:\w++\s?)++:` | 186 ns ±5%, 52410.30× faster | 178 ns ±3%, 53456.05× faster | 167 ns ±2%, 59502.94× faster |
-| fails after 18 characters | `\w[\w\s]*:` | 190 ns ±24%, 51233.11× faster | 174 ns ±23%, 54623.89× faster | 145 ns ±2%, 68764.36× faster |
-| fails after 18 characters | `re2: (?:\w+\s?)+:` | 1.07 µs ±3%, 9107.55× faster | 1.04 µs ±5%, 9130.95× faster | not available |
-| nothing to find in 1,000 characters | `safe.search(text)` | 2.37 ms ±13%, baseline | 2.23 ms ±3%, baseline | 3.18 ms ±18%, baseline |
-| nothing to find in 1,000 characters | `safe.fullmatch(text)` | 5.46 µs ±5%, 433.43× faster | 7.16 µs ±24%, 311.79× faster | 7.44 µs ±6%, 426.91× faster |
-| nothing to find in 1,000 characters | `re2: slow.search(text)` | 2.42 µs ±2%, 979.71× faster | 2.55 µs ±19%, 874.62× faster | not available |
-| nothing to find in 10,000 characters | `safe.search(text)` | 256 ms ±22%, baseline | 252 ms ±22%, baseline | 337 ms ±16%, baseline |
-| nothing to find in 10,000 characters | `safe.fullmatch(text)` | 54.2 µs ±1%, 4719.14× faster | 55.2 µs ±4%, 4573.40× faster | 80.4 µs ±18%, 4191.36× faster |
-| nothing to find in 10,000 characters | `re2: slow.search(text)` | 14.6 µs ±3%, 17507.03× faster | 14.5 µs ±1%, 17354.92× faster | not available |
+| matches | `(?:\w+\s?)+:` | 245 ns ±1%, baseline | 270 ns ±24%, baseline | 243 ns ±2%, baseline |
+| matches | `(?:\w++\s?)++:` | 235 ns ±2%, 1.04× faster | 248 ns ±21%, within noise | 234 ns ±21%, within noise |
+| matches | `\w[\w\s]*:` | 173 ns ±2%, 1.42× faster | 170 ns ±11%, 1.59× faster | 159 ns ±2%, 1.53× faster |
+| matches | `re2: (?:\w+\s?)+:` | 2.41 µs ±10%, 9.81× slower | 2.73 µs ±23%, 10.12× slower | not available |
+| fails after 18 characters | `(?:\w+\s?)+:` | 9.43 ms ±1%, baseline | 9.55 ms ±5%, baseline | 9.76 ms ±1%, baseline |
+| fails after 18 characters | `(?:\w++\s?)++:` | 194 ns ±18%, 48529.59× faster | 175 ns ±1%, 54509.01× faster | 168 ns ±9%, 57980.37× faster |
+| fails after 18 characters | `\w[\w\s]*:` | 167 ns ±14%, 56621.25× faster | 155 ns ±1%, 61508.13× faster | 142 ns ±0%, 68750.61× faster |
+| fails after 18 characters | `re2: (?:\w+\s?)+:` | 1.06 µs ±3%, 8886.82× faster | 1.05 µs ±8%, 9133.28× faster | not available |
+| nothing to find in 1,000 characters | `safe.search(text)` | 2.29 ms ±13%, baseline | 2.24 ms ±7%, baseline | 3.23 ms ±17%, baseline |
+| nothing to find in 1,000 characters | `safe.fullmatch(text)` | 5.38 µs ±1%, 425.28× faster | 5.36 µs ±1%, 417.55× faster | 7.28 µs ±2%, 443.26× faster |
+| nothing to find in 1,000 characters | `re2: slow.search(text)` | 2.39 µs ±1%, 956.25× faster | 2.36 µs ±1%, 946.75× faster | not available |
+| nothing to find in 10,000 characters | `safe.search(text)` | 240 ms ±19%, baseline | 225 ms ±9%, baseline | 298 ms ±1%, baseline |
+| nothing to find in 10,000 characters | `safe.fullmatch(text)` | 59.6 µs ±19%, 4033.45× faster | 54.2 µs ±1%, 4152.14× faster | 71.9 µs ±5%, 4146.54× faster |
+| nothing to find in 10,000 characters | `re2: slow.search(text)` | 14.9 µs ±5%, 16095.18× faster | 14.6 µs ±4%, 15440.84× faster | not available |
 
 ## Sources
 

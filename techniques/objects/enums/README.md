@@ -26,26 +26,26 @@ For a text that is no value, the dict raises `KeyError` and not `ValueError`, an
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 33 of 48 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 22 of 48 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| is this order paid? | `text == PAID` | 14.3 µs ±12%, baseline | 9.86 µs ±29%, baseline | 17.6 µs ±26%, baseline |
-| is this order paid? | `text == StatusText.PAID, a StrEnum` | 22.5 µs ±17%, 1.57× slower | 20.3 µs ±33%, 2.06× slower | 27.1 µs ±22%, within noise |
-| is this order paid? | `status is Status.PAID` | 13.3 µs ±0%, within noise | 9.16 µs ±23%, within noise | 17.7 µs ±15%, within noise |
-| is this order paid? | `status.value == 'paid'` | 64.8 µs ±2%, 4.54× slower | 55.6 µs ±14%, 5.63× slower | 91.8 µs ±28%, 5.20× slower |
-| text to member | `Status(text)` | 121 µs ±4%, baseline | 118 µs ±5%, baseline | 144 µs ±16%, baseline |
-| text to member | `BY_VALUE[text], a dict` | 23.1 µs ±23%, 5.23× faster | 18.3 µs ±15%, 6.44× faster | 32 µs ±23%, 4.52× faster |
-| split a line, text to member | `Status(text)` | 150 µs ±4%, baseline | 162 µs ±28%, baseline | 197 µs ±22%, baseline |
-| split a line, text to member | `BY_VALUE[text], a dict` | 44.9 µs ±1%, 3.34× faster | 42.4 µs ±10%, 3.82× faster | 61.6 µs ±2%, 3.20× faster |
-| member to text | `status.value` | 69.2 µs ±2%, baseline | 65.5 µs ±23%, baseline | 75.8 µs ±8%, baseline |
-| member to text | `status._value_` | 17.6 µs ±10%, 3.94× faster | 16.5 µs ±29%, 3.97× faster | 20.8 µs ±7%, 3.65× faster |
-| test a flag | `BOTH & WRITE, integers` | 13.3 µs ±23%, baseline | 8.59 µs ±8%, baseline | 13.5 µs ±1%, baseline |
-| test a flag | `READ_WRITE & Access.WRITE` | 348 µs ±30%, 26.26× slower | 322 µs ±24%, 37.44× slower | 326 µs ±26%, 24.05× slower |
-| test a flag | `Access.WRITE in READ_WRITE` | 62.5 µs ±26%, 4.71× slower | 57.7 µs ±25%, 6.72× slower | 66.3 µs ±24%, 4.90× slower |
-| combine two flags and test one | `integers` | 21.4 µs ±21%, baseline | 17.6 µs ±25%, baseline | 20.4 µs ±9%, baseline |
-| combine two flags and test one | `Flag` | 548 µs ±6%, 25.59× slower | 692 µs ±23%, 39.34× slower | 638 µs ±27%, 31.30× slower |
-| combine two flags and test one | `IntFlag` | 770 µs ±23%, 35.94× slower | 768 µs ±22%, 43.67× slower | 828 µs ±24%, 40.62× slower |
+| is this order paid? | `text == PAID` | 14.3 µs ±16%, baseline | 10.8 µs ±35%, baseline | 16.2 µs ±16%, baseline |
+| is this order paid? | `text == StatusText.PAID, a StrEnum` | 21.1 µs ±5%, 1.47× slower | 17.5 µs ±19%, within noise | 22.7 µs ±1%, 1.40× slower |
+| is this order paid? | `status is Status.PAID` | 14.2 µs ±17%, within noise | 8.37 µs ±18%, within noise | 16.9 µs ±21%, within noise |
+| is this order paid? | `status.value == 'paid'` | 64.7 µs ±1%, 4.51× slower | 58.6 µs ±23%, 5.43× slower | 65.8 µs ±1%, 4.05× slower |
+| text to member | `Status(text)` | 133 µs ±29%, baseline | 128 µs ±29%, baseline | 135 µs ±3%, baseline |
+| text to member | `BY_VALUE[text], a dict` | 21.5 µs ±2%, 6.22× faster | 17.5 µs ±1%, 7.33× faster | 27.1 µs ±3%, 5.00× faster |
+| split a line, text to member | `Status(text)` | 157 µs ±18%, baseline | 137 µs ±2%, baseline | 171 µs ±2%, baseline |
+| split a line, text to member | `BY_VALUE[text], a dict` | 45.6 µs ±8%, 3.45× faster | 41.7 µs ±6%, 3.29× faster | 62 µs ±13%, 2.75× faster |
+| member to text | `status.value` | 71.8 µs ±9%, baseline | 58.2 µs ±1%, baseline | 74.6 µs ±15%, baseline |
+| member to text | `status._value_` | 17.1 µs ±4%, 4.21× faster | 14.3 µs ±9%, 4.07× faster | 20.7 µs ±9%, 3.60× faster |
+| test a flag | `BOTH & WRITE, integers` | 12.1 µs ±1%, baseline | 8.84 µs ±14%, baseline | 14.9 µs ±23%, baseline |
+| test a flag | `READ_WRITE & Access.WRITE` | 297 µs ±22%, 24.57× slower | 274 µs ±17%, 31.03× slower | 282 µs ±1%, 18.98× slower |
+| test a flag | `Access.WRITE in READ_WRITE` | 57 µs ±9%, 4.71× slower | 46.7 µs ±3%, 5.28× slower | 59 µs ±1%, 3.97× slower |
+| combine two flags and test one | `integers` | 18.5 µs ±1%, baseline | 12.8 µs ±1%, baseline | 19.8 µs ±11%, baseline |
+| combine two flags and test one | `Flag` | 572 µs ±21%, 30.84× slower | 594 µs ±24%, 46.24× slower | 562 µs ±2%, 28.35× slower |
+| combine two flags and test one | `IntFlag` | 733 µs ±23%, 39.50× slower | 698 µs ±12%, 54.36× slower | 750 µs ±1%, 37.85× slower |
 
 Each variant does its operation 1,000 times. In the case "text to member", the same strings are used again and again, and Python remembers the hash of each. `status._value_` avoids the Python code behind `value`. It is documented, but meant for code inside an enum class, so keep it for the rare case where a profile shows `value`.
 

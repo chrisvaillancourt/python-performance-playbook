@@ -32,20 +32,20 @@ def plan(options: frozendict): ...  # works as a cache key
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 18 of 30 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 21 of 30 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| look up a cached result | `tuple(sorted(d.items()))` | 542 ns ±6%, baseline | 717 ns ±25%, baseline | 597 ns ±9%, baseline |
-| look up a cached result | `frozenset(d.items())` | 503 ns ±9%, within noise | 486 ns ±9%, 1.48× faster | 489 ns ±3%, 1.22× faster |
-| look up a cached result | `frozendict(d)` | 266 ns ±8%, 2.04× faster | 258 ns ±8%, 2.78× faster | 264 ns ±9%, 2.26× faster |
-| look up a cached result | `a frozendict you kept, equal to the key` | 116 ns ±18%, 4.67× faster | 108 ns ±10%, 6.61× faster | 135 ns ±24%, 4.42× faster |
-| look up a cached result | `a frozendict you kept, the same object` | 28.4 ns ±2%, 19.13× faster | 23.7 ns ±14%, 30.22× faster | 31.8 ns ±21%, 18.79× faster |
-| 1,000 reads | `dict` | 19.5 µs ±7%, baseline | 25.9 µs ±20%, baseline | 24.8 µs ±11%, baseline |
-| 1,000 reads | `MappingProxyType` | 23.3 µs ±11%, within noise | 22.2 µs ±37%, within noise | 28.8 µs ±18%, within noise |
-| 1,000 reads | `frozendict` | 21.7 µs ±23%, within noise | 27.3 µs ±16%, within noise | 26.6 µs ±18%, within noise |
-| defensive copy | `dict(d)` | 100 ns ±26%, baseline | 77.1 ns ±7%, baseline | 115 ns ±17%, baseline |
-| defensive copy | `frozendict(fd)` | 51.7 ns ±27%, 1.94× faster | 36.6 ns ±24%, 2.11× faster | 49.8 ns ±34%, 2.30× faster |
+| look up a cached result | `tuple(sorted(d.items()))` | 623 ns ±24%, baseline | 610 ns ±21%, baseline | 570 ns ±2%, baseline |
+| look up a cached result | `frozenset(d.items())` | 490 ns ±6%, within noise | 521 ns ±18%, within noise | 511 ns ±15%, within noise |
+| look up a cached result | `frozendict(d)` | 259 ns ±4%, 2.41× faster | 301 ns ±24%, 2.02× faster | 273 ns ±19%, 2.09× faster |
+| look up a cached result | `a frozendict you kept, equal to the key` | 129 ns ±25%, 4.83× faster | 115 ns ±13%, 5.29× faster | 115 ns ±8%, 4.95× faster |
+| look up a cached result | `a frozendict you kept, the same object` | 29.3 ns ±13%, 21.28× faster | 27.4 ns ±26%, 22.28× faster | 29.9 ns ±6%, 19.10× faster |
+| 1,000 reads | `dict` | 21.5 µs ±27%, baseline | 25.1 µs ±16%, baseline | 24.5 µs ±11%, baseline |
+| 1,000 reads | `MappingProxyType` | 25 µs ±27%, within noise | 19 µs ±17%, within noise | 26.3 µs ±13%, within noise |
+| 1,000 reads | `frozendict` | 19.8 µs ±6%, within noise | 25.4 µs ±16%, within noise | 23.8 µs ±11%, within noise |
+| defensive copy | `dict(d)` | 95.9 ns ±25%, baseline | 74.4 ns ±2%, baseline | 102 ns ±3%, baseline |
+| defensive copy | `frozendict(fd)` | 39.7 ns ±20%, 2.42× faster | 30.3 ns ±3%, 2.46× faster | 39 ns ±18%, 2.63× faster |
 
 The mapping has ten items.
 

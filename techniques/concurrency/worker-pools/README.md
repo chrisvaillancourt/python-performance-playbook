@@ -37,25 +37,27 @@ Since Python 3.14, processes on Linux start with `forkserver`, not `fork`. A scr
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 32 of 51 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| 1,000 tasks of about 20 µs | `loop, no pool` | 19.9 ms ±0%, baseline | 15.5 ms ±0%, baseline | 21.6 ms ±1%, baseline |
-| 1,000 tasks of about 20 µs | `ThreadPoolExecutor` | 24.3 ms ±1%, 1.22× slower | 20.7 ms ±3%, 1.33× slower | 8.79 ms ±6%, 2.46× faster |
-| 1,000 tasks of about 20 µs | `InterpreterPoolExecutor` | 61.6 ms ±1%, 3.10× slower | 64.8 ms ±2%, 4.18× slower | 41.6 ms ±6%, 1.92× slower |
-| 1,000 tasks of about 20 µs | `ProcessPoolExecutor` | 122 ms ±6%, 6.11× slower | 120 ms ±8%, 7.75× slower | 34.9 ms ±9%, 1.62× slower |
-| 1,000 tasks of about 20 µs | `ProcessPoolExecutor, chunksize=` | 7.71 ms ±6%, 2.58× faster | 6.52 ms ±5%, 2.38× faster | 8.23 ms ±5%, 2.63× faster |
-| 160 tasks of about 0.25 ms | `loop, no pool` | 38.9 ms ±1%, baseline | 33.3 ms ±1%, baseline | 41.8 ms ±1%, baseline |
-| 160 tasks of about 0.25 ms | `ThreadPoolExecutor` | 41.5 ms ±2%, 1.07× slower | 35.2 ms ±1%, 1.06× slower | 11.5 ms ±5%, 3.63× faster |
-| 160 tasks of about 0.25 ms | `InterpreterPoolExecutor` | 16.1 ms ±5%, 2.41× faster | 15.6 ms ±3%, 2.13× faster | 15.6 ms ±5%, 2.68× faster |
-| 160 tasks of about 0.25 ms | `ProcessPoolExecutor` | 25.2 ms ±5%, 1.55× faster | 23.5 ms ±6%, 1.42× faster | 19.9 ms ±4%, 2.10× faster |
-| 160 tasks of about 0.25 ms | `ProcessPoolExecutor, chunksize=` | 13.1 ms ±6%, 2.97× faster | 11.5 ms ±5%, 2.91× faster | 14.6 ms ±5%, 2.86× faster |
-| 16 tasks of about 4 ms | `loop, no pool` | 83.3 ms ±2%, baseline | 82.9 ms ±2%, baseline | 97.4 ms ±1%, baseline |
-| 16 tasks of about 4 ms | `ThreadPoolExecutor` | 85.7 ms ±2%, within noise | 85.7 ms ±2%, 1.03× slower | 26 ms ±5%, 3.74× faster |
-| 16 tasks of about 4 ms | `InterpreterPoolExecutor` | 23.3 ms ±5%, 3.58× faster | 22.1 ms ±3%, 3.75× faster | 25.7 ms ±6%, 3.79× faster |
-| 16 tasks of about 4 ms | `ProcessPoolExecutor` | 25.6 ms ±8%, 3.26× faster | 24.9 ms ±4%, 3.33× faster | 30.2 ms ±6%, 3.23× faster |
-| 16 tasks of about 4 ms | `ProcessPoolExecutor, chunksize=` | 24.5 ms ±5%, 3.41× faster | 25.4 ms ±10%, 3.27× faster | 29.5 ms ±7%, 3.31× faster |
+| 1,000 tasks of about 20 µs | `loop, no pool` | 22.1 ms ±15%, baseline | 17.8 ms ±18%, baseline | 23.4 ms ±13%, baseline |
+| 1,000 tasks of about 20 µs | `ThreadPoolExecutor` | 32.7 ms ±12%, 1.48× slower | 23.3 ms ±8%, 1.31× slower | 10.1 ms ±10%, 2.31× faster |
+| 1,000 tasks of about 20 µs | `InterpreterPoolExecutor` | 78.2 ms ±4%, 3.53× slower | 77.8 ms ±5%, 4.37× slower | 59.3 ms ±6%, 2.54× slower |
+| 1,000 tasks of about 20 µs | `ProcessPoolExecutor` | 148 ms ±5%, 6.66× slower | 148 ms ±5%, 8.31× slower | 46.8 ms ±12%, 2.01× slower |
+| 1,000 tasks of about 20 µs | `ThreadPoolExecutor, batched` | 26.6 ms ±11%, within noise | 19.5 ms ±9%, within noise | 9.48 ms ±14%, 2.46× faster |
+| 1,000 tasks of about 20 µs | `InterpreterPoolExecutor, batched` | 9.52 ms ±12%, 2.33× faster | 8.94 ms ±16%, 1.99× faster | 7.4 ms ±8%, 3.16× faster |
+| 1,000 tasks of about 20 µs | `ProcessPoolExecutor, chunksize=` | 9.98 ms ±13%, 2.22× faster | 8.44 ms ±11%, 2.11× faster | 10.3 ms ±12%, 2.26× faster |
+| 160 tasks of about 0.25 ms | `loop, no pool` | 45.3 ms ±20%, baseline | 37.2 ms ±15%, baseline | 45.8 ms ±10%, baseline |
+| 160 tasks of about 0.25 ms | `ThreadPoolExecutor` | 62.3 ms ±14%, within noise | 43 ms ±10%, within noise | 17 ms ±17%, 2.69× faster |
+| 160 tasks of about 0.25 ms | `InterpreterPoolExecutor` | 28 ms ±8%, 1.62× faster | 21.9 ms ±12%, 1.70× faster | 18.9 ms ±12%, 2.42× faster |
+| 160 tasks of about 0.25 ms | `ProcessPoolExecutor` | 40.5 ms ±9%, within noise | 26.1 ms ±14%, 1.42× faster | 25.5 ms ±10%, 1.80× faster |
+| 160 tasks of about 0.25 ms | `InterpreterPoolExecutor, batched` | 19.7 ms ±11%, 2.30× faster | 16.4 ms ±15%, 2.27× faster | 20.9 ms ±14%, 2.19× faster |
+| 160 tasks of about 0.25 ms | `ProcessPoolExecutor, chunksize=` | 21.3 ms ±8%, 2.13× faster | 15.4 ms ±14%, 2.41× faster | 21 ms ±14%, 2.18× faster |
+| 16 tasks of about 5 ms | `loop, no pool` | 90.1 ms ±5%, baseline | 88.7 ms ±9%, baseline | 113 ms ±20%, baseline |
+| 16 tasks of about 5 ms | `ThreadPoolExecutor` | 107 ms ±15%, within noise | 91.2 ms ±5%, within noise | 49.4 ms ±8%, 2.28× faster |
+| 16 tasks of about 5 ms | `InterpreterPoolExecutor` | 43.6 ms ±7%, 2.07× faster | 28.2 ms ±18%, 3.15× faster | 47.8 ms ±10%, 2.36× faster |
+| 16 tasks of about 5 ms | `ProcessPoolExecutor` | 41.7 ms ±10%, 2.16× faster | 32.2 ms ±15%, 2.76× faster | 44.4 ms ±16%, 2.54× faster |
 
 The pools exist before the timing starts. Starting one costs more, so keep a pool and reuse it.
 
