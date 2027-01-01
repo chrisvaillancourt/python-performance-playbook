@@ -1,0 +1,2 @@
+# Two branches that measure the same note both add lines at the end. Keep both.
+runs/**/*.jsonl merge=union

@@ -53,6 +53,9 @@ by_text = {f"k{i}": i for i in range(200)}
 floats, lists = {i: 0.0 for i in range(200)}, {i: [] for i in range(200)}
 known, items = set(range(200)), list(range(200))
 """
+# Local names, as in most programs. The JIT makes d[x] faster when d is a global.
+LOCALS = "things pair five small queue by_tuple pattern d by_text floats lists known items"
+DEFAULTS = ", ".join([f"{name}={name}" for name in LOCALS.split()])
 OPERATIONS = {
     "pass": "pass",
     "x in d": "x in d",
@@ -113,7 +116,8 @@ def nanoseconds(body: str, data: str) -> float:
     """Return the median time of one round of a loop, after a warm-up."""
     names: dict[str, Callable] = {}
     source = (
-        f"{SETUP}\ndef run(data):\n    t = 0\n    for x in data:\n        {body}\n    return t\n"
+        f"{SETUP}\ndef run(data, {DEFAULTS}):\n"
+        f"    t = 0\n    for x in data:\n        {body}\n    return t\n"
     )
     exec(f"{source}data = {data}\n", names)
     run, values, times = names["run"], names["data"], []
