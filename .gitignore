@@ -7,3 +7,5 @@ __pycache__/
 *.pyperf.json
 # Generated C and compiled modules of the benchmark that compares compilers
 techniques/functions/compile-one-loop/build/
+# Written by case-studies/guide-test/measure.py
+case-studies/guide-test/inputs/

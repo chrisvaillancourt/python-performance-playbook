@@ -1,0 +1,82 @@
+{
+ "run-01": {
+  "program": "warehouse",
+  "guide": true
+ },
+ "run-02": {
+  "program": "warehouse",
+  "guide": false
+ },
+ "run-03": {
+  "program": "warehouse",
+  "guide": true
+ },
+ "run-04": {
+  "program": "warehouse",
+  "guide": false
+ },
+ "run-05": {
+  "program": "search",
+  "guide": false
+ },
+ "run-06": {
+  "program": "warehouse",
+  "guide": true
+ },
+ "run-07": {
+  "program": "warehouse",
+  "guide": false
+ },
+ "run-08": {
+  "program": "search",
+  "guide": false
+ },
+ "run-09": {
+  "program": "search",
+  "guide": false
+ },
+ "run-10": {
+  "program": "search",
+  "guide": true
+ },
+ "run-11": {
+  "program": "warehouse",
+  "guide": true
+ },
+ "run-12": {
+  "program": "search",
+  "guide": true
+ },
+ "run-13": {
+  "program": "search",
+  "guide": true
+ },
+ "run-14": {
+  "program": "search",
+  "guide": false
+ },
+ "run-15": {
+  "program": "search",
+  "guide": true
+ },
+ "run-16": {
+  "program": "warehouse",
+  "guide": false
+ },
+ "run-17": {
+  "program": "search",
+  "guide": false
+ },
+ "run-18": {
+  "program": "search",
+  "guide": true
+ },
+ "run-19": {
+  "program": "warehouse",
+  "guide": false
+ },
+ "run-20": {
+  "program": "warehouse",
+  "guide": true
+ }
+}
