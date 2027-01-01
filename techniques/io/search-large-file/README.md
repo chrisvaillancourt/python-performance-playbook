@@ -35,55 +35,26 @@ In a log that is still being written, the last line may have no line break yet. 
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 4 of 16 timings vary by more than 10%.
 
 | Case | Variant | default |
 |---|---|---|
-| one line, near the end | `for line in file` | 417 ms ±20%, baseline |
-| one line, near the end | `path.read_bytes().find` | 165 ms ±6%, 2.53× faster |
-| one line, near the end | `mmap.find` | 120 ms ±12%, 3.49× faster |
-| one line, near the end | `read 1 MiB at a time, find` | 122 ms ±5%, 3.42× faster |
-| one line, near the end | `grep -m 1 -F` | 79.5 ms ±1%, 5.25× faster |
-| ten texts that start the same | `for line in file` | 1.9 s ±20%, baseline |
-| ten texts that start the same | `for line in file, one pattern for all` | 368 ms ±3%, 5.17× faster |
-| ten texts that start the same | `path.read_bytes().find` | 668 ms ±11%, 2.84× faster |
-| ten texts that start the same | `mmap.find` | 610 ms ±11%, 3.11× faster |
-| ten texts that start the same | `mmap, one pattern for all` | 176 ms ±1%, 10.78× faster |
-| ten texts that start differently | `for line in file` | 1.34 s ±1%, baseline |
-| ten texts that start differently | `for line in file, one pattern for all` | 2.18 s ±10%, 1.63× slower |
-| ten texts that start differently | `path.read_bytes().find` | 651 ms ±8%, 2.05× faster |
-| ten texts that start differently | `mmap.find` | 647 ms ±7%, 2.07× faster |
-| ten texts that start differently | `mmap, one pattern for all` | 1.91 s ±1%, 1.43× slower |
-| one line, near the end, not in the cache | `for line in file` | 333 ms ±2%, baseline |
-| one line, near the end, not in the cache | `path.read_bytes().find` | 179 ms ±7%, 1.86× faster |
-| one line, near the end, not in the cache | `mmap.find` | 128 ms ±5%, 2.60× faster |
-| one line, near the end, not in the cache | `read 1 MiB at a time, find` | 124 ms ±3%, 2.68× faster |
-| one line, near the end, not in the cache | `grep -m 1 -F` | 126 ms ±3%, 2.65× faster |
-
-Peak memory allocated by one call, from `tracemalloc`:
-
-| Case | Variant | default |
-|---|---|---|
-| one line, near the end | `for line in file` | 130 KiB |
-| one line, near the end | `path.read_bytes().find` | 174 MiB |
-| one line, near the end | `mmap.find` | 130 KiB |
-| one line, near the end | `read 1 MiB at a time, find` | 3 MiB |
-| one line, near the end | `grep -m 1 -F` | 366 KiB |
-| ten texts that start the same | `for line in file` | 131 KiB |
-| ten texts that start the same | `for line in file, one pattern for all` | 133 KiB |
-| ten texts that start the same | `path.read_bytes().find` | 174 MiB |
-| ten texts that start the same | `mmap.find` | 131 KiB |
-| ten texts that start the same | `mmap, one pattern for all` | 134 KiB |
-| ten texts that start differently | `for line in file` | 131 KiB |
-| ten texts that start differently | `for line in file, one pattern for all` | 133 KiB |
-| ten texts that start differently | `path.read_bytes().find` | 174 MiB |
-| ten texts that start differently | `mmap.find` | 131 KiB |
-| ten texts that start differently | `mmap, one pattern for all` | 134 KiB |
-| one line, near the end, not in the cache | `for line in file` | 130 KiB |
-| one line, near the end, not in the cache | `path.read_bytes().find` | 174 MiB |
-| one line, near the end, not in the cache | `mmap.find` | 130 KiB |
-| one line, near the end, not in the cache | `read 1 MiB at a time, find` | 3 MiB |
-| one line, near the end, not in the cache | `grep -m 1 -F` | 366 KiB |
+| one text, near the end | `for line in file` | 317 ms ±9%, baseline |
+| one text, near the end | `mmap.find` | 85.1 ms ±11%, 3.73× faster |
+| one text, near the end | `read 1 MiB at a time, find` | 116 ms ±5%, 2.74× faster |
+| one text, near the end | `grep -m 1 -F` | 79 ms ±1%, 4.02× faster |
+| one text, not in the cache | `for line in file` | 400 ms ±11%, baseline |
+| one text, not in the cache | `mmap.find` | 147 ms ±5%, 2.72× faster |
+| ten log words, such as ERROR | `for line in file` | 1.28 s ±2%, baseline |
+| ten log words, such as ERROR | `mmap.find for each` | 611 ms ±6%, 2.09× faster |
+| ten log words, such as ERROR | `mmap, one pattern for all` | 584 ms ±3%, 2.18× faster |
+| ten log words, such as ERROR | `mmap, one pattern for all, google-re2` | 253 ms ±1%, 5.04× faster |
+| ten texts that start the same | `mmap.find for each` | 610 ms ±15%, baseline |
+| ten texts that start the same | `mmap, one pattern for all` | 174 ms ±1%, 3.51× faster |
+| ten texts that start the same | `mmap, one pattern for all, google-re2` | 106 ms ±7%, 5.77× faster |
+| ten texts that start with common letters | `mmap.find for each` | 537 ms ±14%, baseline |
+| ten texts that start with common letters | `mmap, one pattern for all` | 1.98 s ±7%, 3.69× slower |
+| ten texts that start with common letters | `mmap, one pattern for all, google-re2` | 254 ms ±2%, 2.12× faster |
 
 The file has two million lines.
 

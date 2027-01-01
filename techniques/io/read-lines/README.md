@@ -26,17 +26,21 @@ UTF-8 is the default encoding everywhere since Python 3.15, so `encoding="utf-8"
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 9 of 33 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| line by line | `for line in text file` | 1.12 ms ±1%, baseline | 1 ms ±1%, baseline | 1.27 ms ±2%, baseline |
-| line by line | `for line in binary file` | 717 µs ±5%, 1.57× faster | 623 µs ±1%, 1.61× faster | 826 µs ±3%, 1.54× faster |
-| line by line | `text file.readlines()` | 1.37 ms ±2%, 1.22× slower | 1.25 ms ±1%, 1.24× slower | 1.45 ms ±1%, 1.14× slower |
-| line by line | `read_text().splitlines()` | 2.26 ms ±2%, 2.01× slower | 2.16 ms ±1%, 2.15× slower | 2.16 ms ±1%, 1.70× slower |
-| line by line | `mmap.readline()` | 961 µs ±1%, 1.17× faster | 793 µs ±2%, 1.26× faster | 1.1 ms ±16%, within noise |
-| all at once | `path.read_text()` | 563 µs ±3%, baseline | 553 µs ±1%, baseline | 350 µs ±2%, baseline |
-| all at once | `path.read_bytes()` | 124 µs ±4%, 4.54× faster | 124 µs ±2%, 4.45× faster | 130 µs ±5%, 2.70× faster |
+| line by line | `for line in text file` | 1.07 ms ±11%, baseline | 1 ms ±1%, baseline | 1.22 ms ±2%, baseline |
+| line by line | `for line in binary file` | 621 µs ±3%, 1.73× faster | 574 µs ±10%, 1.75× faster | 828 µs ±19%, 1.47× faster |
+| line by line | `text file.readlines()` | 1.34 ms ±14%, within noise | 1.19 ms ±1%, 1.19× slower | 1.44 ms ±8%, 1.18× slower |
+| line by line | `read_text().splitlines()` | 2.28 ms ±3%, 2.12× slower | 2.15 ms ±1%, 2.14× slower | 2.3 ms ±12%, 1.89× slower |
+| line by line | `mmap.readline()` | 871 µs ±1%, 1.23× faster | 741 µs ±8%, 1.36× faster | 1.07 ms ±20%, within noise |
+| one `ü` in each line | `for line in text file` | 1.36 ms ±2%, baseline | 1.24 ms ±2%, baseline | 1.52 ms ±2%, baseline |
+| one `ü` in each line | `for line in binary file` | 612 µs ±2%, 2.22× faster | 574 µs ±8%, 2.17× faster | 850 µs ±27%, 1.79× faster |
+| lines end in `\r\n` | `for line in text file` | 1.78 ms ±3%, baseline | 1.72 ms ±1%, baseline | 1.91 ms ±1%, baseline |
+| lines end in `\r\n` | `for line in binary file` | 630 µs ±1%, 2.82× faster | 557 µs ±1%, 3.10× faster | 768 µs ±1%, 2.49× faster |
+| all at once | `path.read_text()` | 592 µs ±4%, baseline | 563 µs ±2%, baseline | 391 µs ±14%, baseline |
+| all at once | `path.read_bytes()` | 124 µs ±1%, 4.79× faster | 124 µs ±3%, 4.53× faster | 133 µs ±16%, 2.94× faster |
 
 The file has 20,000 lines of about 80 bytes and is in the page cache.
 
