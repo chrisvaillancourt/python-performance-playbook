@@ -7,7 +7,9 @@ How it is made fast:
   properties `time`, `arrival` and `delay` convert it to a datetime or timedelta.
 - Events are tuples with named properties. They are quick to create, and the plain tuples in
   them can be sent between processes with marshal. Hot code unpacks them.
-- Large files are parsed by several processes, which also measure the distances.
+- Large files are parsed in small parts by several processes, which also measure the distances.
+  Meanwhile the main process already simulates the parts that have arrived. This works because
+  the file is roughly in the order of time. If it turns out not to be, the simulation restarts.
 - Only light modules are imported: `_csv` and `_json` are the C parts of csv and json.
 """
 
@@ -17,8 +19,12 @@ import os
 import sys
 from _csv import reader as csv_reader
 from _json import make_scanner
+from bisect import bisect_right
 from collections import Counter, defaultdict
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from io import BufferedReader
+from fcntl import F_SETPIPE_SZ, fcntl
 from heapq import heappop, heappush
 from math import asin, cos, radians, sin, sqrt
 from operator import itemgetter
@@ -36,8 +42,11 @@ ROWS_SHOWN = 10
 # Costs are compared after rounding to 3 decimals. Rounding is slow, and it can only matter for
 # costs that are closer to each other than this.
 ROUNDING_KM = 0.002
-PROCESSES = 4
-MIN_BYTES_PER_PROCESS = 200_000  # starting a process doesn't pay off for less
+PARSERS = 3  # processes that parse, beside the main process that simulates
+BYTES_PER_PART = 300_000
+SIZE_BYTES = 8  # for the size of a message, which is sent before it
+# How much later than the events before it an event may be in the file without a restart.
+EXPECTED_DISORDER = 20 * MINUTE
 
 type Place = tuple[float, float]  # latitude and longitude in degrees
 type Event = Order | StockChange
@@ -381,10 +390,13 @@ class ScannerSettings:
     memo: dict[str, str] = {}
 
 
-def parse_lines(data: bytes, starts: dict[str, Place]) -> tuple[list[tuple], int]:
+def parse_lines(
+    data: bytes, starts: dict[str, Place], shared: dict, routes: dict[Place, Route]
+) -> tuple[list[tuple], int]:
     """Return the fields of the events in the order of their time, and the number of bad lines.
 
-    Equal products, lines, customers and rankings become one object: marshal sends it only once.
+    Equal products, lines and rankings become one object: marshal sends it only once. They are
+    kept in `shared`, and the known routes in `routes`, for the next call.
     """
     text = data.decode()
     if "\r" in text:
@@ -393,8 +405,6 @@ def parse_lines(data: bytes, starts: dict[str, Place]) -> tuple[list[tuple], int
         text += "\n"
     scan = make_scanner(ScannerSettings)
     places = list(starts.values())
-    routes: dict[Place, Route] = {}
-    shared: dict[object, object] = {}
     share = shared.setdefault
     events: list[tuple] = []
     malformed = 0
@@ -451,49 +461,112 @@ def parse_lines(data: bytes, starts: dict[str, Place]) -> tuple[list[tuple], int
     return events, malformed
 
 
-def split_lines(data: bytes, count: int) -> list[bytes]:
+def split_lines(data: bytes) -> list[bytes]:
     """Split the data after line ends into parts of about the same size."""
     parts = []
     begin = 0
-    for number in range(1, count + 1):
-        end = data.find(b"\n", max(begin, len(data) * number // count - 1)) + 1 or len(data)
+    while begin < len(data):
+        end = data.find(b"\n", begin + BYTES_PER_PART) + 1 or len(data)
         parts.append(data[begin:end])
         begin = end
     return parts
 
 
-def read_events(path: str, warehouses: dict[str, Warehouse]) -> tuple[list[Event], int]:
-    """Return the events in the order of their time, and the number of malformed lines."""
-    with open(path, "rb") as file:
-        data = file.read()
-    starts = {warehouse.id: warehouse.place for warehouse in warehouses.values()}
-    count = max(1, min(PROCESSES, len(data) // MIN_BYTES_PER_PROCESS))
-    own_part, *other_parts = split_lines(data, count)
-    pipes = []
-    for part in other_parts:
-        receiver, sender = os.pipe()
-        process = os.fork()
-        if process == 0:  # the new process, which must never return from here
-            try:
-                with open(sender, "wb", 0) as pipe:
-                    marshal.dump(parse_lines(part, starts), pipe)
-            except BaseException:
-                sys.excepthook(*sys.exc_info())
-                os._exit(1)
-            os._exit(0)
-        os.close(sender)
-        pipes.append((process, receiver))
-    events, malformed = parse_lines(own_part, starts)
-    for process, receiver in pipes:
-        with open(receiver, "rb") as pipe:
-            result = pipe.read()
+def parse_parts(parts: list[bytes], starts: dict[str, Place]) -> Iterator[tuple[list[tuple], int]]:
+    """Return what parse_lines returns for each part, in their order."""
+    shared: dict[object, object] = {}
+    routes: dict[Place, Route] = {}
+    for part in parts:
+        yield parse_lines(part, starts, shared, routes)
+
+
+def start_parser(parts: list[bytes], starts: dict[str, Place]) -> tuple[int, BufferedReader]:
+    """Return the id of a new process that parses the parts, and the pipe with its results."""
+    receiver, sender = os.pipe()
+    process = os.fork()
+    if process == 0:  # the new process, which must never return from here
+        try:
+            os.close(receiver)
+            with open(sender, "wb") as pipe:
+                for result in parse_parts(parts, starts):
+                    message = marshal.dumps(result)
+                    pipe.write(len(message).to_bytes(SIZE_BYTES))
+                    pipe.write(message)
+        except BaseException:
+            sys.excepthook(*sys.exc_info())
+            os._exit(1)
+        os._exit(0)
+    os.close(sender)
+    fcntl(receiver, F_SETPIPE_SZ, 1 << 20)  # so that the parser rarely has to wait
+    return process, open(receiver, "rb")
+
+
+def parse_in_parallel(
+    parts: list[bytes], starts: dict[str, Place]
+) -> Iterator[tuple[list[tuple], int]]:
+    """Do the same as parse_parts, in other processes that take turns."""
+    parsers = [start_parser(parts[number::PARSERS], starts) for number in range(PARSERS)]
+    for number in range(len(parts)):
+        pipe = parsers[number % PARSERS][1]
+        size = int.from_bytes(pipe.read(SIZE_BYTES))
+        yield marshal.loads(pipe.read(size))  # much faster than marshal.load
+    for process, _ in parsers:
         if os.waitpid(process, 0)[1] != 0:
             sys.exit("A process that reads the events has failed.")
-        more_events, more_malformed = marshal.loads(result)
-        events += more_events
-        malformed += more_malformed
+
+
+def read_events(
+    path: str, warehouses: dict[str, Warehouse], preview: Callable[[list[Event]], None] | None = None
+) -> tuple[list[Event], int]:
+    """Return the events in the order of their time, and the number of malformed lines.
+
+    Each part of the file is passed to `preview` as soon as it is parsed.
+    """
+    with open(path, "rb") as file:
+        parts = split_lines(file.read())
+    starts = {warehouse.id: warehouse.place for warehouse in warehouses.values()}
+    parse = parse_in_parallel if len(parts) >= PARSERS else parse_parts
+    events: list[Event] = []
+    malformed = 0
+    for rows, bad_lines in parse(parts, starts):
+        part = [new_tuple(Order if len(row) == 7 else StockChange, row) for row in rows]
+        events += part
+        malformed += bad_lines
+        if preview:
+            preview(part)
     events.sort(key=itemgetter(0))  # stable, so that events of the same time stay in their order
-    return [new_tuple(Order if len(e) == 7 else StockChange, e) for e in events], malformed
+    return events, malformed
+
+
+class EarlyReplay:
+    """Simulates events before all of them are known, as long as none arrives too late."""
+
+    def __init__(self, simulation: Simulation) -> None:
+        self.simulation = simulation
+        self.pending: list[Event] = []  # in the order of their time
+        self.handled_until = LONG_AGO
+        self.failed = False
+
+    def add(self, events: list[Event]) -> None:
+        """Take the next events of the file, sorted by time, and handle those that are due."""
+        if self.failed or not events:
+            return
+        if events[0][0] < self.handled_until:
+            self.failed = True
+            return
+        pending = self.pending
+        pending += events
+        pending.sort(key=itemgetter(0))
+        due = bisect_right(pending, pending[-1][0] - EXPECTED_DISORDER, key=itemgetter(0))
+        if due:
+            self.handled_until = pending[due - 1][0]
+            self.pending = pending[due:]
+            self.handle(pending[:due])
+
+    def handle(self, events: list[Event]) -> None:
+        handle = self.simulation.handle
+        for event in events:
+            handle(event)
 
 
 def read_rows(path: str) -> tuple[dict[str, int], list[list[str]]]:
@@ -586,10 +659,15 @@ def main() -> None:
     gc.disable()  # There are many objects, but no cycles worth collecting.
     folder = sys.argv[1]
     simulation = Simulation(read_warehouses(folder))
-    events, malformed = read_events(f"{folder}/events.jsonl", simulation.warehouses)
-    handle = simulation.handle
-    for event in events:
-        handle(event)
+    replay = EarlyReplay(simulation)
+    events, malformed = read_events(
+        f"{folder}/events.jsonl", simulation.warehouses, preview=replay.add
+    )
+    if replay.failed:
+        simulation = Simulation(read_warehouses(folder))
+        EarlyReplay(simulation).handle(events)
+    else:
+        replay.handle(replay.pending)
     report = [f"Events: {len(events)}, and {malformed} malformed", *describe_orders(simulation)]
     report += describe_warehouses(simulation) + describe_hours(simulation.movements)
     print("\n".join(report), flush=True)
