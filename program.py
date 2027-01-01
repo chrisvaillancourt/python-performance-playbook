@@ -17,6 +17,8 @@ import unicodedata
 from _json import make_scanner  # The C scanner of json, without the import of json and re.
 from collections import Counter, defaultdict, namedtuple
 from datetime import date
+from itertools import compress
+from operator import add
 
 STOPWORDS = frozenset(
     """a about all also an and are as at be been but by can could do for from had has have he her
@@ -139,7 +141,8 @@ class Index:
         self.lengths: list[int] = []
         self.postings: dict[str, dict[int, int]] = defaultdict(dict)
         self.document_counts: Counter[str] = Counter()  # In how many documents each term is
-        self.year_terms: dict[str, list[str]] = defaultdict(list)
+        self.text_terms: list[list[str | None]] = []  # Without the title, with None for stop words
+        self.year_terms: dict[str, list[str | None]] = defaultdict(list)  # The same for each year
         # About the whole collection
         self.size = 0
         self.average_length = 0.0
@@ -152,8 +155,9 @@ class Index:
     def add(self, document: Document, wanted: frozenset[str] | None) -> None:
         """Add a document, with postings for the wanted terms only, or for all if that is None."""
         number = len(self.documents)
-        text_terms = extract_terms(document.text)
+        text_terms = extract_all_terms(document.text.split(" "))
         frequencies = Counter(text_terms)
+        length = len(text_terms) - frequencies.pop(None, 0)
         title_terms = extract_terms(document.title)
         for term in title_terms:
             frequencies[term] += TITLE_WEIGHT
@@ -163,7 +167,8 @@ class Index:
         self.documents.append(document)
         self.days.append(document.date.toordinal() if document.date else 0)
         self.year_terms[str(document.date.year) if document.date else "no date"] += text_terms
-        self.lengths.append(len(text_terms) + TITLE_WEIGHT * len(title_terms))
+        self.text_terms.append(text_terms)
+        self.lengths.append(length + TITLE_WEIGHT * len(title_terms))
 
     def describe_collection(self, team: Team, wanted: frozenset[str] | None) -> None:
         """Set the fields about the collection, which the scores depend on."""
@@ -266,7 +271,7 @@ class TokenTerms(dict):
         self.irregular: set[str] = set()
 
     def __missing__(self, token: str) -> str | tuple[str | None, ...] | None:
-        word = token.strip(".,!?")
+        word = token if token.isalnum() else token.strip(".,!?")
         if word.isalnum():
             term = to_term(word)
         else:
@@ -447,11 +452,13 @@ def match_documents(index: Index, query: Query) -> dict[int, float]:
     scores: dict[int, float] = {}
     for term in query.terms:
         added = index.score_term(term)
-        both = scores.keys() & added.keys() if scores else ()
-        merged = scores | added if scores else added
-        for number in both:
-            merged[number] = scores[number] + added[number]
-        scores = merged
+        if scores:
+            both = scores.keys() & added.keys()
+            sums = map(add, map(scores.__getitem__, both), map(added.__getitem__, both))
+            scores = scores | added
+            scores.update(zip(both, sums, strict=True))
+        else:
+            scores = added
     days = index.days
     if query.earliest:
         scores = {n: score for n, score in scores.items() if days[n] >= query.earliest}
@@ -483,46 +490,69 @@ def search(
     return [(documents[number], -score) for score, _, _, number in ranked[:limit]]
 
 
-def find_best_window(terms: list[str | None], hits: list[int], wanted: set[str]) -> int:
+def find_best_window(terms: list[str | None], hits: list[int]) -> int:
     """Return the first word of the excerpt with the most different, then the most, wanted terms.
 
     The hits are the positions of all wanted terms.
     """
     best_start, best_quality = 0, (0, 0)
     last_start = max(0, len(terms) - EXCERPT_WORDS)
+    hit_terms = [terms[position] for position in hits]
+    first = end = 0  # The window holds the hits from first up to, but without, end.
     for position in hits:
         start = min(max(0, position - LEAD_WORDS), last_start)
-        found = [term for term in terms[start : start + EXCERPT_WORDS] if term in wanted]
-        quality = (len(set(found)), len(found))
-        if quality > best_quality:
-            best_start, best_quality = start, quality
+        while hits[first] < start:
+            first += 1
+        while end < len(hits) and hits[end] < start + EXCERPT_WORDS:
+            end += 1
+        if end - first >= best_quality[0]:  # Otherwise it can't have as many different terms.
+            quality = (len(set(hit_terms[first:end])), end - first)
+            if quality > best_quality:
+                best_start, best_quality = start, quality
     return best_start
 
 
-def make_excerpt(text: str, wanted: set[str]) -> str:
-    """Return the best part of a cleaned text, with the wanted words in square brackets."""
+def make_excerpt(text: str, wanted: set[str], terms: list[str | None] | None = None) -> str:
+    """Return the best part of a cleaned text, with the wanted words in square brackets.
+
+    The result of extract_all_terms can be passed as terms, if it is there already.
+    """
     tokens = text.split(" ")
-    terms = extract_all_terms(tokens)
+    if terms is None:
+        terms = extract_all_terms(tokens)
     if not terms:
         return "(no words)"
-    hits = [position for position, term in enumerate(terms) if term in wanted]
-    start = find_best_window(terms, hits, wanted)
+    hits = list(compress(range(len(terms)), map(wanted.__contains__, terms)))
+    start = find_best_window(terms, hits)
     stop = min(start + EXCERPT_WORDS, len(terms))
+    shown_hits = [hit - start for hit in hits if start <= hit < stop]
     if has_irregular(tokens):
         words = find_words(text)[start:stop]
-    else:
-        # Each token holds one word, so the window is enough to find the words in.
-        text = " ".join(tokens[start:stop])
-        words = find_words(text)
-    pieces: list[str] = []
-    position = words[0][0]
-    for hit in hits:
-        if start <= hit < stop:
-            word_start, word_end = words[hit - start]
+        pieces: list[str] = []
+        position = words[0][0]
+        for hit in shown_hits:
+            word_start, word_end = words[hit]
             pieces += text[position:word_start], "[", text[word_start:word_end], "]"
             position = word_end
-    pieces.append(text[position : words[-1][1]])
-    return ("… " if start > 0 else "") + "".join(pieces) + (" …" if stop < len(terms) else "")
+        pieces.append(text[position : words[-1][1]])
+        excerpt = "".join(pieces)
+    else:  # Each token holds one word, so only the tokens that change have to be looked at.
+        shown = tokens[start:stop]
+        for hit in shown_hits:
+            token = shown[hit]
+            if token.isalnum():
+                shown[hit] = f"[{token}]"
+            else:
+                [(word_start, word_end)] = find_words(token)
+                shown[hit] = f"{token[:word_start]}[{token[word_start:word_end]}]{token[word_end:]}"
+        # Cut off the punctuation at the ends, but not the brackets.
+        excerpt = " ".join(shown)
+        first_token, last_token = tokens[start], tokens[stop - 1]
+        if not first_token.isalnum():
+            excerpt = excerpt[find_words(first_token)[0][0] :]
+        if not last_token.isalnum():
+            excerpt = excerpt[: len(excerpt) - len(last_token) + find_words(last_token)[0][1]]
+    return ("… " if start > 0 else "") + excerpt + (" …" if stop < len(terms) else "")
 
 
 def read_queries(path: str, team: Team) -> tuple[list[Query], int]:
@@ -608,13 +638,13 @@ def choose_results(parts: list[list[tuple[int, list[tuple]]]]) -> list[tuple[int
     ]
 
 
-def describe_result(rank: int, document: Document, score: float, wanted: set[str]) -> str:
+def describe_result(rank: int, document: Document, score: float, excerpt: str) -> str:
     """Return the two lines of the report for one result."""
     title, author = document.title or "(untitled)", document.author or "(unknown)"
     day = document.date.isoformat() if document.date else "no date"
     return (
         f"  {rank}. {score:.4f} {document.id} | {title} | {author} | {day}\n"
-        f"     {make_excerpt(document.text, wanted)}"
+        f"     {excerpt}"
     )
 
 
@@ -628,6 +658,8 @@ def write_report(folder: str, team: Team) -> str | None:
     index, left_out = build_index(os.path.join(folder, "documents"), team, wanted)
 
     tables = {year: Counter(terms) for year, terms in index.year_terms.items()}
+    for table in tables.values():
+        del table[None]  # The stop words. A Counter ignores this if there are none.
     top = TopCounts(
         tables | {DOCUMENTS: index.document_counts},
         defaultdict(lambda: TERMS_PER_YEAR, {DOCUMENTS: TABLE_ROWS}),
@@ -660,11 +692,17 @@ def write_report(folder: str, team: Team) -> str | None:
 
     # Describe the chosen results that are in this part.
     results = []
+    terms_by_id = {
+        document.id: terms
+        for document, terms in zip(index.documents, index.text_terms, strict=True)
+    }
     for query, matches, (_, best) in zip(queries, found, chosen, strict=True):
+        query_terms = set(query.terms)
         for rank, (_, _, _, part, place) in enumerate(best, start=1):
             if part == team.number:
                 document, score = matches[place]
-                results.append(describe_result(rank, document, score, set(query.terms)))
+                excerpt = make_excerpt(document.text, query_terms, terms_by_id[document.id])
+                results.append(describe_result(rank, document, score, excerpt))
     candidates = team.combine(top.name_candidates(minimums, team.size), merge_candidates)
 
     parts = team.collect(
@@ -673,7 +711,7 @@ def write_report(folder: str, team: Team) -> str | None:
             dict(left_out),
             list(index.document_counts),
             dict(Counter([document.author for document in index.documents if document.author])),
-            {year: len(terms) for year, terms in index.year_terms.items()},
+            {year: table.total() for year, table in tables.items()},
             top.count_candidates(candidates),
         )
     )
