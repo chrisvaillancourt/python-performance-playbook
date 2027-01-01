@@ -125,7 +125,9 @@ def to_microseconds(time: datetime) -> int:
 
 def distance_km(start: Place, end: Place) -> float:
     """Return the length of the great circle between two places."""
-    phi1, lambda1, phi2, lambda2 = map(radians, (*start, *end))
+    (latitude1, longitude1), (latitude2, longitude2) = start, end
+    phi1, phi2 = radians(latitude1), radians(latitude2)
+    lambda1, lambda2 = radians(longitude1), radians(longitude2)
     half_phi, half_lambda = (phi2 - phi1) / 2, (lambda2 - lambda1) / 2
     a = sin(half_phi) ** 2 + cos(phi1) * cos(phi2) * sin(half_lambda) ** 2
     return 2 * EARTH_RADIUS_KM * asin(sqrt(a))

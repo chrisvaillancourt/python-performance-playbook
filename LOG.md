@@ -14,3 +14,8 @@ Times are the median of 10 runs of the whole program, with `uv run`. The origina
 | The plan of an order is a field of its named tuple, not an attribute; stock read with `get` | 50,000 attribute dictionaries less | 0.289 | 0.272 | yes |
 | The parsers start before stock.csv is read; no import of `signal`; customer names interned | They were idle while the main process read the stock | 0.273 | 0.258 | yes. Parts of 250 kB: 0.260, no |
 | Options `-I -S` in RUN.txt | `site` is not needed | see above | about -3 ms | yes |
+| Small things: fewer attribute reads and unpackings in `ship` and `handle`, `os.read` of a whole pipe at once | Called 50,000 times | 0.263 | 0.262 | no: noise |
+| `PYTHONMALLOC=malloc` with `GLIBC_TUNABLES` for huge pages | Fewer page faults (1,500, not 8,000) | | | no: the CPU time stayed the same |
+| Distances sent as packed doubles, unpacked one by one | 400,000 floats less to make | 0.263 | 0.265 | no |
+| First parts of 100 kB, then 400 kB; or 100, 200, then 400 kB | The simulation waited 15 ms for the first parts | 0.264 | 0.265 to 0.270 | no: it waited later instead |
+| `distance_km` without unpacking and `map` | The parsers spend a third of their time on routes, which take 3.1 µs in place of 4.0 | 0.262 and 0.271 | 0.262 and 0.261 | yes |
