@@ -18,3 +18,6 @@ Times are the median (and minimum) of several runs of the whole program on data/
 - Flush the pipe after each part: 242 -> 241 ms (238). Kept, as the first parts arrive at once.
 - Look up the rules of the service instead of repeating the numbers, as it's easier to maintain: simulation alone 117 -> 121 ms. Dividing the integer backlog by 60e6 was slower, too: not kept.
 - Times as floats (exact here) instead of big integers: 245 -> 235 ms (231), simulation 110 ms. Kept.
+- RUN.txt with PYTHON_JIT=1 and -S: 232 -> 226 ms (224), compared in turns. Kept. PYTHONMALLOC=mimalloc and PYTHON_PYMALLOC_HUGEPAGES=1 on top: 225 and 226 ms, no clear gain. Not kept.
+- Distance formula written out in find_route: would save 7 of 110 ms in each parser, but the program would no longer use distance_km. Not kept.
+- Each warehouse adds up its movements when they are booked, instead of a loop over all movements at the end; late orders with a comprehension: 229 -> 225 ms (220), in turns. Kept.

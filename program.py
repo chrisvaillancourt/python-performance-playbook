@@ -74,7 +74,9 @@ class Service:
 
     __slots__ = ("km_per_backlog_minute", "patience", "promise", "units_left")
 
-    def __init__(self, promise: float, patience: float, km_per_backlog_minute: float, units_left: int):
+    def __init__(
+        self, promise: float, patience: float, km_per_backlog_minute: float, units_left: int
+    ) -> None:
         self.promise = promise  # ticks from the order to its arrival
         self.patience = patience  # how many ticks an order waits for missing units
         self.km_per_backlog_minute = km_per_backlog_minute  # detour to avoid a minute of backlog
@@ -170,7 +172,10 @@ class WaitingOrder:
 
 
 class Warehouse:
-    __slots__ = ("busy_until", "free", "id", "place", "position", "seconds_per_line", "waiting", "wanted")
+    __slots__ = (
+        "busy_until", "free", "id", "moved", "place", "position", "seconds_per_line", "waiting",
+        "wanted",
+    )  # fmt: skip
 
     def __init__(
         self, id: str, place: Place, seconds_per_line: int, stock: Counter[str] | None = None
@@ -181,6 +186,7 @@ class Warehouse:
         self.position = 0  # in the routes of the orders, set by Simulation
         self.busy_until = LONG_AGO  # in ticks
         self.free: dict[str, int] = defaultdict(int, stock or ())  # units that aren't reserved
+        self.moved = dict.fromkeys((*CHANGE_KINDS, "shipment"), 0)  # the sum of all movements
         self.waiting: dict[str, WaitingOrder] = {}  # by order id, the longest waiting first
         self.wanted: dict[str, dict[str, WaitingOrder]] = {}  # the same for each missing product
 
@@ -290,9 +296,12 @@ class Simulation:
         warehouse_id = warehouse.id
         free = warehouse.free
         add_movement = self.movements.append
+        units = 0
         for sku, quantity in lines:
             free[sku] -= quantity
+            units += quantity
             add_movement(new_tuple(StockChange, (now, "shipment", warehouse_id, sku, -quantity)))
+        warehouse.moved["shipment"] -= units
         start = warehouse.busy_until
         if start < now:
             start = now
@@ -364,9 +373,11 @@ class Simulation:
         free = warehouse.free
         units = free[sku] + quantity
         if units < 0:
-            change = new_tuple(StockChange, (now, kind, warehouse_id, sku, quantity - units))
+            quantity -= units
+            change = new_tuple(StockChange, (now, kind, warehouse_id, sku, quantity))
             units = 0
         free[sku] = units
+        warehouse.moved[kind] += quantity
         self.movements.append(change)
         if sku in warehouse.wanted:
             self.serve_waiting(warehouse, sku, now)
@@ -536,7 +547,9 @@ def parse_in_parallel(
 
 
 def read_events(
-    path: str, warehouses: dict[str, Warehouse], preview: Callable[[list[Event]], None] | None = None
+    path: str,
+    warehouses: dict[str, Warehouse],
+    preview: Callable[[list[Event]], None] | None = None,
 ) -> tuple[list[Event], int]:
     """Return the events in the order of their time, and the number of malformed lines.
 
@@ -621,12 +634,13 @@ def read_warehouses(folder: str) -> dict[str, Warehouse]:
 
 
 def describe_orders(simulation: Simulation) -> list[str]:
-    late = []
-    for shipment in simulation.shipments:
-        order, _, arrival = shipment
-        delay = arrival - order[0] - (EXPRESS if order[4] else STANDARD).promise
-        if delay > 0:
-            late.append((-delay, order[1], shipment))
+    promises = STANDARD.promise, EXPRESS.promise  # by the field is_express
+    late = [
+        (order[0] + promises[order[4]] - arrival, order[1], shipment)
+        for shipment in simulation.shipments
+        for order, _, arrival in (shipment,)
+        if arrival - order[0] > promises[order[4]]
+    ]
     late.sort(key=itemgetter(0, 1))
     waiting = sum(len(warehouse.waiting) for warehouse in simulation.warehouses.values())
     lines = [
@@ -653,14 +667,9 @@ def describe_warehouses(simulation: Simulation) -> list[str]:
     minutes: dict[str, list[float]] = {name: [] for name in simulation.warehouses}
     for order, warehouse_id, arrival in simulation.shipments:
         minutes[warehouse_id].append((arrival - order[0]) / MINUTE)
-    units: dict[str, dict[str, int]] = {
-        kind: dict.fromkeys(simulation.warehouses, 0) for kind in (*CHANGE_KINDS, "shipment")
-    }
-    for _, kind, warehouse_id, _, quantity in simulation.movements:
-        units[kind][warehouse_id] += quantity
     lines = ["Warehouses"]
     for warehouse_id, warehouse in sorted(simulation.warehouses.items()):
-        moved = ", ".join(f"{kind} {moves[warehouse_id]:+}" for kind, moves in units.items())
+        moved = ", ".join(f"{kind} {units:+}" for kind, units in warehouse.moved.items())
         durations = minutes[warehouse_id]
         typical = f"{median(durations):.0f} min" if durations else "-"
         lines.append(f"  {warehouse_id}: {len(durations)} orders, median {typical}")
