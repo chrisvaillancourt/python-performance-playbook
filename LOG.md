@@ -10,3 +10,4 @@ Times are the median of 10-20 runs of the whole command including `uv run`; `pyt
 8. Sets of documents as integer bit masks and a ranked list for each term, so that only documents with several terms are scored one by one: 172 -> 175 ms, not kept.
 9. Excerpts cut from the raw text, with only their own whitespace put into order, and no search for empty terms in each text: 177 -> 168 ms, kept.
 10. Endings looked up by last letter and a short way for words that are folded already: 167 -> 162 ms, kept.
+11. bisect and operator replaced by their C modules, flat tuples for merging the best matches: 163 -> 161 ms, kept.

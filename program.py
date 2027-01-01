@@ -17,13 +17,14 @@ import os
 import sys
 import unicodedata
 
-# These are the C parts of `json` and `collections.Counter`, without the slow imports around them.
+# These are the C parts of `bisect`, `collections.Counter`, `json` and `operator`, without the slow
+# imports around them.
+from _bisect import bisect_left
 from _collections import _count_elements as count_elements
 from _json import make_scanner
-from bisect import bisect_left
+from _operator import itemgetter
 from datetime import date
 from itertools import groupby
-from operator import itemgetter
 
 lazy from collections.abc import Iterator, Sequence
 lazy from pathlib import Path
@@ -632,7 +633,13 @@ def answer_queries(index: Index, queries: list[Query], team: Team) -> list[str]:
     found: list[Matches] = [search(index, query, RESULTS_PER_QUERY) for query in queries]
     parts = team.gather(
         [
-            (matches.total, [(-score, tie_breaker(document)) for document, score in matches])
+            (
+                matches.total,
+                [
+                    (-score, *tie_breaker(document), team.rank, position)
+                    for position, (document, score) in enumerate(matches)
+                ],
+            )
             for matches in found
         ]
     )
@@ -643,13 +650,9 @@ def answer_queries(index: Index, queries: list[Query], team: Team) -> list[str]:
         query = queries[query_number]
         total = sum(result[0] for result in results)
         lines.append(f"{query.id}: {query.text} ({total} matches)")
-        candidates = [
-            (*key, member, position)
-            for member, (_, matches) in enumerate(results)
-            for position, key in enumerate(matches)
-        ]
-        candidates.sort()
-        for place, (score, _, member, position) in enumerate(candidates[:RESULTS_PER_QUERY], 1):
+        candidates = sorted([match for _, matches in results for match in matches])
+        for place, match in enumerate(candidates[:RESULTS_PER_QUERY], 1):
+            score, _, _, member, position = match
             selected[member].append((query_number, position))
             places[member].append(len(lines))
             lines += f"  {place}. {-score:.4f} ", "     "
