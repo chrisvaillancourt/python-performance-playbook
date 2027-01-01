@@ -49,34 +49,34 @@ LEAD_WORDS = 4
 PROCESSES = 4
 REQUESTS = 3  # that each process gets, see work_on_part
 # The main process also reads the queries and combines the results, so it gets fewer documents.
-MAIN_SHARE = 0.19
+MAIN_SHARE = 0.25
 # Smaller collections aren't worth starting processes for.
 MIN_BYTES_TO_SPLIT = 150_000
 
 
 class Document:
-    """A document. The text is kept as its tokens, which are what stands between two spaces."""
+    """A document. Only `text` has single spaces, `raw_text` can have any whitespace."""
 
-    __slots__ = ("id", "title", "author", "date", "tokens")
+    __slots__ = ("id", "title", "author", "date", "raw_text")
 
     def __init__(self, id: str, title: str, author: str, date: date | None, text: str) -> None:
         self.id = id
         self.title = title
         self.author = author
         self.date = date
-        self.tokens = text.split()
+        self.raw_text = text
 
     @property
     def text(self) -> str:
-        return " ".join(self.tokens)
+        return " ".join(self.raw_text.split())
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Document):
             return NotImplemented
-        return all(getattr(self, name) == getattr(other, name) for name in self.__slots__)
+        return repr(self) == repr(other)
 
     def __repr__(self) -> str:
-        return f"Document({', '.join(repr(getattr(self, name)) for name in self.__slots__)})"
+        return f"Document{self.id, self.title, self.author, self.date, self.text}"
 
 
 class Query:
@@ -126,7 +126,7 @@ class Index:
 
     def add(self, document: Document) -> None:
         number = len(self.documents)
-        token_terms = list(map(TOKEN_TERMS.__getitem__, document.tokens))
+        token_terms = list(map(TOKEN_TERMS.__getitem__, document.raw_text.split()))
         terms = flatten_terms(token_terms)
         day = document.date
         self.year_counts[str(day.year) if day else "no date"].update(terms)
@@ -218,19 +218,20 @@ class TokenTerms(dict):
         self.irregular: set[TokenTerm] = set()
 
     def __missing__(self, token: str) -> TokenTerm:
-        value: TokenTerm
+        # The two usual cases share the value of a simpler token: "Word." -> "Word" -> "word".
         if token.isalnum():
-            # Look up the form in lower case, because many words occur in both forms.
             lower = token.lower() if token.isascii() else token
-            value = to_term(token) if lower == token else self[lower]
-        elif bare := token.rstrip(".,?!"):
-            if bare != token:
-                value = self[bare]
-            else:
-                words = WORD.findall(token)
-                value = to_term(words[0]) if len(words) == 1 else tuple(map(to_term, words)) or ""
+            if lower != token:
+                value = self[token] = self[lower]
+                return value
+            value = to_term(token)
         else:
-            value = ""
+            bare = token.rstrip(".,?!")
+            if bare and bare != token:
+                value = self[token] = self[bare]
+                return value
+            words = WORD.findall(token)
+            value = to_term(words[0]) if len(words) == 1 else tuple(map(to_term, words)) or ""
         if value == "" and WORD.search(token):  # a word of nothing but accents
             value = ("",)
         if value == "" or type(value) is tuple:
@@ -282,14 +283,15 @@ def parse_day(value: object) -> int | None:
 
 def parse_document(record: dict[str, Any]) -> Document | None:
     get = record.get
+    text = compose(get("text"))
     document = Document(
         clean(get("id")),
         clean(get("title")),
         clean(get("author")),
         parse_date(get("date")),
-        compose(get("text")),
+        text,
     )
-    return document if document.id and document.tokens else None
+    return document if document.id and text and not text.isspace() else None
 
 
 def parse_query(record: dict[str, Any]) -> Query | None:
@@ -443,28 +445,27 @@ def find_best_window(terms: list[str | None], wanted: set[str]) -> int:
 
 
 def make_excerpt(
-    text: str | list[str], wanted: set[str], terms: list[TokenTerm] | None = None
+    text: str, wanted: set[str], terms: list[TokenTerm] | None = None
 ) -> str:
     """Return the best part of the text on one line, with the wanted words in square brackets.
 
-    The text can also be given as its tokens, with the values that TOKEN_TERMS has for them.
+    If the values that TOKEN_TERMS has for the tokens of the text are known, they can be given.
     """
-    tokens = text.split() if isinstance(text, str) else text
     if terms is None:
-        terms = list(map(TOKEN_TERMS.__getitem__, tokens))
-    separator = " "
+        terms = list(map(TOKEN_TERMS.__getitem__, text.split()))
+    tokens = None
     if TOKEN_TERMS.irregular and not TOKEN_TERMS.irregular.isdisjoint(terms):
         # Some tokens don't hold exactly one word. Cut the text so that each piece does.
-        text = " ".join(tokens)
+        text = " ".join(text.split())
         ends = [word.end() for word in WORD.finditer(text)]
         if not ends:
             return "(no words)"
         tokens = [text[start:end] for start, end in zip([0, *ends], ends)]
         terms = [to_term(WORD.search(token).group()) for token in tokens]
-        separator = ""
     start = find_best_window(terms, wanted)
-    stop = min(start + EXCERPT_WORDS, len(tokens))
-    pieces = tokens[start:stop]
+    stop = min(start + EXCERPT_WORDS, len(terms))
+    # Without irregular tokens, split the text only as far as necessary.
+    pieces = (tokens or text.split(None, stop))[start:stop]
     # Leave out the punctuation at either end, the later end first.
     if not pieces[-1].isalnum():
         pieces[-1] = pieces[-1][: WORD.search(pieces[-1]).end()]
@@ -474,7 +475,7 @@ def make_excerpt(
         if term in wanted:
             piece = pieces[place]
             pieces[place] = f"[{piece}]" if piece.isalnum() else WORD.sub(r"[\g<0>]", piece)
-    return ("… " if start > 0 else "") + separator.join(pieces) + (" …" if stop < len(terms) else "")
+    return ("… " if start > 0 else "") + ("" if tokens else " ").join(pieces) + (" …" if stop < len(terms) else "")
 
 
 def describe_match(index: Index, number: int, wanted: set[str]) -> tuple[str, str]:
@@ -484,14 +485,14 @@ def describe_match(index: Index, number: int, wanted: set[str]) -> tuple[str, st
     day = document.date.isoformat() if document.date else "no date"
     return (
         f"{document.id} | {title} | {author} | {day}",
-        f"     {make_excerpt(document.tokens, wanted, index.token_terms[number])}",
+        f"     {make_excerpt(document.raw_text, wanted, index.token_terms[number])}",
     )
 
 
 def most_common(counts: dict[str, int], limit: int) -> list[tuple[str, int]]:
     """Return the highest counts, with equal counts in alphabetical order."""
     if len(counts) > limit:
-        lowest = sorted(counts.values())[-limit]
+        lowest = nlargest(limit, counts.values())[-1]
         counts = {name: n for name, n in counts.items() if n >= lowest}
     return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:limit]
 

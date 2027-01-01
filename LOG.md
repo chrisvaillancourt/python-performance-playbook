@@ -6,3 +6,9 @@ Times are medians of the whole program on data/ (15 runs or more, one at a time)
 - Kept the tokens of each text and their terms for the excerpts instead of splitting again, a shorter path for unknown tokens, merging score dicts with `|`: 203 -> 184 ms. Kept (the merge itself brought nothing).
 - Merging scores by copying the larger dict and looping over the smaller one, finding matches for the excerpt with itertools.compress, one check for irregular tokens: 184 -> 174 ms. Kept.
 - No regular expression for tokens of only letters in excerpts, heapq.nlargest instead of a full sort to find the 5th best score: 174 -> 167 ms. Kept.
+- Kept no tokens after indexing a document; the excerpt splits the raw text again as far as needed: 167 -> 169 ms (noise). Kept, because it needs less memory.
+- Shorter path for tokens that only differ by capital or punctuation from a known one, nlargest for the terms per year: 169 -> 170 ms (noise, first times 166). Kept.
+- Share of the main process 0.19 -> 0.25, so that all processes finish indexing together (0.21: 166, 0.23: 163, 0.28: 168): 170 -> 161 ms. Kept.
+- JIT (PYTHON_JIT=1): 167 ms where the default had 166-170. Not kept.
+- PYTHON_PYMALLOC_HUGEPAGES=1: 160.4 against 161.9 ms in turns, and nothing together with -I -S. Not kept.
+- Options -I -S (no site module): 161.9 -> 159.4 ms. Kept in RUN.txt.
