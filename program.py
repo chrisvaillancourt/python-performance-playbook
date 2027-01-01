@@ -52,12 +52,12 @@ class Document:
         self.author = author
         self.date = date
         self.text = text
-        # The entry of TOKEN_TERMS for each token of the text
-        self.token_terms = list(map(TOKEN_TERMS.__getitem__, text.split(" ")))
+        self.token_terms: list = []  # the entry of TOKEN_TERMS for each token of the text
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Document) and all(
-            getattr(self, name) == getattr(other, name) for name in self.__slots__
+            getattr(self, name) == getattr(other, name)
+            for name in ("id", "title", "author", "date", "text")
         )
 
     __hash__ = None
@@ -176,6 +176,7 @@ class Index:
         # Filled by search:
         self.term_scores: dict[str, tuple[float, dict[int, float]]] = {}
         self.length_factors: list[float] = []
+        self.by_author: dict[str, set[int]] = {}  # the documents of each folded name
 
     def add(self, document: Document) -> None:
         number = len(self.documents)
@@ -216,11 +217,10 @@ def fold(text: str) -> str:
 
 
 def stem(word: str) -> str:
-    if word.endswith(ANY_ENDING):
-        length = len(word)
-        for ending, replacement, shortest in ENDING_RULES:
-            if length >= shortest and word.endswith(ending):
-                return word.removesuffix(ending) + replacement
+    length = len(word)
+    for ending, replacement, shortest in ENDING_RULES:
+        if length >= shortest and word.endswith(ending):
+            return word.removesuffix(ending) + replacement
     return word
 
 
@@ -228,8 +228,12 @@ class WordTerms(dict):
     """The form under which each word is indexed, or None for a stop word."""
 
     def __missing__(self, word: str) -> str | None:
-        folded = fold(word)
-        term = self[word] = None if folded in STOPWORDS else stem(folded)
+        folded = word.lower() if word.isascii() else fold(word)
+        if folded in STOPWORDS:
+            term = None
+        else:
+            term = stem(folded) if folded.endswith(ANY_ENDING) else folded
+        self[word] = term
         return term
 
 
@@ -292,11 +296,16 @@ def extract_terms(text: str) -> list[str]:
     return terms
 
 
+def split_field(value: object) -> list[str]:
+    """Return the tokens of a text field in composed form, or none if it isn't text."""
+    if not isinstance(value, str):
+        return []
+    return (value if value.isascii() else normalize("NFC", value)).split()
+
+
 def clean(value: object) -> str:
     """Return a text field in composed form and on one line, or "" if it isn't text."""
-    if not isinstance(value, str):
-        return ""
-    return " ".join((value if value.isascii() else normalize("NFC", value)).split())
+    return " ".join(split_field(value))
 
 
 def parse_date(value: object) -> date | None:
@@ -308,10 +317,13 @@ def parse_date(value: object) -> date | None:
 
 def parse_document(record: dict) -> Document | None:
     get = record.get
-    id, text = clean(get("id")), clean(get("text"))
-    if not id or not text:
+    id, tokens = clean(get("id")), split_field(get("text"))
+    if not id or not tokens:
         return None
-    return Document(id, clean(get("title")), clean(get("author")), parse_date(get("date")), text)
+    title, author, day = clean(get("title")), clean(get("author")), parse_date(get("date"))
+    document = Document(id, title, author, day, " ".join(tokens))
+    document.token_terms = list(map(TOKEN_TERMS.__getitem__, tokens))
+    return document
 
 
 def parse_query(record: dict) -> Query | None:
@@ -491,10 +503,13 @@ def apply_filters(index: Index, query: Query, numbers: set[int]) -> set[int]:
         last = query.latest.toordinal() if query.latest else date.max.toordinal()
         numbers = {number for number in numbers if first <= days[number] <= last}
     if query.author:
-        documents = index.documents
-        authors = {documents[number].author for number in numbers}
-        wanted = {author for author in authors if fold(author) == query.author}
-        numbers = {number for number in numbers if documents[number].author in wanted}
+        if not index.by_author:
+            by_name: dict[str, list[int]] = {}
+            for number, document in enumerate(index.documents):
+                by_name.setdefault(document.author, []).append(number)
+            for name, found in by_name.items():
+                index.by_author.setdefault(fold(name), set()).update(found)
+        numbers = numbers & index.by_author.get(query.author, set())
     return numbers
 
 
@@ -503,24 +518,40 @@ def score_best(
 ) -> dict[int, float]:
     """Return the scores of some of the documents, among them the best `limit` ones.
 
-    It begins with the documents of the term that can add most to a score. It stops when the
-    remaining terms together can't lift any other document to the best ones.
+    The terms are visited from the one that can add most to a score to the one that can add least.
+    A document that none of the visited terms has found can only get there with what the current
+    term adds to it and the highest numbers of the terms after that. If this is less than the
+    lowest of the best scores so far, the document is left out.
     """
     scores: dict[int, float] = {}
-    reachable = sum([highest for highest, _ in term_scores])
-    for highest, scores_of_term in sorted(term_scores, key=lambda item: -item[0]):
-        new = dict.fromkeys(numbers & scores_of_term.keys(), 0.0)
+    lowest = 0.0  # of the best `limit` scores so far
+
+    def add_documents(scores_of_term: dict[int, float], minimum: float) -> None:
+        nonlocal lowest
+        found = [n for n, score in scores_of_term.items() if score >= minimum]
+        new = dict.fromkeys([n for n in found if n in numbers and n not in scores], 0.0)
+        if not new:
+            return
         # The terms are added in the order of the query, because it can change the last digit.
         for _, added in term_scores:
             added_to = added.get
             for number in new:
                 new[number] += added_to(number, 0.0)
-        scores |= new
-        numbers = numbers - new.keys()
+        scores.update(new)
+        if len(scores) >= limit:
+            lowest = sorted(scores.values())[-limit]
+
+    ordered = sorted(term_scores, key=lambda item: -item[0])
+    highest, scores_of_term = ordered[0]
+    add_documents(scores_of_term, highest * 0.75)  # Promising ones first, to get a high `lowest`.
+    reachable = sum([highest for highest, _ in ordered])
+    for highest, scores_of_term in ordered:
         reachable -= highest
         # The margin is for the rounding of scores.
-        if len(scores) >= limit and sorted(scores.values())[-limit] > reachable + 0.00001:
+        minimum = lowest - reachable - 0.00001
+        if minimum > highest:
             break
+        add_documents(scores_of_term, minimum)
     return scores
 
 
