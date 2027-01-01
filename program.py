@@ -3,8 +3,10 @@
 Usage: python program.py data/ (SPEC.md describes the input, the rules and the output)
 
 How it is made fast:
-- Inside the program a time is a whole number of microseconds since 1970 ("ticks"). The
-  properties `time`, `arrival` and `delay` convert it to a datetime or timedelta.
+- Inside the program a time is a whole number of microseconds since 1970 ("ticks"), kept in a
+  float, because Python is slower with integers of this size. That is exact for every
+  microsecond until the year 2255, and for every full second in any year. The properties `time`,
+  `arrival` and `delay` convert it to a datetime or timedelta.
 - Events are tuples with named properties. They are quick to create, and the plain tuples in
   them can be sent between processes with marshal. Hot code unpacks them.
 - Large files are parsed in small parts by several processes, which also measure the distances.
@@ -34,10 +36,10 @@ EARTH_RADIUS_KM = 6371.0
 TRUCK_KM_PER_HOUR = 60
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 TICK = timedelta(microseconds=1)
-SECOND = 1_000_000  # in ticks
+SECOND = 1e6  # in ticks
 MINUTE = 60 * SECOND
 HOUR = 60 * MINUTE
-LONG_AGO = -(10**18)  # ticks before the year 1
+LONG_AGO = -1e18  # ticks before the year 1
 CHANGE_KINDS = ("delivery", "return", "correction")
 ROWS_SHOWN = 10
 # Costs are compared after rounding to 3 decimals. Rounding is slow, and it can only matter for
@@ -58,12 +60,12 @@ type Route = tuple[tuple[int, ...], tuple[float, ...]]
 new_tuple = tuple.__new__  # creates an Order, StockChange or Shipment from a tuple of its fields
 
 
-def to_ticks(time: datetime) -> int:
+def to_ticks(time: datetime) -> float:
     since = time - EPOCH
     return (since.days * 86_400 + since.seconds) * SECOND + since.microseconds
 
 
-def to_datetime(ticks: int) -> datetime:
+def to_datetime(ticks: float) -> datetime:
     return EPOCH + ticks * TICK
 
 
@@ -72,7 +74,7 @@ class Service:
 
     __slots__ = ("km_per_backlog_minute", "patience", "promise", "units_left")
 
-    def __init__(self, promise: int, patience: int, km_per_backlog_minute: float, units_left: int):
+    def __init__(self, promise: float, patience: float, km_per_backlog_minute: float, units_left: int):
         self.promise = promise  # ticks from the order to its arrival
         self.patience = patience  # how many ticks an order waits for missing units
         self.km_per_backlog_minute = km_per_backlog_minute  # detour to avoid a minute of backlog
@@ -230,7 +232,7 @@ class Simulation:
         self.movements: list[StockChange] = []
         self.shipments: list[Shipment] = []
         self.canceled: list[Order] = []
-        self.expirations: list[tuple[int, str, Warehouse]] = []
+        self.expirations: list[tuple[float, str, Warehouse]] = []
 
     def handle(self, event: Event) -> None:
         now = event[0]
@@ -248,13 +250,12 @@ class Simulation:
             if not self.ship_from_best(event, now):
                 self.reserve(event)
 
-    def ship_from_best(self, order: Order, now: int) -> bool:
+    def ship_from_best(self, order: Order, now: float) -> bool:
         """Ship the order if any warehouse has all of it, and return whether one had."""
         _, _, _, _, is_express, lines, (nearest_first, distances) = order
-        if is_express:
-            km_per_backlog_minute, units_left = 2.0, 0
-        else:
-            km_per_backlog_minute, units_left = 0.5, 2
+        service = EXPRESS if is_express else STANDARD
+        km_per_backlog_minute = service.km_per_backlog_minute
+        units_left = service.units_left
         by_position = self.by_position
         best = None
         best_cost = limit = 1e300
@@ -284,7 +285,7 @@ class Simulation:
         self.ship(order, best, now)
         return True
 
-    def ship(self, order: Order, warehouse: Warehouse, now: int) -> None:
+    def ship(self, order: Order, warehouse: Warehouse, now: float) -> None:
         lines = order[5]
         warehouse_id = warehouse.id
         free = warehouse.free
@@ -320,7 +321,7 @@ class Simulation:
         for sku, _ in lines:
             self.serve_waiting(warehouse, sku, now)
 
-    def serve_waiting(self, warehouse: Warehouse, sku: str, now: int) -> None:
+    def serve_waiting(self, warehouse: Warehouse, sku: str, now: float) -> None:
         """Reserve free units of a product for the waiting orders, the oldest first."""
         wanted = warehouse.wanted.get(sku)
         if not wanted:
@@ -341,7 +342,7 @@ class Simulation:
                     warehouse.release(waiting)
                     self.ship(waiting.order, warehouse, now)
 
-    def expire_reservations(self, now: int) -> None:
+    def expire_reservations(self, now: float) -> None:
         """Give orders that have waited too long a last chance elsewhere, or cancel them."""
         expirations = self.expirations
         while expirations and expirations[0][0] <= now:
@@ -634,7 +635,7 @@ def describe_orders(simulation: Simulation) -> list[str]:
         "Late orders",
     ]
     for delay, order_id, shipment in late[:ROWS_SHOWN]:
-        customer, minutes = shipment.order.customer, -delay // MINUTE
+        customer, minutes = shipment.order.customer, int(-delay // MINUTE)
         lines.append(f"  {order_id} | {customer} | {shipment.warehouse} | {minutes} min late")
     return lines
 
@@ -668,7 +669,7 @@ def describe_warehouses(simulation: Simulation) -> list[str]:
 
 
 def describe_hours(movements: list[StockChange]) -> list[str]:
-    units: dict[int, int] = {}
+    units: dict[float, int] = {}
     begin = 0
     while begin < len(movements):  # The movements are in the order of their time.
         hour = movements[begin][0] // HOUR

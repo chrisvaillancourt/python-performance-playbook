@@ -15,3 +15,6 @@ Times are the median (and minimum) of several runs of the whole program on data/
 - Send equal customer names once: 256 -> 252 ms. Kept.
 - Map the file into memory instead of reading and copying it before the parsers start; median of floats instead of big integers, which sort slower: 252 -> 242 ms (240). Kept.
 - No json.loads for odd lines, because importing json is slow: 242 -> 242 ms (238). Kept.
+- Flush the pipe after each part: 242 -> 241 ms (238). Kept, as the first parts arrive at once.
+- Look up the rules of the service instead of repeating the numbers, as it's easier to maintain: simulation alone 117 -> 121 ms. Dividing the integer backlog by 60e6 was slower, too: not kept.
+- Times as floats (exact here) instead of big integers: 245 -> 235 ms (231), simulation 110 ms. Kept.
