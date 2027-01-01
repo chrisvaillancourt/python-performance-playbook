@@ -30,18 +30,18 @@ One thread on this build is slower than on the default build. See [choosing a bu
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 5 of 24 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 4 of 24 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| calculate with small integers | `1 thread` | 14.9 ms ±7%, baseline | 11.9 ms ±5%, baseline | 15.8 ms ±5%, baseline |
-| calculate with small integers | `2 threads` | 15.8 ms ±12%, within noise | 13.3 ms ±10%, within noise | 10.9 ms ±18%, 1.45× faster |
-| calculate with small integers | `4 threads` | 15.8 ms ±7%, within noise | 15.2 ms ±12%, 1.27× slower | 8.01 ms ±10%, 1.97× faster |
-| build 40,000 dicts and lists | `1 thread` | 10.5 ms ±7%, baseline | 10.6 ms ±9%, baseline | 13.1 ms ±5%, baseline |
-| build 40,000 dicts and lists | `2 threads` | 8.09 ms ±9%, 1.30× faster | 7.99 ms ±7%, 1.33× faster | 12.2 ms ±6%, within noise |
-| build 40,000 dicts and lists | `4 threads` | 8.03 ms ±9%, 1.31× faster | 7.89 ms ±7%, 1.34× faster | 10.6 ms ±6%, 1.23× faster |
-| build 40,000 dicts and lists | `1 thread, gc.disable()` | 6.03 ms ±6%, 1.75× faster | 5.88 ms ±6%, 1.80× faster | 4.47 ms ±5%, 2.92× faster |
-| build 40,000 dicts and lists | `4 threads, gc.disable()` | 5.5 ms ±8%, 1.92× faster | 4.85 ms ±12%, 2.18× faster | 2.37 ms ±12%, 5.50× faster |
+| calculate with small integers | `1 thread` | 14.2 ms ±1%, baseline | 11.4 ms ±1%, baseline | 15.4 ms ±3%, baseline |
+| calculate with small integers | `2 threads` | 14.8 ms ±5%, within noise | 11.5 ms ±1%, within noise | 9.63 ms ±18%, 1.60× faster |
+| calculate with small integers | `4 threads` | 14.8 ms ±3%, within noise | 12 ms ±6%, within noise | 6.29 ms ±23%, 2.44× faster |
+| build 40,000 dicts and lists | `1 thread` | 10.3 ms ±5%, baseline | 10.1 ms ±6%, baseline | 12.9 ms ±12%, baseline |
+| build 40,000 dicts and lists | `2 threads` | 7.98 ms ±7%, 1.28× faster | 7.69 ms ±6%, 1.31× faster | 11.6 ms ±8%, within noise |
+| build 40,000 dicts and lists | `4 threads` | 6.94 ms ±3%, 1.48× faster | 6.9 ms ±5%, 1.46× faster | 10.5 ms ±5%, 1.23× faster |
+| build 40,000 dicts and lists | `1 thread, gc.disable()` | 5.64 ms ±4%, 1.82× faster | 5.56 ms ±4%, 1.81× faster | 4.41 ms ±5%, 2.92× faster |
+| build 40,000 dicts and lists | `4 threads, gc.disable()` | 4.09 ms ±1%, 2.51× faster | 4.13 ms ±5%, 2.44× faster | 1.99 ms ±13%, 6.46× faster |
 
 The machine has four virtual CPUs, so this says nothing about more than four threads.
 

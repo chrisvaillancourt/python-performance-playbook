@@ -27,24 +27,24 @@ print(format_cents(math.sumprod(cents, quantities)))
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 39 of 42 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 8 of 42 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| read, multiply, add, write the total | `Decimal` | 247 µs ±21%, baseline | 262 µs ±26%, baseline | 303 µs ±20%, baseline |
-| read, multiply, add, write the total | `integer cents` | 116 µs ±28%, 2.13× faster | 133 µs ±25%, 1.97× faster | 114 µs ±21%, 2.66× faster |
-| multiply and add | `Decimal` | 155 µs ±24%, baseline | 152 µs ±25%, baseline | 167 µs ±4%, baseline |
-| multiply and add | `integer cents` | 31.2 µs ±18%, 4.98× faster | 28.2 µs ±25%, 5.38× faster | 36.6 µs ±19%, 4.56× faster |
-| multiply and add | `math.sumprod(cents, quantities)` | 10.1 µs ±17%, 15.47× faster | 11.9 µs ±24%, 12.80× faster | 10.5 µs ±17%, 15.84× faster |
-| multiply and add | `math.sumprod(Decimals, quantities)` | 137 µs ±24%, within noise | 118 µs ±10%, within noise | 160 µs ±22%, within noise |
-| multiply and add | `float, rounded at the end` | 31.3 µs ±10%, 4.97× faster | 23.1 µs ±15%, 6.57× faster | 38.3 µs ±23%, 4.36× faster |
-| read a price | `Decimal(text)` | 93.6 µs ±25%, baseline | 96.2 µs ±34%, baseline | 110 µs ±22%, baseline |
-| read a price | `text to integer cents` | 194 µs ±24%, 2.07× slower | 129 µs ±23%, within noise | 162 µs ±27%, within noise |
-| read a price | `round(float(text) * 100)` | 106 µs ±28%, within noise | 87.2 µs ±32%, within noise | 102 µs ±30%, within noise |
-| write a price | `f"{price:,.2f}", Decimal` | 178 µs ±27%, baseline | 133 µs ±3%, baseline | 156 µs ±22%, baseline |
-| write a price | `integer cents` | 380 µs ±23%, 2.13× slower | 314 µs ±23%, 2.36× slower | 343 µs ±3%, 2.19× slower |
-| prices in JSON | `json.loads(text, parse_float=Decimal)` | 248 µs ±26%, baseline | 226 µs ±23%, baseline | 259 µs ±17%, baseline |
-| prices in JSON | `json.loads(text), then round to cents` | 211 µs ±21%, within noise | 213 µs ±28%, within noise | 236 µs ±24%, within noise |
+| read, multiply, add, write the total | `Decimal` | 223 µs ±1%, baseline | 214 µs ±1%, baseline | 273 µs ±1%, baseline |
+| read, multiply, add, write the total | `integer cents` | 95.1 µs ±1%, 2.34× faster | 89.2 µs ±18%, 2.40× faster | 105 µs ±0%, 2.60× faster |
+| multiply and add | `Decimal` | 137 µs ±14%, baseline | 126 µs ±2%, baseline | 160 µs ±1%, baseline |
+| multiply and add | `integer cents` | 28.3 µs ±1%, 4.82× faster | 22.2 µs ±1%, 5.69× faster | 33 µs ±2%, 4.86× faster |
+| multiply and add | `math.sumprod(cents, quantities)` | 9.31 µs ±2%, 14.67× faster | 9.24 µs ±2%, 13.67× faster | 9.62 µs ±1%, 16.69× faster |
+| multiply and add | `math.sumprod(Decimals, quantities)` | 116 µs ±1%, 1.18× faster | 116 µs ±2%, 1.09× faster | 137 µs ±2%, 1.17× faster |
+| multiply and add | `float, rounded at the end` | 29 µs ±1%, 4.71× faster | 22.6 µs ±14%, 5.60× faster | 33.1 µs ±2%, 4.85× faster |
+| read a price | `Decimal(text)` | 78.5 µs ±11%, baseline | 78.3 µs ±12%, baseline | 87.2 µs ±3%, baseline |
+| read a price | `text to integer cents` | 138 µs ±4%, 1.76× slower | 116 µs ±2%, 1.48× slower | 138 µs ±3%, 1.58× slower |
+| read a price | `round(float(text) * 100)` | 85 µs ±24%, within noise | 69.4 µs ±1%, within noise | 79 µs ±1%, 1.10× faster |
+| write a price | `f"{price:,.2f}", Decimal` | 135 µs ±3%, baseline | 132 µs ±11%, baseline | 142 µs ±1%, baseline |
+| write a price | `integer cents` | 310 µs ±0%, 2.30× slower | 289 µs ±6%, 2.19× slower | 329 µs ±1%, 2.32× slower |
+| prices in JSON | `json.loads(text, parse_float=Decimal)` | 200 µs ±1%, baseline | 200 µs ±1%, baseline | 227 µs ±1%, baseline |
+| prices in JSON | `json.loads(text), then round to cents` | 183 µs ±2%, 1.09× faster | 189 µs ±13%, within noise | 209 µs ±1%, 1.09× faster |
 
 Each variant handles 1,000 prices. Parsing prices in JSON took @@time: json.loads(text, parse_float=Decimal)@@ with `parse_float=Decimal` and @@time: json.loads(text), then round to cents@@ with rounding to cents. It leaves a whole number such as `5` as an `int`.
 
