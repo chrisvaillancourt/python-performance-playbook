@@ -1,0 +1,27 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Collections"
+title = "Sorted lists"
+when = "You search a sorted list, or keep one sorted while adding to it"
+order = 320
+
+[[rows]]
+table = "Collections and algorithms"
+order = 50
+cells = [
+    "Scan a sorted list",
+    "[`bisect_left`](README.md)",
+    "1,090× at 10,000 items",
+    "It isn't sorted",
+]
+
+[[rows]]
+table = "Collections and algorithms"
+order = 60
+cells = [
+    "Sort after each `append`",
+    "[`insort`](README.md)",
+    "30.6×",
+    "You can add everything first, then sort once",
+]

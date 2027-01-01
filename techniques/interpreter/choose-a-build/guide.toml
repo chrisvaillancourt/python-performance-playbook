@@ -1,0 +1,15 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Interpreter"
+title = "Default, JIT or free-threaded"
+when = "You choose how to run a CPU-bound program"
+order = 70
+
+[[rows]]
+table = "Advice to drop"
+order = 210
+cells = [
+    "The JIT doesn't help integer loops",
+    "[It does](README.md): 38 µs against 53.2 µs",
+]

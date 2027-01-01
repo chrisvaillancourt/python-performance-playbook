@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Concurrency"
+title = "Eager tasks"
+when = "Many asyncio tasks finish without waiting"
+order = 590
+
+[[rows]]
+table = "Threads, processes and asyncio"
+order = 80
+cells = [
+    "Start tasks that often finish at once",
+    "[The eager task factory](README.md) (3.12), or `eager_start=True` for one task (3.14)",
+    "1.91× with the factory. A plain `await` without a task was 19.9×",
+    "Every task waits",
+]

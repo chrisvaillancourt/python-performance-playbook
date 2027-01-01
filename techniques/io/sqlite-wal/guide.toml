@@ -1,0 +1,25 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Files and data"
+title = "SQLite's write-ahead log"
+when = "You commit many small transactions"
+order = 750
+
+[[rows]]
+table = "Files and data formats"
+order = 130
+cells = [
+    "Need many small SQLite commits",
+    "[`PRAGMA journal_mode=WAL`](README.md)",
+    "8× with one row in each. With `synchronous=NORMAL` 60×, but a power failure can undo the last commits",
+    "The file is on a network drive",
+]
+
+[[rows]]
+table = "Advice to drop"
+order = 150
+cells = [
+    "`PRAGMA synchronous=OFF` is the way to fast SQLite writes",
+    "[A write-ahead log with `NORMAL`](README.md) was faster than `OFF` alone for small commits, and can't corrupt the file in a power failure. `OFF` on top of it saves little time",
+]

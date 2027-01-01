@@ -1,0 +1,27 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Functions"
+title = "Checking types"
+when = "You use `isinstance` with a `Protocol`, or `singledispatch`"
+order = 170
+
+[[rows]]
+table = "Functions and objects"
+order = 40
+cells = [
+    "Test `isinstance(x, P)` with a `runtime_checkable` protocol",
+    "[Test the class, or call a method that all classes have](README.md)",
+    "About 100× if the protocol has attributes, 6× to 7× if it has only methods or the class has `slots=True`",
+    "You must accept classes you don't know",
+]
+
+[[rows]]
+table = "Functions and objects"
+order = 50
+cells = [
+    "Use `functools.singledispatch` in a hot loop",
+    "[A method on each class](README.md)",
+    "6.91×, and 3.67× with `if isinstance(...)`",
+    "You can't change the classes",
+]

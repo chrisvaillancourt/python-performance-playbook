@@ -1,0 +1,15 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Old advice"
+title = "Small idioms"
+when = "You wonder about `{}` against `dict()` and the like"
+order = 820
+
+[[rows]]
+table = "Advice to drop"
+order = 60
+cells = [
+    "`enumerate` is faster than indexing",
+    "[1.11× slower](README.md), but still clearer",
+]

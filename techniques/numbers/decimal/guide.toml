@@ -1,0 +1,15 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Numbers"
+title = "Money"
+when = "You think that `Decimal` is too slow"
+order = 500
+
+[[rows]]
+table = "Advice to drop"
+order = 160
+cells = [
+    "`Decimal` is too slow, so count money in integer cents",
+    "[Rarely worth it](README.md): cents were 2.20× faster to read and add up, which saves 0.13 s for a million prices, and 2.04× slower to write",
+]

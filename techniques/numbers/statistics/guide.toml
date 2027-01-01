@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Numbers"
+title = "Statistics"
+when = "You use `statistics.mean` or `stdev`"
+order = 510
+
+[[rows]]
+table = "Numbers"
+order = 30
+cells = [
+    "Call `statistics.mean`",
+    "[`statistics.fmean`](README.md)",
+    "34.91×",
+    "The result must be exact, or the numbers are `Fraction`",
+]

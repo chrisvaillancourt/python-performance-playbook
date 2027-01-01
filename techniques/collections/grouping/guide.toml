@@ -1,0 +1,27 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Collections"
+title = "Grouping and counting"
+when = "You collect or count records by a key"
+order = 290
+
+[[rows]]
+table = "Collections and algorithms"
+order = 90
+cells = [
+    "Group with `setdefault(key, [])`",
+    "[`defaultdict(list)`](README.md)",
+    "1.48×",
+    "Other code would add keys by looking them up",
+]
+
+[[rows]]
+table = "Collections and algorithms"
+order = 100
+cells = [
+    "Count by hand",
+    "[`Counter(items)`](README.md)",
+    "1.54×",
+    "You add one at a time",
+]

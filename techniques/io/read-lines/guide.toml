@@ -1,0 +1,25 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Files and data"
+title = "Reading lines"
+when = "You go through a large text file"
+order = 640
+
+[[rows]]
+table = "Files and data formats"
+order = 20
+cells = [
+    "Read lines to filter them",
+    "[Open in binary mode](README.md)",
+    "1.57×",
+    "You need `str` for every line",
+]
+
+[[rows]]
+table = "Advice to drop"
+order = 140
+cells = [
+    "Use `mmap` to read lines faster",
+    "[A plain loop over the file](README.md) in binary mode was faster",
+]

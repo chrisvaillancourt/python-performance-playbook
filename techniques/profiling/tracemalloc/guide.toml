@@ -1,0 +1,9 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+rows = []  # GUIDE.md links to this note outside of the generated tables
+
+[index]
+topic = "Profiling"
+title = "`tracemalloc`"
+when = "Memory grows, or you want to compare peak memory"
+order = 20

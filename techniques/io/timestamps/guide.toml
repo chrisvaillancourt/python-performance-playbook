@@ -1,0 +1,35 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Files and data"
+title = "Timestamps"
+when = "You parse or write ISO 8601 dates"
+order = 770
+
+[[rows]]
+table = "Files and data formats"
+order = 150
+cells = [
+    "Parse ISO dates with `strptime`",
+    "[`datetime.fromisoformat`](README.md)",
+    "40×",
+    "The format isn't ISO 8601",
+]
+
+[[rows]]
+table = "Files and data formats"
+order = 160
+cells = [
+    "Format the time of every record to group them",
+    "[Count by date and hour](README.md), and format each group once",
+    "10.66×, and 16.76× by slicing ISO text",
+    "",
+]
+
+[[rows]]
+table = "Advice to drop"
+order = 180
+cells = [
+    "`fromisoformat` can't parse real timestamps",
+    "[It can since 3.11](README.md)",
+]

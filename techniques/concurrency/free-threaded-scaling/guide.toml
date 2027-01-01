@@ -1,0 +1,15 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Concurrency"
+title = "Free-threaded scaling"
+when = "CPU-bound Python work splits into parts"
+order = 530
+
+[[rows]]
+table = "Advice to drop"
+order = 200
+cells = [
+    "Threads never help CPU-bound Python",
+    "[They do on the free-threaded build](README.md)",
+]

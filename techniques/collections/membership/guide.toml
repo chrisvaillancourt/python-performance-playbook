@@ -1,0 +1,25 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Collections"
+title = "Membership tests"
+when = "You test `x in items` more than once"
+order = 240
+
+[[rows]]
+table = "Collections and algorithms"
+order = 10
+cells = [
+    "Test `x in items` more than once",
+    "Build [a set](README.md) once",
+    "4.00× at 10 items, 30.8× at 100",
+    "You test one time only",
+]
+
+[[rows]]
+table = "Advice to drop"
+order = 90
+cells = [
+    "A list beats a set for a handful of items",
+    "[The set won](README.md) even with two",
+]

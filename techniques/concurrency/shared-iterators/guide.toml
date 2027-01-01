@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Concurrency"
+title = "Shared iterators"
+when = "Threads take work from one generator"
+order = 620
+
+[[rows]]
+table = "Threads, processes and asyncio"
+order = 110
+cells = [
+    "Let threads share one generator",
+    "[`threading.serialize_iterator`](README.md) (3.15) with batches",
+    "2.41×, FT 4.65×",
+    "You can split a list",
+]

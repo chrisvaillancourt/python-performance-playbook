@@ -1,0 +1,57 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Functions"
+title = "Compiling one loop"
+when = "One small loop is still too slow after everything else"
+order = 160
+
+[[rows]]
+table = "When one small loop is still too slow"
+order = 10
+cells = [
+    "Works on numbers in arrays",
+    "[Numba](README.md)",
+    "25.74×, where NumPy gave 3.65×",
+    "You need the free-threaded build, or NumPy 2.6",
+]
+
+[[rows]]
+table = "When one small loop is still too slow"
+order = 20
+cells = [
+    "Works on text, or goes into a package",
+    "[Cython with C types](README.md)",
+    "44× for text, 12.15× for numbers",
+    "Users must build it and have no compiler",
+]
+
+[[rows]]
+table = "When one small loop is still too slow"
+order = 30
+cells = [
+    "Exists in C already",
+    "[cffi](README.md)",
+    "53× for text, 11.94× for numbers, like ctypes",
+    "",
+]
+
+[[rows]]
+table = "When one small loop is still too slow"
+order = 40
+cells = [
+    "Is typed Python that you don't want to change",
+    "[mypyc](README.md)",
+    "6.55× for numbers, but only 1.07× for text",
+    "",
+]
+
+[[rows]]
+table = "When one small loop is still too slow"
+order = 50
+cells = [
+    "Is a tiny function that Python calls in a loop",
+    "[Compile the loop around it](README.md)",
+    "The call alone made it 2.88× slower with cffi, 13.46× with ctypes",
+    "",
+]

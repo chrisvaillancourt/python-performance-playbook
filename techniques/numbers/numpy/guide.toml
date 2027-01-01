@@ -1,0 +1,27 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Numbers"
+title = "NumPy"
+when = "You calculate with more than about a hundred numbers"
+order = 520
+
+[[rows]]
+table = "Numbers"
+order = 10
+cells = [
+    "Calculate with a hundred numbers or more",
+    "[NumPy](README.md)",
+    "2.70× at 100, 76.8× at 100,000",
+    "You convert back and forth, or loop over the array",
+]
+
+[[rows]]
+table = "Numbers"
+order = 20
+cells = [
+    "Loop over a NumPy array",
+    "[`array.tolist()` first](README.md)",
+    "The array was 4.40× slower than a list",
+    "You can vectorize",
+]

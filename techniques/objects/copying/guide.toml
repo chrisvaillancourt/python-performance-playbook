@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Objects"
+title = "Copying"
+when = "A profile shows `copy.deepcopy`"
+order = 230
+
+[[rows]]
+table = "Functions and objects"
+order = 130
+cells = [
+    "Call `copy.deepcopy`",
+    "[Copy the known shape by hand](README.md)",
+    "10.15×; pickle 3.19×",
+    "Objects are shared inside the data",
+]

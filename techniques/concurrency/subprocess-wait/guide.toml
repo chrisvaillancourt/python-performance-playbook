@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Concurrency"
+title = "Child process timeouts"
+when = "You run many short commands with a timeout"
+order = 630
+
+[[rows]]
+table = "Threads, processes and asyncio"
+order = 120
+cells = [
+    "Leave out a subprocess timeout for speed",
+    "[`run(..., timeout=60)`](README.md)",
+    "No delay any more since 3.15",
+    "",
+]

@@ -1,0 +1,25 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Functions"
+title = "Dispatch"
+when = "You consider replacing `if`/`elif` with a dict or `match`"
+order = 150
+
+[[rows]]
+table = "Functions and objects"
+order = 30
+cells = [
+    "Test one value against dozens of constants",
+    "[A dict of handlers](README.md)",
+    "1.36× for the last of six names, and more with every branch",
+    "There are few branches, or the JIT is on",
+]
+
+[[rows]]
+table = "Advice to drop"
+order = 80
+cells = [
+    "`match`, or a dict of handlers, is faster than `if`/`elif`",
+    "[`match` never was](README.md). A dict won by 1.08× for an even mix of six names, lost when the first one matched, and lost everywhere with the JIT",
+]

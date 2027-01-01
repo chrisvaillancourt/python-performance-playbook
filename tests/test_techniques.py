@@ -1,5 +1,6 @@
 import importlib
 import re
+import subprocess
 import sys
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -63,6 +64,13 @@ def test_note_is_complete_and_indexed(folder: Path) -> None:
     link = f"({folder.relative_to(ROOT)}/README.md)"
     assert link in (ROOT / "README.md").read_text()
     assert link in (ROOT / "GUIDE.md").read_text()
+
+
+def test_tables_are_made_from_the_notes() -> None:
+    """If this fails, run `uv run scripts/guide.py`."""
+    command = [sys.executable, ROOT / "scripts" / "guide.py", "--check"]
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
 
 
 def without_code(text: str) -> str:

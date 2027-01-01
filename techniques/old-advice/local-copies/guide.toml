@@ -1,0 +1,15 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Old advice"
+title = "Local copies of globals"
+when = "You see `_len = len` at the top of a function"
+order = 800
+
+[[rows]]
+table = "Advice to drop"
+order = 20
+cells = [
+    "Copy globals and built-ins into locals",
+    "[No difference](README.md) worth having. The exception is a [number or string made at run time](../../concurrency/sharing-objects/README.md) that several threads read on FT",
+]

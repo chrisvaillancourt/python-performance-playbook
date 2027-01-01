@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Bytes"
+title = "`bytearray.take_bytes()`"
+when = "You fill a `bytearray`, then hand its contents off as `bytes`"
+order = 450
+
+[[rows]]
+table = "Text and bytes"
+order = 90
+cells = [
+    "Turn a `bytearray` into `bytes`",
+    "[`buffer.take_bytes()`](README.md) (3.15)",
+    "9.41×, and 1.70× on an M3 Max",
+    "You can join chunks instead, which was faster still",
+]

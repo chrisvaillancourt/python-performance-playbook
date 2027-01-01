@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Files and data"
+title = "Pickling large buffers"
+when = "You send arrays through your own transport"
+order = 730
+
+[[rows]]
+table = "Files and data formats"
+order = 180
+cells = [
+    "Pickle large buffers",
+    "[`buffer_callback=`](README.md)",
+    "No copies at all",
+    "`multiprocessing` does the pickling",
+]

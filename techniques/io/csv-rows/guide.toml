@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Files and data"
+title = "CSV rows"
+when = "You read large CSV files"
+order = 760
+
+[[rows]]
+table = "Files and data formats"
+order = 140
+cells = [
+    "Read CSV with `DictReader`",
+    "[`csv.reader` and a column index](README.md)",
+    "2.58×",
+    "Rows vary in length",
+]

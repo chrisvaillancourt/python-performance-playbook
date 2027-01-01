@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Concurrency"
+title = "Shared state"
+when = "Threads are slower than one thread"
+order = 540
+
+[[rows]]
+table = "Threads, processes and asyncio"
+order = 10
+cells = [
+    "Share a counter, list or object between threads",
+    "[Local results, combined at the end](README.md)",
+    "FT: a lock for each step took 2.73× as long as one thread",
+    "The default build",
+]

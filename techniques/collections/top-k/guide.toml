@@ -1,0 +1,27 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Collections"
+title = "The largest few"
+when = "You sort only to take the first items"
+order = 310
+
+[[rows]]
+table = "Collections and algorithms"
+order = 30
+cells = [
+    "Sort to get the first few",
+    "[`heapq.nlargest`](README.md) or `nsmallest`",
+    "8.44× for 10 of 10,000",
+    "You want more than a tenth of them",
+]
+
+[[rows]]
+table = "Collections and algorithms"
+order = 40
+cells = [
+    "Push negated numbers on a heap",
+    "[`heapq.heappush_max`](README.md) (3.14)",
+    "1.15×",
+    "",
+]

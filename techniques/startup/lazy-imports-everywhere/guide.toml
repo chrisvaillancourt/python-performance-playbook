@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Startup"
+title = "Every import lazy"
+when = "You want to know what lazy imports would save before you edit code"
+order = 40
+
+[[rows]]
+table = "Startup and memory"
+order = 20
+cells = [
+    "Want to know what that would save",
+    "[`-X lazy_imports=all`](README.md)",
+    "1.17× for `python -m asyncio --help`",
+    "As a permanent setting for code you didn't test",
+]

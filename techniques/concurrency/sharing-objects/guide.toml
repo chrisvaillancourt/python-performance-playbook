@@ -1,0 +1,37 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Concurrency"
+title = "Sharing objects"
+when = "Threads read the same data, and four are slower than one"
+order = 550
+
+[[rows]]
+table = "Threads, processes and asyncio"
+order = 20
+cells = [
+    "Read a float, string or large integer that was made at run time from a shared list, dict, object or global",
+    "[Copy it to a local variable before the loop](README.md), or give each thread its own",
+    "FT: four threads were 5.20× slower than one, and 1.90× faster with a local copy",
+    "It is a constant in the source code, or an integer up to 1,024",
+]
+
+[[rows]]
+table = "Threads, processes and asyncio"
+order = 30
+cells = [
+    "Let threads look up strings in one dict or set",
+    "[Intern its keys with `sys.intern`](README.md), or use a local `frozenset`",
+    "FT: 3.52× slower than one thread, and 2.50× faster with interned keys",
+    "The values are floats or strings made at run time: then copy the dict for each thread. Interned strings are never freed on FT",
+]
+
+[[rows]]
+table = "Threads, processes and asyncio"
+order = 40
+cells = [
+    "Keep handlers in a shared dict",
+    "[`if name == ...`, or a tuple of functions](README.md)",
+    "FT: 3.20× slower than one thread with a dict, 3.42× faster with the tuple",
+    "There are many names: then number them and use the tuple, which works only for functions at the top level of a module",
+]

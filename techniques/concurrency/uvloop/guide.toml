@@ -1,0 +1,25 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Concurrency"
+title = "uvloop"
+when = "An `asyncio` server handles many small messages"
+order = 600
+
+[[rows]]
+table = "Threads, processes and asyncio"
+order = 90
+cells = [
+    "Run an `asyncio` server with many small messages",
+    "[uvloop](README.md)",
+    "1.25× and 1.29× for an echo server, in CPU time",
+    "Handlers do more than a few microseconds of work. The saving is about 1.4 µs for each message",
+]
+
+[[rows]]
+table = "Advice to drop"
+order = 130
+cells = [
+    "uvloop makes `asyncio` 2 to 4 times faster",
+    "[1.25× to 1.58×](README.md) here, and hardly noticeable once the handlers do some work",
+]

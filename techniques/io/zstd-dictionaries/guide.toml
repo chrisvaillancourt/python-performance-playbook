@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Files and data"
+title = "Zstandard dictionaries"
+when = "You compress many small messages, each by itself"
+order = 720
+
+[[rows]]
+table = "Files and data formats"
+order = 80
+cells = [
+    "Compress many small, similar messages",
+    "[One `ZstdCompressor` with a trained dictionary](README.md)",
+    "42% of the size, where zstd alone kept 99%. 20.22× faster than `zstd.compress` for each",
+    "You can put many messages into one frame, which was smaller and faster still",
+]

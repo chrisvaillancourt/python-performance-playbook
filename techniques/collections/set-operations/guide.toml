@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Collections"
+title = "Set operations"
+when = "You compare two collections"
+order = 350
+
+[[rows]]
+table = "Collections and algorithms"
+order = 120
+cells = [
+    "Loop to compare two sets or dicts",
+    "[`a & b`, `isdisjoint`, `old.keys() - new.keys()`](README.md)",
+    "2.20×, 2.81× and 1.50×",
+    "Order matters",
+]

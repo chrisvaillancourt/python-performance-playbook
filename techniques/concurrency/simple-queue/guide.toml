@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Concurrency"
+title = "`SimpleQueue`"
+when = "Threads pass many items to each other"
+order = 610
+
+[[rows]]
+table = "Threads, processes and asyncio"
+order = 100
+cells = [
+    "Pass many items through `queue.Queue`",
+    "[`queue.SimpleQueue`](README.md)",
+    "8.23×",
+    "You need `maxsize` or `join()`",
+]

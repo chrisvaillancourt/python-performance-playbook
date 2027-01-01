@@ -1,0 +1,27 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Objects"
+title = "Enums"
+when = "Enum members or flags are used in a hot loop"
+order = 210
+
+[[rows]]
+table = "Functions and objects"
+order = 80
+cells = [
+    "Turn text into an enum member with `Status(text)`",
+    "[A dict from value to member](README.md)",
+    "5.66×",
+    "It runs a few times for each request",
+]
+
+[[rows]]
+table = "Functions and objects"
+order = 90
+cells = [
+    'Combine enum flags with `\|` in a hot loop',
+    "[Combine them once](README.md), and test with `in`",
+    "Combining and testing took 28.21× as long as with integers, `in` alone 4.45×",
+    "You test for any of several flags: that is `&`, while `in` means all",
+]

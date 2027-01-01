@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Collections"
+title = "Compact numbers"
+when = "Millions of numbers fill the memory"
+order = 390
+
+[[rows]]
+table = "Collections and algorithms"
+order = 220
+cells = [
+    "Keep millions of numbers in a list",
+    '[`array("d")`](README.md)',
+    "798 KiB instead of 3.05 MiB",
+    "You loop over them in Python",
+]

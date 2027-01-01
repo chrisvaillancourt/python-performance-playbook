@@ -1,0 +1,17 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Concurrency"
+title = "Worker pools"
+when = "You choose between threads, interpreters and processes"
+order = 560
+
+[[rows]]
+table = "Threads, processes and asyncio"
+order = 50
+cells = [
+    "Send tiny tasks to a process pool",
+    "[`map(..., chunksize=n)`](README.md)",
+    "At 20 µs a task the pool was 6.11× slower than a loop without it, and 2.58× faster with it",
+    "Threads and interpreters ignore `chunksize`: use `batched`",
+]

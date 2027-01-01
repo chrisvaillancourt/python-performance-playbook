@@ -1,0 +1,25 @@
+# The rows about this note in README.md and GUIDE.md. After a change: uv run scripts/guide.py
+
+[index]
+topic = "Collections"
+title = "Missing keys"
+when = "You choose between `try`, `.get()` and `in`"
+order = 260
+
+[[rows]]
+table = "Collections and algorithms"
+order = 180
+cells = [
+    "Catch `KeyError` for keys that are often missing",
+    "[`data.get(key, default)`](README.md)",
+    "1.88× at 50% missing, level at 10%",
+    "Nearly every key exists: then `try` wins",
+]
+
+[[rows]]
+table = "Advice to drop"
+order = 100
+cells = [
+    "`try` is always cheaper than testing first",
+    "[Only when failures are rare](README.md)",
+]
