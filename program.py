@@ -148,7 +148,8 @@ class Index:
         self.average_length = 0.0
         # For each term, what it adds to the BM25 score of the documents that contain it
         self.term_scores: dict[str, dict[int, float]] = {}
-        self.folded_authors: dict[str, str] = {}
+        # The numbers of the documents of each author, in the spelling that fold() returns
+        self.numbers_by_author: dict[str, set[int]] = defaultdict(set)
 
     def add(self, document: Document, text_terms: list[str | None]) -> None:
         """Add a document. The text_terms are the result of extract_all_terms for its text."""
@@ -166,7 +167,7 @@ class Index:
         self.lengths.append(length + TITLE_WEIGHT * len(title_terms))
 
     def compute_scores(self, team: Team, wanted: frozenset[str] | None) -> None:
-        """Set the fields about the collection, and the scores of the wanted terms or of all."""
+        """Set what depends on the whole collection, and the scores of the wanted terms or of all."""
         counts = self.document_counts
         if wanted is None:
             wanted = frozenset(counts)
@@ -185,6 +186,11 @@ class Index:
             for term, found in collection_counts.items()
         }
         scores = self.term_scores = {term: {} for term in collection_counts}
+        numbers_by_spelling = defaultdict(set)
+        for number, document in enumerate(self.documents):
+            numbers_by_spelling[document.author].add(number)
+        for author, numbers in numbers_by_spelling.items():
+            self.numbers_by_author[fold(author)] |= numbers
         average = self.average_length or 1.0  # It is 0 if there are only stop words.
         for number, frequencies in enumerate(self.frequencies):
             length_factor = K1 * (1 - B + B * self.lengths[number] / average)
@@ -193,13 +199,6 @@ class Index:
                 scores[term][number] = (
                     rarities[term] * frequency * (K1 + 1) / (frequency + length_factor)
                 )
-
-    def fold_author(self, number: int) -> str:
-        author = self.documents[number].author
-        folded = self.folded_authors.get(author)
-        if folded is None:
-            folded = self.folded_authors[author] = fold(author)
-        return folded
 
 
 def add_counts(tables: list[dict[str, int]]) -> dict[str, int]:
@@ -474,13 +473,14 @@ def match_documents(index: Index, query: Query) -> dict[int, float]:
             scores.update(zip(both, sums, strict=True))
         else:
             scores = added
-    days = index.days
-    if query.earliest:
-        scores = {n: score for n, score in scores.items() if days[n] >= query.earliest}
-    if query.latest:
-        scores = {n: score for n, score in scores.items() if 0 < days[n] <= query.latest}
     if query.author:
-        scores = {n: s for n, s in scores.items() if index.fold_author(n) == query.author}
+        by_author = index.numbers_by_author.get(query.author, frozenset())
+        scores = {number: scores[number] for number in scores.keys() & by_author}
+    if query.earliest or query.latest:
+        days = index.days
+        earliest = query.earliest or 1  # Documents without a date have the day 0.
+        latest = query.latest or date.max.toordinal()
+        scores = {n: score for n, score in scores.items() if earliest <= days[n] <= latest}
     return scores
 
 
@@ -540,16 +540,15 @@ def make_excerpt(text: str, wanted: set[str], terms: list[str | None] | None = N
 
     The result of extract_all_terms can be passed as terms, if it is there already.
     """
-    tokens = text.split(" ")
     if terms is None:
-        terms = extract_all_terms(tokens)
+        terms = extract_all_terms(text.split(" "))
     if not terms:
         return "(no words)"
     hits = list(compress(range(len(terms)), map(wanted.__contains__, terms)))
     start = find_best_window(terms, hits)
     stop = min(start + EXCERPT_WORDS, len(terms))
     shown_hits = [hit - start for hit in hits if start <= hit < stop]
-    if has_irregular(tokens):
+    if TOKEN_TERMS.irregular and has_irregular(text.split(" ")):
         words = find_words(text)[start:stop]
         pieces: list[str] = []
         position = words[0][0]
@@ -560,7 +559,8 @@ def make_excerpt(text: str, wanted: set[str], terms: list[str | None] | None = N
         pieces.append(text[position : words[-1][1]])
         excerpt = "".join(pieces)
     else:  # Each token holds one word, so only the tokens that change have to be looked at.
-        shown = tokens[start:stop]
+        tokens = text.split(" ", stop)[start:stop]
+        shown = tokens.copy()
         for hit in shown_hits:
             token = shown[hit]
             if token.isalnum():
@@ -570,7 +570,7 @@ def make_excerpt(text: str, wanted: set[str], terms: list[str | None] | None = N
                 shown[hit] = f"{token[:word_start]}[{token[word_start:word_end]}]{token[word_end:]}"
         # Cut off the punctuation at the ends, but not the brackets.
         excerpt = " ".join(shown)
-        first_token, last_token = tokens[start], tokens[stop - 1]
+        first_token, last_token = tokens[0], tokens[-1]
         if not first_token.isalnum():
             excerpt = excerpt[find_words(first_token)[0][0] :]
         if not last_token.isalnum():
