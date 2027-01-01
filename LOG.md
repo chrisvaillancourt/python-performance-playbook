@@ -16,3 +16,6 @@ Times are the median of whole runs on data/ including `uv run`, in seconds. One 
 - Every warehouse has an entry for each product, so one lookup in a try block replaces two; the ranking is inlined with try, too: before 0.234, after 0.223. Kept.
 - round() by float additions, tried again: before 0.220, after 0.218. Kept.
 - Movements of an order appended by a comprehension (simulation alone 128 -> 135 ms), 100 or 400 kB blocks (0.231 -> 0.235), four parsers (0.231 -> 0.285). Not kept.
+- One buffer for all results instead of a new one each time: before 0.2187, after 0.2185. Kept, as it also saves memory.
+- Events are held back for 20 instead of 30 minutes, so less is sorted again: before 0.2185, after 0.2164. Kept.
+- The median sorts only the values near it: before 0.2164, after 0.2151. Kept.

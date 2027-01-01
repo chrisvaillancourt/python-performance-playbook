@@ -40,7 +40,7 @@ ROUNDING = 1.5 * 2**52  # see Simulation.ship
 PARSERS = 3  # child processes; the fourth CPU runs the simulation
 BLOCK_SIZE = 200_000  # bytes of events that are parsed and sent at once
 PIPE_SIZE = 1 << 20
-ASSUMED_LATENESS = 30 * MINUTE  # see EarlyStart
+ASSUMED_LATENESS = 20 * MINUTE  # see EarlyStart
 
 type Place = tuple[float, float]  # latitude and longitude in degrees
 type Event = Order | StockChange | tuple  # a plain tuple has the same fields
@@ -518,18 +518,24 @@ def parse_in_child(
         os._exit(status)
 
 
-def receive(pipe: io.FileIO) -> tuple[list[tuple], int]:
-    def read(size: int) -> bytearray:
-        buffer = bytearray(size)
-        rest = memoryview(buffer)
+def receive(pipe: io.FileIO, buffer: bytearray) -> tuple[list[tuple], int]:
+    """Return the next result from a pipe; the buffer is used again to save memory."""
+
+    def read(size: int) -> memoryview:
+        if size > len(buffer):
+            buffer.extend(bytes(size - len(buffer)))
+        message = rest = memoryview(buffer)[:size]
         while rest:
             count = pipe.readinto(rest)
             if not count:
                 raise RuntimeError("a process that parses events has failed")
             rest = rest[count:]
-        return buffer
+        return message
 
-    return marshal.loads(read(int.from_bytes(read(8))))
+    with read(8) as head:  # A buffer that is still in use can't grow.
+        size = int.from_bytes(head)
+    with read(size) as message:
+        return marshal.loads(message)
 
 
 def start_parsing(
@@ -554,9 +560,10 @@ def start_parsing(
 def receive_blocks(
     children: list[tuple[int, io.FileIO]], count: int
 ) -> Iterator[tuple[list[tuple], int]]:
+    buffer = bytearray(2 * BLOCK_SIZE)
     try:
         for number in range(count):
-            yield receive(children[number % PARSERS][1])
+            yield receive(children[number % PARSERS][1], buffer)
     finally:
         for process, pipe in children:
             pipe.close()
@@ -687,11 +694,19 @@ def describe_orders(simulation: Simulation) -> list[str]:
 
 
 def median_minutes(durations: list[float]) -> float:
-    durations.sort()
-    middle = len(durations) // 2
+    """Return the median, and only sort what is near it, as a sample shows."""
+    half = len(durations) // 2
+    sample = sorted(durations[::16])
+    low, high = sample[len(sample) * 7 // 16], sample[len(sample) * 9 // 16]
+    middle = [duration for duration in durations if low <= duration <= high]
+    below = sum([duration < low for duration in durations])
+    if not below < half < below + len(middle):
+        middle, below = durations, 0  # The sample was misleading.
+    middle.sort()
+    upper = middle[half - below] / MINUTE
     if len(durations) % 2:
-        return durations[middle] / MINUTE
-    return (durations[middle - 1] / MINUTE + durations[middle] / MINUTE) / 2
+        return upper
+    return (middle[half - below - 1] / MINUTE + upper) / 2
 
 
 def describe_warehouses(simulation: Simulation) -> list[str]:
