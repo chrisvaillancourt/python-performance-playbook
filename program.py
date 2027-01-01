@@ -21,7 +21,8 @@ from datetime import UTC, datetime, timedelta
 from fcntl import F_SETPIPE_SZ, fcntl
 from functools import partial
 from heapq import heappop, heappush
-from math import asin, cos, radians, sin, sqrt
+from itertools import chain, pairwise, repeat
+from math import asin, cos, inf, radians, sin, sqrt
 from operator import attrgetter
 from types import SimpleNamespace
 
@@ -34,12 +35,16 @@ NO_TIME = timedelta()
 CHANGE_KINDS = ("delivery", "return", "correction")
 ROWS_SHOWN = 10
 PARSERS = 3  # processes beside the main one
-BLOCK_BYTES = 400_000  # A smaller file is parsed without other processes.
+# The first blocks are small, so that the main process can start early.
+FIRST_BLOCKS = (30_000, 60_000, 90_000, 120_000, 150_000, 200_000)
+BLOCK_BYTES = 300_000
+MIN_BYTES_FOR_PARSERS = 200_000
 PIPE_BYTES = 1 << 20  # the most that Linux allows by default
 
 type Place = tuple[float, float]  # latitude and longitude in degrees
 type Event = Order | StockChange
-# the distances to all warehouses in km, the nearest first, and the ids of these warehouses
+# the distances to all warehouses in km, the nearest first, and infinity at the end;
+# the ids of these warehouses
 type Route = tuple[tuple[float, ...], tuple[str, ...]]
 
 # The rules for one kind of shipping:
@@ -129,14 +134,14 @@ def distance_km(start: Place, end: Place) -> float:
 def find_route(place: Place, warehouses: dict[str, Warehouse]) -> Route:
     nearest = sorted([(distance_km(w.place, place), w.id) for w in warehouses.values()])
     kms, warehouse_ids = zip(*nearest)
-    return kms, warehouse_ids
+    return (*kms, inf), warehouse_ids
 
 
 class Simulation:
     def __init__(self, warehouses: dict[str, Warehouse]) -> None:
         self.warehouses = warehouses
         self.order_ids: set[str] = set()
-        self.movements: list[StockChange] = []  # in the order of time
+        self.movements: list[tuple] = []  # fields of a StockChange, in the order of time
         self.shipments: list[Shipment] = []
         self.canceled: list[Order] = []
         self.expirations: list[tuple[datetime, str, str]] = []
@@ -164,19 +169,20 @@ class Simulation:
         """Ship the order if any warehouse has all of it, and return whether one had."""
         _, _, _, place, service, lines = order
         units_left = service.units_left
+        warehouses = self.warehouses
         best = None
         best_cost = best_km = 0.0
-        for km, warehouse_id in zip(*(self.routes.get(place) or self.route_to(place))):
-            # The rules compare rounded costs. That matters only if they are nearly the same.
-            if best is not None and km > best_cost + 0.002:
-                break
-            warehouse = self.warehouses[warehouse_id]
+        kms, warehouse_ids = self.routes.get(place) or self.route_to(place)
+        for position, warehouse_id in enumerate(warehouse_ids):
+            warehouse = warehouses[warehouse_id]
             free = warehouse.free
             for sku, quantity in lines.items():
                 if free.get(sku, 0) - units_left < quantity:
                     break
             else:
+                km = kms[position]
                 cost = km if warehouse.busy_until <= now else warehouse.cost(km, service, now)
+                # The rules compare rounded costs. That matters only if they are nearly the same.
                 if (
                     best is None
                     or cost < best_cost - 0.002
@@ -186,6 +192,8 @@ class Simulation:
                     )
                 ):
                     best, best_cost, best_km = warehouse, cost, km
+            if best is not None and kms[position + 1] > best_cost + 0.002:
+                break  # The others are too far away.
         if best is None:
             return False
         self.ship(order, best, best_km, now)
@@ -195,13 +203,13 @@ class Simulation:
         """Ship units that are free."""
         _, ordered, _, _, service, lines = order
         free, warehouse_id = warehouse.free, warehouse.id
+        movements = self.movements
         units = 0
         for sku, quantity in lines.items():
             free[sku] -= quantity
             units += quantity
-            self.movements.append(
-                make_stock_change((now, "shipment", warehouse_id, sku, -quantity))
-            )
+            # A plain tuple is made four times faster than a StockChange, and equal to it.
+            movements.append((now, "shipment", warehouse_id, sku, -quantity))
         warehouse.units_moved["shipment"] -= units
         work = warehouse.work_times.get(len(lines))
         if work is None:
@@ -337,6 +345,7 @@ def parse_lines(
     times: list[str] = []
     skus: dict[str, str] = {}
     places: dict[Place, Place] = {}
+    customers: dict[str, str] = {}
     new_routes: dict[Place, Route] = {}
     malformed = 0
     lines = text.split("\n")
@@ -361,6 +370,8 @@ def parse_lines(
                 if place not in routes:
                     routes[place] = new_routes[place] = find_route(place, warehouses)
                 customer = record.get("customer") or "(unknown)"
+                if type(customer) is str:
+                    customer = customers.setdefault(customer, customer)
                 rows.append((order_id, time, customer, place, bool(record.get("express")), units))
             else:
                 warehouse, quantity = record["warehouse"], int(record["quantity"])
@@ -415,8 +426,13 @@ def read_blocks(
     The events of a block are in the order of their time. The routes to their places are added.
     """
     size = os.path.getsize(path)
-    blocks = [(start, min(start + BLOCK_BYTES, size)) for start in range(0, size, BLOCK_BYTES)]
-    if len(blocks) < 2:
+    bounds = [0]
+    for block_bytes in chain(FIRST_BLOCKS, repeat(BLOCK_BYTES)):
+        if bounds[-1] + block_bytes >= size:
+            break
+        bounds.append(bounds[-1] + block_bytes)
+    blocks = list(pairwise([*bounds, size]))
+    if size < MIN_BYTES_FOR_PARSERS:
         *columns, malformed, _ = parse_lines(read_part(path, 0, size), warehouses, routes)
         yield build_events(*columns), malformed
         return
@@ -525,11 +541,11 @@ def describe_warehouses(simulation: Simulation) -> list[str]:
     return lines
 
 
-def start_of_hour(movement: StockChange) -> datetime:
-    return movement.time.replace(minute=0, second=0, microsecond=0)
+def start_of_hour(movement: tuple) -> datetime:
+    return movement[0].replace(minute=0, second=0, microsecond=0)
 
 
-def describe_hours(movements: list[StockChange]) -> list[str]:
+def describe_hours(movements: list[tuple]) -> list[str]:
     """Describe the busiest hours of movements that are in the order of time."""
     quantities = [abs(movement[4]) for movement in movements]
     units: list[tuple[datetime, int]] = []
