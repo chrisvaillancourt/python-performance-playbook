@@ -272,7 +272,8 @@ class TokenTerms(dict):
         if word.isalnum() or all(map(str.isalnum, word.replace("’", "'").split("'"))):
             term = to_term(word)
         else:
-            term = tuple(map(to_term, re.findall(WORD, word)))
+            # Don't load re for an empty token, such as an empty title.
+            term = tuple(map(to_term, re.findall(WORD, word))) if word else ()
             self.irregular.add(term)
         self[token] = term
         return term
