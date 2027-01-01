@@ -7,3 +7,5 @@ Times are the median of 10 runs of the whole program, `uv run` included. Origina
 - PYTHON_JIT=1: 0.44 s, no difference. PYTHON_PYMALLOC_HUGEPAGES=1: 0.47 s, no gain. Not used.
 - The simulation only notes its decisions; movements are evaluated in a forked process while the main process evaluates the shipments. 0.44 s -> 0.42 s. Kept.
 - Decide from bounds of the distances by cells of half a degree, and compute exact distances only for close calls and for the shipments, which are now evaluated in three parts by three processes. 0.418 s -> 0.385 s. Kept.
+- Estimate the backlog with float seconds instead of dividing timedeltas: 0.385-0.397 s -> 0.398 s, no gain. Dropped.
+- Each process reads its own part of events.jsonl, CSV rows are picked with itemgetter, uneven shares in the evaluation. 0.376 s -> 0.368 s (taking turns on a now quieter machine). Kept.

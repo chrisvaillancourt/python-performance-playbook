@@ -21,7 +21,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from itertools import repeat
+from itertools import pairwise
 from operator import attrgetter, itemgetter
 
 # Few inputs, if any, need these modules, and importing them takes milliseconds.
@@ -384,14 +384,16 @@ def parse_stock_change(record: dict[str, Any], warehouses: dict[str, Warehouse])
     return StockChange(parse_time(record["time"]), kind, warehouse, record["sku"], quantity)
 
 
-def parse_block(block: bytes, warehouses: dict[str, Warehouse]) -> tuple[Any, ...]:
-    """Parse whole lines of events, and return columns of values that marshal can store.
+def parse_block(
+    path: Path, start: int, stop: int, warehouses: dict[str, Warehouse]
+) -> tuple[Any, ...]:
+    """Parse the lines of events that begin in a part of the file, and return columns of values that marshal can store.
 
     These are the columns of the orders, those of the stock changes, a byte for each event that is
     1 for an order, and the number of malformed lines. Everything is sorted by time. Times are text
     in UTC, all in the format of isoformat(), which sorts in the order of time.
     """
-    text = block.decode()
+    text = read_lines(path, start, stop).decode()
     if "\r" in text:
         text = text.replace("\r\n", "\n").replace("\r", "\n")
     if text and not text.endswith("\n"):
@@ -474,18 +476,24 @@ def build_events(columns: tuple[Any, ...]) -> Iterator[Event]:
     return map(next, map((changes, orders).__getitem__, is_order))
 
 
-def split_lines(data: bytes) -> list[bytes]:
-    """Cut the data into blocks of whole lines, of about the same size."""
-    count = min(BLOCKS, len(data) // SMALLEST_BLOCK) if hasattr(os, "fork") else 1
-    blocks = []
-    start = 0
-    for number in range(1, count):
-        end = data.find(b"\n", max(start, len(data) * number // count)) + 1
-        if not end:
-            break
-        blocks.append(data[start:end])
-        start = end
-    return [*blocks, data[start:]]
+def read_lines(path: Path, start: int, stop: int) -> bytes:
+    """Return the lines that begin in this part of the file, all of them whole."""
+    with open(path, "rb") as file:
+        if start:
+            # A line begins at the start only if the byte before it ends the previous one.
+            start -= 1
+            file.seek(start)
+        data = file.read(stop - start)
+        if start:
+            first_end = data.find(b"\n") + 1
+            if not first_end:
+                return b""  # One line covers the whole part, and began earlier.
+            data = data[first_end:]
+        if data and not data.endswith(b"\n"):
+            with open(path, "rb") as rest:
+                rest.seek(stop)
+                data += rest.readline()
+    return data
 
 
 def start_process(function: Callable[..., Any], *arguments: Any) -> tuple[int, io.FileIO]:
@@ -514,10 +522,14 @@ def start_process(function: Callable[..., Any], *arguments: Any) -> tuple[int, i
 
 def read_events(path: Path, warehouses: dict[str, Warehouse]) -> tuple[list[Event], int]:
     """Return the events in the order of their time, and the number of malformed lines."""
-    with open(path, "rb") as file:
-        first, *others = split_lines(file.read())
-    workers = [start_process(parse_block, block, warehouses) for block in others]
-    columns = parse_block(first, warehouses)
+    size = os.path.getsize(path)
+    count = max(1, min(BLOCKS, size // SMALLEST_BLOCK)) if hasattr(os, "fork") else 1
+    bounds = [size * number // count for number in range(count + 1)]
+    workers = [
+        start_process(parse_block, path, start, stop, warehouses)
+        for start, stop in pairwise(bounds[1:])
+    ]
+    columns = parse_block(path, 0, bounds[1], warehouses)
     events = list(build_events(columns))
     malformed = columns[-1]
     for _, pipe in workers:
@@ -537,10 +549,13 @@ def read_columns(path: str, *names: str) -> Iterator[tuple[str | None, ...]]:
         rows = csv.reader(file)
         header = next(rows, [])
         positions = {name: position for position, name in enumerate(header)}
+        pick = itemgetter(*[positions[name] for name in names]) if header else None
         for row in rows:
-            if row:
-                row += repeat(None, len(header) - len(row))
-                yield tuple([row[positions[name]] for name in names])
+            if len(row) < len(header):
+                if not row:
+                    continue
+                row += [None] * (len(header) - len(row))
+            yield pick(row)
 
 
 def read_warehouses(folder: Path) -> dict[str, Warehouse]:
@@ -659,7 +674,8 @@ def evaluate(simulation: Simulation) -> list[str]:
     """Return the report without its first line. Its parts are computed at the same time."""
     length = len(simulation.history)
     if length > NOTES_FOR_PROCESSES and hasattr(os, "fork"):
-        first, second = length // 3, length * 2 // 3
+        # The copies are slower, because memory that they share with this process must be copied.
+        first, second = length * 42 // 100, length * 71 // 100
         processes = [
             start_process(describe_movements, simulation),
             start_process(review_shipments, simulation, first, second),
