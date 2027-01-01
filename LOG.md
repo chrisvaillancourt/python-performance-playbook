@@ -10,3 +10,4 @@ Fri Jan  1 06:22:47 UTC 2027
 - Options -I -S: 171 -> 169 ms at the median and the same minimum, not kept, so no RUN.txt
 - Weights computed with map instead of a comprehension, report lines without sorting: 174 -> 174 ms, not kept
 - 5 processes instead of 4: 171 -> 223 ms, not kept
+- Postings only for the terms of the queries: 174 -> 172 ms at the median and the same minimum, not kept
