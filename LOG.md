@@ -8,3 +8,5 @@ Fri Jan  1 06:22:24 UTC 2027
 - Short path for new ASCII words, sort only the different counts of a year: 133 ms -> 129 ms, kept.
 - Option -S (no site module, which isn't used) in RUN.txt: 129 ms -> 125 ms, kept.
 - Random input compared with the original showed that documents dated 0001-01-01 were mixed with undated ones, and that a crash could leave the other processes waiting: fixed, no change in time.
+- Sums of scores with map(add, ...) instead of a loop over the documents, table of numerators: 130 ms -> 131 ms, not kept.
+- Don't give lines to the JSON scanner that can't be an object: for its error message it imported json and re, which delayed all processes by 6 ms. Also defaultdict for the term tables: 130 ms -> 123 ms, kept.

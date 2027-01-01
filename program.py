@@ -14,7 +14,7 @@ from bisect import bisect_left, bisect_right
 
 # The C functions behind collections.Counter and json.loads. The modules themselves would import
 # re, enum and functools, which takes longer than reading all documents.
-from _collections import _count_elements as count_into
+from _collections import _count_elements as count_into, defaultdict
 from _json import make_scanner
 from datetime import date
 from itertools import compress
@@ -146,14 +146,6 @@ def receive(link):
 ALONE = Team()
 
 
-class Postings(dict):
-    """For each term the numbers of the documents that contain it, with its frequency there."""
-
-    def __missing__(self, term: str) -> dict[int, int]:
-        table = self[term] = {}
-        return table
-
-
 class Index:
     """The documents of one process by number, and what is known about their terms.
 
@@ -167,7 +159,8 @@ class Index:
         self.text_terms: list[list[str | None]] = []  # with None for the stop words
         self.lengths: list[int] = []
         self.year_counts: dict[str, dict[str | None, int]] = {}  # None counts the stop words
-        self.postings = Postings()
+        # For each term the numbers of the documents that contain it, with its frequency there
+        self.postings: dict[str, dict[int, int]] = defaultdict(dict)
         self.term_scores: dict[str, dict[int, float]] = {}  # the same with the part of the score
         self.highest_scores: dict[str, float] = {}  # of each term in any document
         self.bits: dict[str, int] = {}  # the documents of each term as the bits of a number
@@ -384,6 +377,10 @@ def read_records(path: str | os.PathLike, start: int = 0, stop: int | None = Non
     for line in read_lines(path, start, stop).split("\n"):
         line = line.strip(" \t")
         if not line or line.isspace():
+            continue
+        if line[0] != "{" or line[-1] != "}":
+            # It can't be an object. The scanner would import json and re for its error message.
+            records.append({})
             continue
         try:
             record, end = scan_json(line, 0)
