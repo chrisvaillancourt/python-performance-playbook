@@ -8,3 +8,7 @@ Times are medians of `python program.py data/` in ms, without the 9 ms that `uv 
 - Removed common punctuation and capitals from a text before splitting it, to have fewer different tokens: 184 -> 193, str.replace costs more than it saves. Not kept.
 - Computed the weights in one pass over the documents instead of collecting postings first (measured together with the next one).
 - Skipped common terms in the search once they couldn't change the best 5 any more: 182 -> 187. The words of a query are too equally rare. Not kept.
+- Merged score dictionaries with `|` and corrected the overlap, and weights in one pass: 186 -> 183 in an alternating comparison, hardly more than the noise. Kept, the code is shorter.
+- PYTHON_PYMALLOC_HUGEPAGES=1: 184 -> 183, noise. PYTHONMALLOC=malloc: 184 -> 196. Free-threaded 3.15t with the same processes: 184 -> 202. Not kept.
+- Shorter paths for frequency 1, for endings (by last letter) and for missing dates: 179 -> 178. Kept.
+- Added up scores in a list with one entry per document instead of a dictionary: 178 -> 193. Not kept.
