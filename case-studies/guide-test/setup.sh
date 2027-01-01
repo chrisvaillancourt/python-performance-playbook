@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs Python 3.15 for one agent of the test and writes the input.
+# Installs Python 3.15 and writes the input into data/.
 set -e
 export PATH="$HOME/.local/bin:$PATH"
 (cd / && uv tool install --quiet --force uv)  # An older uv doesn't know Python 3.15.
