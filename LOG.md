@@ -23,6 +23,7 @@ Times are the median (and minimum) of several runs of the whole program on data/
 - Each warehouse adds up its movements when they are booked, instead of a loop over all movements at the end; late orders with a comprehension: 229 -> 225 ms (220), in turns. Kept.
 - Parsers send only the nearest 4 distances, the rest is measured when needed, to unpack less: 223 -> 259 ms (3: 272, 2: 297, 6: 251 ms), because busy warehouses make many orders look farther. Not kept.
 - Parts of at most 200 kB or 800 kB instead of 400 kB: 224 -> 226 and 230 ms; first part of 30 kB instead of 60 kB: 224 ms. Not kept.
+- Intern the product names, so that lookups find the same string object: 226 -> 222 ms (218), in turns. Kept.
 
-Final: 1540 -> 224 ms (222) with the line in RUN.txt, 232 ms without it.
+Final: 1530 -> 222 ms (218) with the line in RUN.txt, 223 ms without it (original and final measured in turns).
 Also compared with the original on 11 other inputs: other sizes, little stock, broken lines, CR LF, shuffled, reversed and empty events.

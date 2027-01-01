@@ -405,6 +405,14 @@ class ScannerSettings:
     memo: dict[str, str] = {}
 
 
+def intern_text(value: object) -> object:
+    """Return the only copy of a product's name, which makes it faster to look up.
+
+    Interned strings are interned again by marshal.loads. Other values are returned unchanged.
+    """
+    return sys.intern(value) if type(value) is str else value
+
+
 def parse_odd_line(scan: Callable, line: str) -> object:
     """Return the value of a line that is broken, isn't an object, or has spaces around it."""
     line = line.strip(" \t")
@@ -429,6 +437,11 @@ def parse_lines(
         text += "\n"
     scan = make_scanner(ScannerSettings)
     places = list(starts.values())
+
+    def share_pair(pair: tuple[str, int]) -> tuple[str, int]:
+        pair = intern_text(pair[0]), pair[1]
+        return share(pair, pair)
+
     share = shared.setdefault
     events: list[tuple] = []
     malformed = 0
@@ -449,14 +462,14 @@ def parse_lines(
                     line = lines[0]
                     pair = line["sku"], int(line["quantity"])
                     valid = pair[1] > 0
-                    lines = (share(pair, pair),)
+                    lines = (shared.get(pair) or share_pair(pair),)
                 else:
                     units: dict[str, int] = {}
                     for line in lines:
                         sku = line["sku"]
                         units[sku] = units.get(sku, 0) + int(line["quantity"])
                     valid = units and min(units.values()) > 0
-                    lines = tuple([share(pair, pair) for pair in units.items()])
+                    lines = tuple([shared.get(pair) or share_pair(pair) for pair in units.items()])
                 order_id = record["id"]
                 if not order_id or not valid:
                     raise ValueError("an order needs an id, and a positive quantity of something")
@@ -629,7 +642,7 @@ def read_warehouses(folder: str) -> dict[str, Warehouse]:
             row += [None] * (width - len(row))
         quantity = row[quantity_column]
         if quantity and quantity.isdecimal() and row[name_column] in warehouses:
-            warehouses[row[name_column]].free[row[sku_column]] += int(quantity)
+            warehouses[row[name_column]].free[intern_text(row[sku_column])] += int(quantity)
     return warehouses
 
 
