@@ -12,12 +12,15 @@ import marshal
 import os
 import sys
 from _csv import reader as read_csv  # csv without the Python part, which imports re
+from bisect import bisect_right
 from _json import make_scanner  # the parser in C that json.loads calls
 from collections import Counter, namedtuple
 from datetime import UTC, datetime, timedelta
 from heapq import heappop, heappush
 from itertools import chain, repeat
 from math import asin, cos, radians, sin, sqrt
+from operator import itemgetter
+from sys import intern  # Equal interned strings are one object, which makes dicts faster.
 
 EARTH_RADIUS_KM = 6371.0
 TRUCK_KM_PER_HOUR = 60
@@ -66,7 +69,8 @@ class Reservation:
 
 class Warehouse:
     __slots__ = (
-        "busy_until", "free", "id", "place", "reserved", "seconds_per_line", "waiting", "wanted"
+        "busy_until", "durations", "free", "id", "moved", "place", "reserved", "seconds_per_line",
+        "waiting", "wanted",
     )  # fmt: skip
 
     def __init__(
@@ -80,6 +84,8 @@ class Warehouse:
         self.reserved: Counter[str] = Counter()
         self.waiting: dict[str, Reservation] = {}  # by order id, the oldest first
         self.wanted: dict[str, dict[str, Reservation]] = {}  # the same for each sku
+        self.moved = dict.fromkeys((*CHANGE_KINDS, "shipment"), 0)  # units by kind of movement
+        self.durations: list[timedelta] = []  # from order to arrival, for each shipment
 
     @property
     def stock(self) -> Counter[str]:
@@ -208,19 +214,25 @@ class Simulation:
     def ship(self, order: Order, warehouse: Warehouse, distance: float, now: datetime) -> None:
         _, time, _, _, service, lines = order
         free, warehouse_id, movements = warehouse.free, warehouse.id, self.movements
+        units = 0
         for sku, quantity in lines.items():
             free[sku] -= quantity
+            units -= quantity
             movements.append(
                 new_tuple(StockChange, (now, "shipment", warehouse_id, sku, -quantity))
             )
+        warehouse.moved["shipment"] += units
         start = warehouse.busy_until
         if start < now:
             start = now
         done = start + timedelta(0, warehouse.seconds_per_line * len(lines))
         warehouse.busy_until = done
         arrival = done + timedelta(0, round(distance / TRUCK_KM_PER_HOUR * 60) * 60)
-        delay = arrival - time - service.promise
-        self.shipments.append(new_tuple(Shipment, (order, warehouse_id, arrival, delay)))
+        duration = arrival - time
+        warehouse.durations.append(duration)
+        self.shipments.append(
+            new_tuple(Shipment, (order, warehouse_id, arrival, duration - service.promise))
+        )
 
     def reserve(self, order: Order) -> None:
         """Let the order wait in the warehouse that has the most of it."""
@@ -277,6 +289,7 @@ class Simulation:
             quantity = -free
             change = StockChange(time, kind, warehouse_id, sku, quantity)
         warehouse.free[sku] = free + quantity
+        warehouse.moved[kind] += quantity
         self.movements.append(change)
         if sku in warehouse.wanted:
             self.serve_waiting(warehouse, sku, time)
@@ -324,8 +337,7 @@ def parse_lines(data: bytes, warehouses: dict[str, Warehouse]) -> tuple:
     changes: list[tuple] = []
     times: list[datetime] = []  # of the events as in the file
     is_change: list[bool] = []
-    skus: dict[str, str] = {}  # Equal texts become one object, which marshal sends only once.
-    places: dict[Place, Place] = {}  # likewise
+    places: dict[Place, Place] = {}  # Marshal sends an object only once.
     malformed = 0
     for line in lines:
         try:
@@ -344,7 +356,8 @@ def parse_lines(data: bytes, warehouses: dict[str, Warehouse]) -> tuple:
                 order_lines: dict[str, int] = {}
                 for order_line in record["lines"]:
                     sku = order_line["sku"]
-                    sku = skus.setdefault(sku, sku)
+                    if type(sku) is str:
+                        sku = intern(sku)
                     order_lines[sku] = order_lines.get(sku, 0) + int(order_line["quantity"])
                 order_id = record["id"]
                 if not order_id or not order_lines or min(order_lines.values()) <= 0:
@@ -362,10 +375,12 @@ def parse_lines(data: bytes, warehouses: dict[str, Warehouse]) -> tuple:
             else:
                 warehouse, sku, quantity = record["warehouse"], record["sku"], record["quantity"]
                 quantity = int(quantity)
+                if type(sku) is str:
+                    sku = intern(sku)
                 is_positive = quantity > 0 or kind == "correction"
                 if kind not in CHANGE_KINDS or warehouse not in warehouses or not is_positive:
                     raise ValueError(f"not a valid {kind} of {quantity} units in {warehouse}")
-                changes.append((time_text, kind, warehouse, sku, quantity))
+                changes.append((time_text, intern(kind), intern(warehouse), sku, quantity))
                 is_change.append(True)
             times.append(time)
         except (KeyError, TypeError, ValueError):
@@ -475,12 +490,14 @@ def read_warehouses(folder: str | os.PathLike[str]) -> dict[str, Warehouse]:
     for id, latitude, longitude, seconds in read_rows(
         path, "id", "latitude", "longitude", "seconds_per_line"
     ):
+        id = intern(id)
         warehouses[id] = Warehouse(id, (float(latitude), float(longitude)), int(seconds))
     for id, sku, quantity in read_rows(
         os.path.join(folder, "stock.csv"), "warehouse", "sku", "quantity"
     ):
         if id in warehouses and quantity and quantity.isdecimal():
             free = warehouses[id].free
+            sku = intern(sku or "")
             free[sku] = free.get(sku, 0) + int(quantity)
     return warehouses
 
@@ -507,39 +524,29 @@ def median(values: list[float]) -> float:
 
 
 def describe_warehouses(simulation: Simulation) -> list[str]:
-    minutes: dict[str, list[float]] = {id: [] for id in simulation.warehouses}
-    for order, warehouse_id, arrival, _ in simulation.shipments:
-        minutes[warehouse_id].append((arrival - order.time) / MINUTE)
-    units = {id: dict.fromkeys((*CHANGE_KINDS, "shipment"), 0) for id in simulation.warehouses}
-    for _, kind, warehouse_id, _, quantity in simulation.movements:
-        units[warehouse_id][kind] += quantity
     lines = ["Warehouses"]
     for warehouse_id, warehouse in sorted(simulation.warehouses.items()):
-        moved = ", ".join(f"{kind} {n:+}" for kind, n in units[warehouse_id].items())
-        typical = f"{median(minutes[warehouse_id]):.0f} min" if minutes[warehouse_id] else "-"
-        lines.append(f"  {warehouse_id}: {len(minutes[warehouse_id])} orders, median {typical}")
+        minutes = [duration / MINUTE for duration in warehouse.durations]
+        typical = f"{median(minutes):.0f} min" if minutes else "-"
+        moved = ", ".join(f"{kind} {n:+}" for kind, n in warehouse.moved.items())
+        lines.append(f"  {warehouse_id}: {len(minutes)} orders, median {typical}")
         lines.append(f"    {moved}, stock at the end {warehouse.stock.total()}")
     return lines
 
 
 def describe_hours(movements: list[StockChange]) -> list[str]:
-    units: dict[datetime, int] = {}
-    hour = end = datetime.min.replace(tzinfo=UTC)
-    units_in_hour = 0
-    # Movements are in the order of time, so the hour changes rarely.
-    for time, _, _, _, quantity in movements:
-        if time >= end:
-            units[hour] = units_in_hour
-            hour = time.replace(minute=0, second=0, microsecond=0)
-            end = hour + timedelta(hours=1)
-            units_in_hour = 0
-        units_in_hour += abs(quantity)
-    units[hour] = units_in_hour
-    if not movements:
-        units.clear()
-    units.pop(datetime.min.replace(tzinfo=UTC), None)
-    busiest = sorted(units.items(), key=lambda item: (-item[1], item[0]))[:ROWS_SHOWN]
-    return ["Busiest hours", *(f"  {hour:%Y-%m-%d %H:%M}: {n} units" for hour, n in busiest)]
+    """Add up the units by hour. The movements have to be in the order of time."""
+    get_time, get_quantity = itemgetter(0), itemgetter(4)
+    units: list[tuple[int, datetime]] = []
+    start = 0
+    while start < len(movements):
+        hour = get_time(movements[start]).replace(minute=0, second=0, microsecond=0)
+        last = hour.replace(minute=59, second=59, microsecond=999_999)
+        end = bisect_right(movements, last, lo=start, key=get_time)
+        units.append((-sum(map(abs, map(get_quantity, movements[start:end]))), hour))
+        start = end
+    busiest = sorted(units)[:ROWS_SHOWN]
+    return ["Busiest hours", *(f"  {hour:%Y-%m-%d %H:%M}: {-n} units" for n, hour in busiest)]
 
 
 def main() -> None:
