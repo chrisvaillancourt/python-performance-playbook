@@ -294,14 +294,17 @@ class Simulation:
         """Let the order wait in the warehouse that has the most of it."""
         now, service = order.time, order.service
 
-        def rank(route: tuple[float, str]) -> tuple[int, float, str]:
-            distance, warehouse_id = route
-            warehouse = self.warehouses[warehouse_id]
-            backlog = max(warehouse.busy_until - now, NO_TIME) / MINUTE
-            cost = round(distance + backlog * service.km_per_backlog_minute, 3)
-            return -warehouse.count_fillable(order), cost, warehouse_id
-
-        warehouse = self.warehouses[min(zip(*order.routes), key=rank)[1]]
+        distances, warehouse_ids = order.routes
+        candidates = [self.warehouses[warehouse_id] for warehouse_id in warehouse_ids]
+        fillable = [warehouse.count_fillable(order) for warehouse in candidates]
+        most = max(fillable)
+        ranks = []
+        for distance, warehouse, units in zip(distances, candidates, fillable):
+            if units == most:
+                backlog = max(warehouse.busy_until - now, NO_TIME) / MINUTE
+                cost = round(distance + backlog * service.km_per_backlog_minute, 3)
+                ranks.append((cost, warehouse.id))
+        warehouse = self.warehouses[min(ranks)[1]]
         waiting = WaitingOrder(order)
         warehouse.waiting[order.id] = waiting
         heappush(self.expirations, (now + service.patience, order.id, warehouse.id))
@@ -420,16 +423,17 @@ def parse_events(data: bytes, warehouses: dict[str, Warehouse], memo: Memo) -> t
     """
     if b"\r" in data:
         data = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
-    texts = data.decode().split("\n")
-    if not texts[-1]:
-        texts.pop()  # the end of the last line, and not another one
+    raw_lines = data.split(b"\n")
+    if not raw_lines[-1]:
+        raw_lines.pop()  # the end of the last line, and not another one
     scan = make_scanner(JsonOptions)
     malformed = 0
     events = []
     names, single_lines, place_numbers = memo.names, memo.single_lines, memo.place_numbers
     new_places: list[Place] = []
     new_routes: list[Routes] = []
-    for text in texts:
+    # Most lines are pure ASCII. Alone they are decoded to compact strings, which are faster to scan.
+    for text in map(bytes.decode, raw_lines):
         try:
             try:
                 record, end = scan(text, 0)
@@ -704,11 +708,14 @@ def read_empty_warehouses(folder: str) -> dict[str, Warehouse]:
 
 def read_stock(folder: str, warehouses: dict[str, Warehouse]) -> None:
     """Add the stock at the start of the day to the warehouses."""
+    # One string for each product in all warehouses is found faster, since it is in the CPU's cache.
+    names: dict[str, str] = {}
     for warehouse_id, sku, quantity in read_rows(
         os.path.join(folder, "stock.csv"), "warehouse", "sku", "quantity"
     ):
         if warehouse_id in warehouses and quantity and quantity.isdecimal():
             stock = warehouses[warehouse_id].unreserved
+            sku = names.setdefault(sku, sku)
             stock[sku] = stock.get(sku, 0) + int(quantity)
 
 
