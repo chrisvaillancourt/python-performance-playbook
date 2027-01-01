@@ -7,18 +7,7 @@ python -X lazy_imports=all -m yourtool --help
 PYTHON_LAZY_IMPORTS=all yourtool --help
 ```
 
-```python
-# In your own entry point, make only your package's imports lazy
-import sys
-
-
-def only_ours(importer, name, fromlist):
-    return importer.startswith("yourtool.")
-
-
-sys.set_lazy_imports("all")
-sys.set_lazy_imports_filter(only_ours)
-```
+`sys.set_lazy_imports("all")` does the same from your own entry point. Don't use `sys.set_lazy_imports_filter` to limit it to your package. The filter is also asked about imports that say `lazy` themselves, and when it returns `False`, they become eager: libraries then load what they meant to defer.
 
 ## Use it when
 
@@ -28,7 +17,7 @@ sys.set_lazy_imports_filter(only_ours)
 ## Don't use it when
 
 - Modules register themselves when they are imported, such as plugins, database models or codecs. In a test for this note, a registry that a plain import fills stayed empty in this mode.
-- A missing dependency should be found at startup. The error comes at first use instead. Imports inside `try` stay eager, so the usual `try: import x / except ImportError` still works.
+- A missing dependency should be found at startup. The error comes at first use instead. Imports inside `try` stay eager, so the usual `try: import x / except ImportError` still works. An import inside `with suppress(ImportError)` becomes lazy, and fails later.
 - You publish a library. The setting belongs to the application. In a library, write [`lazy import`](../lazy-imports/README.md).
 
 ## Results

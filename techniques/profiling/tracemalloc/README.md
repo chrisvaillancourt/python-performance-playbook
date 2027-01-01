@@ -1,6 +1,6 @@
 # Find memory with `tracemalloc`, but don't time anything under it
 
-`tracemalloc` records where each block of memory was allocated. That is the tool for "what is using all this memory", and it is expensive: building 20,000 records was 9.72× slower with it on, and 73.5× slower when it kept 25 frames for each allocation.
+`tracemalloc` records where each block of memory was allocated. It is expensive: building 20,000 records was @@ratio: tracemalloc.start()@@ slower with it on. With up to 25 frames for each allocation it was @@ratio: tracemalloc.start(25)@@ slower, and @@ratio: tracemalloc.start(25), 30 calls deep@@ below 30 nested calls.
 
 ```python
 import tracemalloc
@@ -15,6 +15,8 @@ for line in after.compare_to(before, "lineno")[:10]:
 current, peak = tracemalloc.get_traced_memory()
 ```
 
+If you can install a package, try [memray](https://github.com/bloomberg/memray) first. It also sees what C libraries allocate, and it can attach to a running process. It doesn't run on Windows.
+
 ## Use it when
 
 - Memory grows and you don't know where, or you compare the peak memory of two versions. The memory tables in this repository come from `get_traced_memory()`.
@@ -22,8 +24,8 @@ current, peak = tracemalloc.get_traced_memory()
 ## Don't use it when
 
 - You measure speed in the same run.
-- The memory belongs to a C library that doesn't use Python's allocators. It doesn't show up here. Compare with the size of the process.
-- You only want the size of the process. Read `VmRSS` in `/proc/self/status`, or `resource.getrusage(resource.RUSAGE_SELF).ru_maxrss` for the peak.
+- The memory belongs to a C library that doesn't use Python's allocators. It doesn't show up here.
+- You only want the size of the process. On Linux, read `VmRSS` in `/proc/self/status`, or `VmHWM` for the peak. `ru_maxrss` from `resource` can be wrong: in a process that another program started, it begins with the peak of that program.
 
 ## Results
 
@@ -41,6 +43,9 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | free-threaded | `tracemalloc.start()` | 52.5 ms ±1% | 7.97× slower |
 | free-threaded | `tracemalloc.start(25)` | 420 ms ±1% | 63.71× slower |
 
+[child_peak.py](child_peak.py) shows the effect on `ru_maxrss`.
+
 ## Sources
 
 - [`tracemalloc`](https://docs.python.org/3.15/library/tracemalloc.html)
+- [memray](https://bloomberg.github.io/memray/)

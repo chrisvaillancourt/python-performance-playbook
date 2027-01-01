@@ -16,22 +16,44 @@ def loop(values: list[float] | np.ndarray) -> float:
 
 
 def make_variants(size: int) -> dict[str, Callable[[], float]]:
-    values = [i * 0.5 for i in range(size)]
-    array = np.array(values)
+    array = np.arange(size) * 0.5
+    values = array.tolist()
     return {
-        "[x * 2 + 1 for x in xs]": lambda: [x * 2 + 1 for x in values][-1],
-        "a * 2 + 1": lambda: float((array * 2 + 1)[-1]),
-        "convert the list, compute, convert back": lambda: (np.array(values) * 2 + 1).tolist()[-1],
+        "[x * 2.0 + 1.0 for x in xs]": lambda: [x * 2.0 + 1.0 for x in values][-1],
+        "a * 2.0 + 1.0": lambda: float((array * 2.0 + 1.0)[-1]),
     }
 
 
-VALUES = [i * 0.5 for i in range(1000)]
-ARRAY = np.array(VALUES)
+def round_trip() -> float:
+    return (np.array(VALUES) * 2.0 + 1.0).tolist()[-1]
+
+
+def compute_into(array: np.ndarray) -> Callable[[], float]:
+    """Use one buffer for both steps and for every call."""
+    buffer = np.empty_like(array)
+
+    def compute() -> float:
+        np.multiply(array, 2.0, out=buffer)
+        np.add(buffer, 1.0, out=buffer)
+        return float(buffer[-1])
+
+    return compute
+
+
+ARRAY = np.arange(1000) * 0.5
+VALUES = ARRAY.tolist()
 CASES = {
     "10 numbers": make_variants(10),
     "100 numbers": make_variants(100),
-    "1,000 numbers": make_variants(1000),
+    "1,000 numbers": {
+        **make_variants(1000),
+        "convert the list, compute, convert back": round_trip,
+    },
     "100,000 numbers": make_variants(100_000),
+    "5,000,000 numbers": {
+        **make_variants(5_000_000),
+        "both steps with out=buffer": compute_into(np.arange(5_000_000) * 0.5),
+    },
     "Python loop over 1,000": {
         "for x in xs": lambda: loop(VALUES),
         "for x in a": lambda: loop(ARRAY),

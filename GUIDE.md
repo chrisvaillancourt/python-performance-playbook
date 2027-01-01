@@ -24,7 +24,7 @@ A good part of the old advice no longer holds. The interpreter specializes itsel
 
 ## Rules in short
 
-1. **Measure before you change anything.** Run `python -m profiling.sampling run app.py`, and work on what it shows.
+1. **Measure before you change anything.** Run `python -m profiling.sampling run -a app.py`, and work on what it shows. Without `-a` you see only the main thread, and worker processes need `--subprocesses`.
 2. **Do less work first.** A better algorithm or data structure, one query instead of a thousand, or a cache can win 10× and more. Rewriting a loop usually wins 1.1× to 2×. See [in which order to work](#in-which-order-to-work).
 3. **Hand the whole collection to C.** `sum(xs)`, `"".join(xs)`, `Counter(xs)`, `sorted(xs)`, `a & b` and `pattern.findall(text)` run the loop for you. Passing them a generator expression gives most of that back. In a whole text, check that the pattern can't run on into the next line.
 4. **In the Python loops that remain, avoid hidden calls:** properties, small helper functions, `**kwargs` wrappers and `@contextmanager`.
@@ -41,11 +41,11 @@ For agents: don't apply a tip outside a hot path that a profile or the user has 
 
 | Question | Command | Note |
 |---|---|---|
-| Where does the time go? | `python -m profiling.sampling run app.py`. Its table is printed after the program's own output. `--flamegraph -o profile.html` keeps them apart | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
-| What is a running process doing? | `python -m profiling.sampling attach PID`, or `dump PID` | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
+| Where does the time go? | `python -m profiling.sampling run -a app.py`, and `--subprocesses` for a process pool. On macOS and Windows it needs administrator rights. Its table is printed after the program's own output. `--flamegraph -o profile.html` keeps them apart | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
+| What is a running process doing? | `python -m profiling.sampling attach -a PID`, or `dump -a PID`. It must run 3.15 too | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
 | How often is each function called? | `python -m profiling.tracing app.py` | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
-| Why does it start slowly? | `python -X importtime -c "import app"` | [Slow imports](techniques/startup/find-slow-imports/README.md) |
-| What uses the memory? | `tracemalloc.start()` and `take_snapshot()` | [tracemalloc](techniques/profiling/tracemalloc/README.md) |
+| Why does it start slowly? | `python -X importtime -c "import app"`, and read the second run. Check also that the [`.pyc` files](techniques/startup/interpreter-options/README.md) exist | [Slow imports](techniques/startup/find-slow-imports/README.md) |
+| What uses the memory? | The package `memray`, or `tracemalloc.start()` and `take_snapshot()` | [tracemalloc](techniques/profiling/tracemalloc/README.md) |
 | Does garbage collection matter? | `gc.get_stats()`, which has a `duration` since 3.15 | [Pausing GC](techniques/interpreter/pause-gc/README.md) |
 | Which of two spellings is faster? | `python -m timeit -s "setup" "code"` | |
 | Is a difference real? | [`pyperf`](https://pyperf.readthedocs.io/), or `scripts/bench.py` here | |
@@ -307,7 +307,7 @@ A catalog of what newer versions added for speed, memory or finding problems. In
 | API | Since | What it is for | Evidence |
 |---|---|---|---|
 | `lazy import x`, `lazy from x import y`, `__lazy_modules__` | 3.15 | Load a module at its first use | [Measured](techniques/startup/lazy-imports/README.md) |
-| `sys.set_lazy_imports`, `set_lazy_imports_filter`, `-X lazy_imports` | 3.15 | Make existing imports lazy without editing them | [Measured](techniques/startup/lazy-imports-everywhere/README.md) |
+| `sys.set_lazy_imports`, `-X lazy_imports` | 3.15 | Make existing imports lazy without editing them. A filter set with `set_lazy_imports_filter` can only make imports eager, also those that say `lazy` | [Measured](techniques/startup/lazy-imports-everywhere/README.md) |
 | `[*xs for xs in lists]`, `{**d for d in dicts}` | 3.15 | Unpack in a comprehension | [Measured](techniques/collections/flatten/README.md) |
 | `frozendict` | 3.15 | An immutable, hashable dict | [Measured](techniques/collections/frozendict/README.md) |
 | `sentinel("MISSING")` | 3.15 | A default that can't be mistaken for a value | Works |
@@ -337,7 +337,7 @@ A catalog of what newer versions added for speed, memory or finding problems. In
 | API | Since | What it is for | Evidence |
 |---|---|---|---|
 | `heapq.heappush_max`, `heappop_max`, `heapify_max` | 3.14 | A heap with the largest item on top | [Measured](techniques/collections/top-k/README.md) |
-| `functools.Placeholder` | 3.14 | `partial` with a gap in the positional arguments | Works |
+| `functools.Placeholder` | 3.14 | `partial` with a gap in the positional arguments | [Measured](techniques/functions/calls/README.md) |
 | `itertools.batched` | 3.12, `strict=` 3.13 | Chunks of any iterable | [Measured](techniques/collections/batches-and-pairs/README.md) |
 | `itertools.pairwise` | 3.10 | Overlapping pairs | [Measured](techniques/collections/batches-and-pairs/README.md) |
 | `bisect` functions with `key=` | 3.10 | Search sorted records by one field | Works |

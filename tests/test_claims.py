@@ -21,6 +21,7 @@ import zlib
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import cache, cached_property, lru_cache
 from itertools import batched
 from pathlib import Path
 from typing import Any, NamedTuple, Protocol, runtime_checkable
@@ -387,3 +388,70 @@ def test_zstandard_needs_a_size_and_reads_one_frame() -> None:
     with pytest.raises(zstandard.ZstdError):
         decompress(stream)
     assert decompress(stream, max_output_size=10) == b"a"
+
+
+def python(code: str, *options: str) -> str:
+    command = [sys.executable, *options, "-c", code]
+    return subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def test_a_cache_doesnt_tell_equal_arguments_apart() -> None:
+    def scale(x: float, factor: int) -> float:
+        return x * factor
+
+    for decorate, kind in ((cache, int), (lru_cache(typed=True), float)):
+        cached = decorate(scale)
+        cached(2, 3)
+        assert type(cached(2.0, 3)) is kind
+
+
+def test_slots_rule_out_cached_property_and_only_frozen_can_be_hashed() -> None:
+    @dataclass(slots=True)
+    class Slotted:
+        x: int
+
+        @cached_property
+        def double(self) -> int:
+            return self.x * 2
+
+    with pytest.raises(TypeError):
+        Slotted(1).double  # noqa: B018
+    with pytest.raises(TypeError):
+        hash(Slotted(1))
+
+    @dataclass(slots=True, frozen=True)
+    class Frozen:
+        x: int
+
+    assert hash(Frozen(1)) == hash(Frozen(1))
+
+
+@pytest.mark.parametrize(
+    ("code", "loaded"),
+    [
+        ("def f(x: decimal.Decimal): ...", False),
+        ("from dataclasses import dataclass\n@dataclass\nclass C:\n    x: decimal.Decimal", True),
+        ("from typing import NamedTuple\nclass C(NamedTuple):\n    x: decimal.Decimal", True),
+        ("from typing import TypedDict\nclass C(TypedDict):\n    x: decimal.Decimal", True),
+    ],
+)
+def test_some_classes_load_lazy_imports_of_their_annotations(code: str, loaded: bool) -> None:
+    script = f"import sys\nlazy import decimal\n{code}\nprint('decimal' in sys.modules)"
+    assert python(script) == str(loaded)
+
+
+def test_lazy_imports_everywhere_get_past_suppress_but_not_past_try() -> None:
+    failing = "import not_there_at_all"
+    with_suppress = f"from contextlib import suppress\nwith suppress(ImportError):\n    {failing}\n"
+    use = "try:\n    not_there_at_all\nexcept Exception as error:\n    print(type(error).__name__)"
+    lazy = ["-X", "lazy_imports=all"]
+    assert python(with_suppress + use) == "NameError"
+    assert python(with_suppress + use, *lazy) == "ModuleNotFoundError"
+    in_try = f"try:\n    {failing}\nexcept ImportError:\n    print('caught')"
+    assert python(in_try, *lazy) == "caught"
+
+
+def test_the_filter_makes_explicit_lazy_imports_eager() -> None:
+    script = "import sys\n{}\nlazy import decimal\nprint('decimal' in sys.modules)"
+    assert python(script.format("")) == "False"
+    assert python(script.format("sys.set_lazy_imports_filter(lambda *args: False)")) == "True"

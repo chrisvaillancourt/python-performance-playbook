@@ -1,31 +1,38 @@
 # Don't expect much from a dispatch dict with a few branches
 
-Replacing an `if`/`elif` chain with a dict of handlers is common advice. With six names it was 1.36× faster when the last branch matched and 1.37× slower when the first one did. For an even mix of names the gain was 1.08×. With the JIT on, the dict was slower in all three cases.
+Replacing an `if`/`elif` chain with a dict of functions is common advice. With six names, it was @@ratio: six names, each with its own code, the dict of functions@@ than code written into the branches, because every name now costs a function call. With thirty names it was @@ratio: thirty names, each with its own code@@, and @@the same with the JIT@@ with the JIT.
 
-`match` doesn't help either. On strings and numbers it runs the same tests in the same order as `if`/`elif`, and it was never faster here.
+A dict that only looks up a value is the better case: @@ratio: six names, mixed, TABLE[name]@@ for an even mix of six names and @@ratio: thirty names, TABLE[name]@@ for thirty. If the first branch matched every time, it was @@ratio: six names, always the first, TABLE[name]@@.
+
+`match` doesn't help. On strings and numbers it runs the same tests in the same order as `if`/`elif`, and took @@ratio: six names, mixed, match@@ here.
 
 ```python
-# Fine for a handful of branches: the most common one first
+# Values: look them up. TABLE.get(name, default) is a little slower than TABLE[name]
+TABLE = {"create": 201, "read": 200, "delete": 204}
+status = TABLE[command]
+
+# A handful of branches with code: the most common one first
 if command == "read":
     ...
 elif command == "create":
     ...
 
-# Better when there are many, or when the table is built at run time
+# Dozens of them, or a table that is built at run time
 HANDLERS = {"create": create, "read": read, "update": update}
-handler = HANDLERS.get(command, unknown)
+HANDLERS[command](request)
 ```
 
-Each branch that fails costs about 5 ns, so the chain gets slower with every branch before the right one. The dict costs the same for any number of names.
+Each branch that fails costs about @@time: six names, if / elif, (always the last − always the first) / 5 / 1,000@@. The dict costs the same for any number of names. Names that come from a file or a request are new strings, and the dict has to hash each of them first. That changed its result for six names to @@ratio: six names, cut out of a line, TABLE[name]@@.
 
 ## Use it when
 
+- The branches map names to values.
 - There are dozens of branches, and no single one takes most of the traffic.
-- Other modules add handlers, or the branches map names to data. Then the dict is the better design anyway.
+- Other modules add handlers. Then the dict is the better design anyway.
 
 ## Don't use it when
 
-- There are only a few branches, or one is much more common than the others.
+- There are only a few branches with code, or one is much more common than the others.
 - You want to make `if`/`elif` faster by writing `match`. Use `match` to take structures apart.
 
 ## Results
@@ -44,7 +51,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | mixed | `match` | 41.4 µs ±2%, 1.10× slower | 25.3 µs ±0%, within noise | 44.1 µs ±2%, 1.13× slower |
 | mixed | `dict.get()` | 34.7 µs ±3%, 1.08× faster | 27.7 µs ±5%, 1.11× slower | 37 µs ±4%, within noise |
 
-Each run dispatches 1,000 names over six branches.
+Each run picks a branch for 1,000 names.
 
 ## Sources
 

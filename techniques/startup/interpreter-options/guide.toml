@@ -2,8 +2,8 @@
 
 [index]
 topic = "Startup"
-title = "Interpreter options"
-when = "You are thinking of running with `-O`, `-S` or `-I` for speed"
+title = "Compiled files and interpreter options"
+when = "You build a container image, or think of running with `-O`, `-S` or `-I` for speed"
 order = 60
 
 [[rows]]
@@ -11,5 +11,15 @@ table = "Advice to drop"
 order = 170
 cells = [
     "Run with `-O` or `-OO`",
-    "[Removes asserts and `if __debug__:` blocks](README.md), and with `-OO` docstrings. Nothing gets faster by itself",
+    "[Removes asserts and `if __debug__:` blocks](README.md), and with `-OO` docstrings. Nothing gets faster by itself, and the start takes @@ratio: import asyncio, python -OO, only normal .pyc files exist@@ as long if only the normal `.pyc` files exist",
+]
+
+[[rows]]
+table = "Startup and memory"
+order = 25
+cells = [
+    "Build a container image, or install for a user who can't write there",
+    "[`python -m compileall`](README.md) for the standard library and your packages",
+    "Without `.pyc` files `import asyncio` took @@ratio: import asyncio, no .pyc files@@ as long",
+    "The program runs for hours and its start doesn't matter",
 ]

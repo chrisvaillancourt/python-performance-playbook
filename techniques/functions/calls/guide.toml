@@ -11,7 +11,7 @@ table = "Functions and objects"
 order = 20
 cells = [
     "Call a tiny function millions of times",
-    "[Write it out, or pass a batch](README.md)",
-    "1.53×",
+    "[Pass a batch, or write it out](README.md)",
+    "@@ratio: pass the whole batch@@ and @@ratio: same code in the loop, default@@",
     "The function does real work",
 ]

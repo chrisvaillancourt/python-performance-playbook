@@ -11,9 +11,9 @@ table = "Functions and objects"
 order = 70
 cells = [
     "Read a `@property` in a hot loop",
-    "[A plain attribute](README.md) or `cached_property`",
-    "A property took 1.79× as long, 2.25× with the JIT",
-    "It computes something",
+    "[A plain attribute](README.md), set in `__init__`",
+    "A property took @@ratio: read, @property, default@@ as long, @@ratio: read, @property, JIT@@ with the JIT. So did a `cached_property` after its first read: @@ratio: read, @cached_property, computed before@@",
+    "The value can change. If it is expensive and rarely needed, `cached_property` saves the computation",
 ]
 
 [[rows]]

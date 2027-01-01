@@ -1,6 +1,8 @@
 # Cache functions that do more than a few steps of work
 
-A hit in `functools.cache` costs about as much as calling a trivial Python function. Caching a ten-step loop made repeated calls 4.94× faster. Caching `x * x + 1` gained nothing (34.7 µs without the cache, 36.1 µs with it), and when every argument was new, the cache only added cost (1.21× slower).
+A hit in `functools.cache` costs about as much as calling a trivial Python function. Caching a ten-step loop made repeated calls @@ratio: ten-step loop, all hits, @cache@@ faster. Caching `x * x + 1` gained nothing (@@time: x * x + 1, no cache@@ without the cache, @@time: x * x + 1, @cache@@ with it), and when every argument was new, the cache only added cost (@@ratio: all misses, @cache@@ slower).
+
+These hits had one integer as the argument. With two arguments a hit took @@ratio: a hit, two arguments@@ as long, and with a keyword @@ratio: a hit, one argument and a keyword@@.
 
 ```python
 from functools import cache, lru_cache
@@ -14,7 +16,7 @@ def rate(currency): ...
 def geocode(address): ...
 ```
 
-`@cache` never forgets, so with unlimited arguments it is a memory leak. `lru_cache` with a `maxsize` cost the same for hits here. `function.cache_info()` reports hits and misses, which tells you whether the cache earns its place.
+`@cache` never forgets, so with unlimited arguments it is a memory leak. `lru_cache` cost about the same for hits here. `function.cache_info()` reports hits and misses.
 
 ## Use it when
 
@@ -24,7 +26,9 @@ def geocode(address): ...
 ## Don't use it when
 
 - Arguments rarely repeat.
+- Threads share it on the free-threaded build, and a call takes less than a few microseconds. Every hit updates one counter. In four threads, one cache for all was @@free-threaded, four threads, one @cache for all threads, against no cache@@, and one for each thread @@the same, a @cache for each thread@@. For that, write `rate = cache(load_rate)` in the function that the thread runs.
 - Arguments aren't hashable. Converting a dict to a key on each call costs more than a cheap function. See [`frozendict`](../../collections/frozendict/README.md) for the least expensive key.
+- The result depends on the type. After `scale(2, 3)`, a cached `scale(2.0, 3)` returns `6`, not `6.0`, unless you use `lru_cache(typed=True)`.
 - The result is mutable and callers change it. They all share one object.
 - It decorates a method. The cache then keeps every `self` alive. Cache a module-level function instead, or use `cached_property`.
 
@@ -43,8 +47,9 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | ten-step loop, all misses | `@cache` | 248 µs ±1%, 1.21× slower | 203 µs ±0%, 1.29× slower | 283 µs ±1%, 1.22× slower |
 | ten-step loop, all misses | `@lru_cache(maxsize=128)` | 253 µs ±2%, 1.23× slower | 212 µs ±1%, 1.34× slower | 297 µs ±3%, 1.28× slower |
 
-Each run makes 1,000 calls. "All hits" repeats ten arguments. "All misses" empties the cache and then uses each argument once.
+Each run makes 1,000 calls, or 20,000 in each of four threads. "All hits" repeats ten arguments. "All misses" empties the cache and then uses each argument once.
 
 ## Sources
 
 - [`functools.cache`](https://docs.python.org/3.15/library/functools.html#functools.cache) and [`functools.lru_cache`](https://docs.python.org/3.15/library/functools.html#functools.lru_cache)
+- The shared counter, `self->hits`, in [`_functoolsmodule.c`](https://github.com/python/cpython/blob/3.15/Modules/_functoolsmodule.c)

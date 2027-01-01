@@ -1,12 +1,15 @@
 # Use NumPy from about a hundred numbers, and never loop over an array
 
-For `x * 2 + 1`, a NumPy array lost to a list comprehension with ten numbers (3.33× slower), won with 100 (2.70× faster) and won by far with 100,000 (76.8× faster).
+For `x * 2 + 1`, a NumPy array lost to a list comprehension with ten numbers (@@ratio: 10 numbers, a * 2.0 + 1.0@@ slower), won with 100 (@@ratio: 100 numbers, a * 2.0 + 1.0@@ faster) and won by far with 100,000 (@@ratio: 100,000 numbers, a * 2.0 + 1.0@@ faster). With five million it fell to @@ratio: 5,000,000 numbers, a * 2.0 + 1.0@@, or @@ratio: 5,000,000 numbers, both steps with out=buffer@@ when both steps wrote into one buffer.
 
-Two habits waste that gain. Converting a list to an array and back costs far more than the calculation: with the round trip, 1,000 numbers took 28.3 µs in place of 1.35 µs, which is as long as the list comprehension. And a Python loop over an array was 4.40× slower than the same loop over a list, because each step creates a NumPy scalar object.
+Two habits waste the gain. Converting a list to an array and back costs far more than the calculation: with the round trip, 1,000 numbers took @@time: 1,000 numbers, convert the list, compute, convert back@@ in place of @@time: 1,000 numbers, a * 2.0 + 1.0@@, and the list comprehension took @@time: 1,000 numbers, [x * 2.0 + 1.0 for x in xs]@@. And a Python loop over an array was @@ratio: Python loop, for x in a@@ slower than the same loop over a list, because each step creates a NumPy scalar object, and adding those is slower than adding floats.
 
 ```python
 prices = np.array(rows)  # convert once, at the edge
 total = (prices * 1.2 + 5).sum()  # stay in arrays
+
+np.multiply(prices, 1.2, out=buffer)  # for millions of numbers, reuse the memory
+np.add(buffer, 5, out=buffer)
 
 for price in prices.tolist():  # if you must loop, go back to a list first
     ...
@@ -19,8 +22,7 @@ for price in prices.tolist():  # if you must loop, go back to a list first
 ## Don't use it when
 
 - The collections have a few dozen numbers. Two operations cost about a microsecond before any work happens.
-- The calculation depends on the previous result at each step. If NumPy has no function for it, use a list.
-- Memory is tight and the expression is long. Each step makes a new array. Use `out=` or the in-place operators.
+- The calculation depends on the previous result at each step. If NumPy has no function for it, use a list, or [compile the loop](../../functions/compile-one-loop/README.md).
 
 NumPy 2.6 has wheels for Python 3.15 and for its free-threaded build.
 

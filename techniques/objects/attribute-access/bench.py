@@ -1,6 +1,7 @@
 """Read and write one attribute of 1,000 objects through different kinds of class."""
 
 from collections.abc import Callable
+from functools import cached_property
 from typing import Any
 
 
@@ -29,6 +30,15 @@ class WithProperty:
         self._x = value
 
 
+class WithCachedProperty:
+    def __init__(self) -> None:
+        self._x = 1
+
+    @cached_property
+    def x(self) -> int:
+        return self._x
+
+
 class WithGetattr:
     def __init__(self) -> None:
         self._data = {"x": 1}
@@ -37,8 +47,17 @@ class WithGetattr:
         return self._data[name]
 
 
+def after_vars() -> Plain:
+    """Return an object that something has asked for its dictionary, as `vars(obj)` does."""
+    item = Plain()
+    vars(item)
+    return item
+
+
 def reader(kind: Callable[[], Any]) -> Callable[[], int]:
     items = [kind() for _ in range(1000)]
+    for item in items:
+        item.x  # noqa: B018  # The first read of a cached property computes the value.
 
     def read() -> int:
         total = 0
@@ -65,6 +84,8 @@ CASES = {
         "plain attribute": reader(Plain),
         "__slots__": reader(Slotted),
         "@property": reader(WithProperty),
+        "@cached_property, computed before": reader(WithCachedProperty),
+        "plain attribute, after vars(obj)": reader(after_vars),
         "__getattr__": reader(WithGetattr),
     },
     "write": {

@@ -1,21 +1,25 @@
 # Take small function calls out of the hottest loops
 
-A call to a small Python function still costs more than the work inside it. Writing the same expression in the loop was 1.53× faster on the default build and 1.78× faster with the JIT, which can compile through the call but doesn't remove its whole cost.
+Calling a small Python function for each item of a loop is expensive. Writing the same expression in the loop was @@ratio: same code in the loop, default@@ faster on the default build and @@ratio: same code in the loop, JIT@@ faster with the JIT, which can compile through the call but doesn't remove its whole cost. Passing the whole batch to a function was @@ratio: pass the whole batch@@ faster and keeps the function.
 
-How you pass arguments matters too. Compared with positional arguments, keywords took 1.31× as long, a lambda around the call 1.41×, `functools.partial` 2.27×, and a wrapper with `*args, **kwargs` 4.90×.
+How you pass arguments matters too. Compared with positional arguments, keywords took @@ratio: keywords@@ as long and a lambda around the call @@ratio: lambda@@. A wrapper with `*args, **kwargs` took @@ratio: wrapper, positional@@ as long, and @@ratio: wrapper, keywords@@ if it is called with keywords. `functools.partial` took @@ratio: partial(clamp, low=0, high=500)@@ with keywords, and @@ratio: partial(clamp, Placeholder, 0, 500)@@ with positions.
 
 ```python
+# First choice: pass the whole batch, so there is one call instead of thousands
+def clamp_all(values):
+    return [0 if v < 0 else 500 if v > 500 else v for v in values]
+
+
 # In the one loop that matters, write the expression out
 for value in values:
     total += 0 if value < 0 else 500 if value > 500 else value
 
 
-# Elsewhere, better: pass the whole batch, so there is one call instead of thousands
-def clamp_all(values):
-    return [0 if v < 0 else 500 if v > 500 else v for v in values]
+# functools.Placeholder (3.14) leaves a gap for the first argument
+to_range = partial(clamp, Placeholder, 0, 500)  # not partial(clamp, low=0, high=500)
 ```
 
-Changing a function to take a batch is usually the better fix. It keeps the logic in one place, and it also helps when the caller crosses a thread, process or network boundary.
+A function that takes a batch keeps the logic in one place, and it also helps when the caller crosses a thread, process or network boundary.
 
 ## Use it when
 
@@ -25,7 +29,7 @@ Changing a function to take a batch is usually the better fix. It keeps the logi
 ## Don't use it when
 
 - The function does more than a few operations. The call is then a small share of the time.
-- The loop runs hundreds of times, not millions. A call costs tens of nanoseconds.
+- The loop runs hundreds of times, not millions. A call costs about @@time: (call a function − same code in the loop) / 1,000@@.
 
 ## Results
 
@@ -46,4 +50,4 @@ Each run makes 1,000 calls.
 ## Sources
 
 - [What's New in Python 3.11: cheaper, lazy Python frames and inlined Python calls](https://docs.python.org/3.15/whatsnew/3.11.html#faster-runtime)
-- [`functools.partial`](https://docs.python.org/3.15/library/functools.html#functools.partial)
+- [`functools.partial`](https://docs.python.org/3.15/library/functools.html#functools.partial) and [`functools.Placeholder`](https://docs.python.org/3.15/library/functools.html#functools.Placeholder)

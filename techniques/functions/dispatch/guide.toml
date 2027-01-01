@@ -10,10 +10,10 @@ order = 150
 table = "Functions and objects"
 order = 30
 cells = [
-    "Test one value against dozens of constants",
-    "[A dict of handlers](README.md)",
-    "1.36× for the last of six names, and more with every branch",
-    "There are few branches, or the JIT is on",
+    "Test one name against many constants",
+    "[A dict](README.md): `TABLE[name]` for values, or a dict of functions if the branches hold code",
+    "Values: @@ratio: six names, mixed, TABLE[name]@@ for six names, @@ratio: thirty names, TABLE[name]@@ for thirty. Code: @@ratio: thirty names, each with its own code, the dict of functions@@ for thirty",
+    "There are only a few branches with code, or the first one nearly always matches",
 ]
 
 [[rows]]
@@ -21,5 +21,5 @@ table = "Advice to drop"
 order = 80
 cells = [
     "`match`, or a dict of handlers, is faster than `if`/`elif`",
-    "[`match` never was](README.md). A dict won by 1.08× for an even mix of six names, lost when the first one matched, and lost everywhere with the JIT",
+    "[`match` took](README.md) @@ratio: six names, mixed, match@@. A dict of handlers was @@ratio: six names, each with its own code, the dict of functions@@ for six names. It pays off with dozens, or when you only look up a value",
 ]

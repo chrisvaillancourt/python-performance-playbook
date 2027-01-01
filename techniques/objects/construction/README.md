@@ -1,29 +1,29 @@
 # Choose the cheapest record type that fits
 
-For many small records, a slotted dataclass is the best general choice. 1,000 of them used 55.6 KiB instead of the 94.7 KiB of an ordinary class, and creating them was 1.09× faster. A frozen dataclass is the trap: construction was 2.33× slower, because its `__init__` has to go around its own protection against assignment.
+For many small records, a slotted dataclass is the best general choice without a package. 1,000 of them with two fields used @@memory: two fields, @dataclass(slots=True)@@ instead of the @@memory: two fields, class@@ of an ordinary class, and creating them was @@ratio: two fields, @dataclass(slots=True)@@ faster.
+
+A frozen dataclass is expensive to create, because its `__init__` has to go around its own protection against assignment. It took @@ratio: 1,000 records, @dataclass(slots=True, frozen=True)@@ as long as a class for 1,000 records, and @@ratio: 300,000 records, frozen@@ for 300,000, where garbage collection takes most of the time. For many immutable records, write `class Point(msgspec.Struct, frozen=True)` with the package `msgspec`: @@ratio: 1,000 records, msgspec.Struct against the class@@ faster than a class, and @@ratio: 300,000 records, msgspec.Struct against the class@@ for 300,000.
 
 ```python
-from dataclasses import dataclass
-
-
 @dataclass(slots=True)
 class Point:
     x: int
     y: int
 ```
 
-A plain tuple was 3.97× faster than a class, when you can live without field names. `NamedTuple` gives the names back, but creating one took 1.83× as long as creating an instance of a class.
+A plain tuple was @@ratio: two fields, tuple@@ faster than a class, when you can live without field names. `NamedTuple` gives the names back, but took @@ratio: two fields, NamedTuple@@ as long as a class.
+
+Slots save about 40 to 50 bytes for each record, so the share gets smaller with more fields: @@memory: ten fields, @dataclass(slots=True)@@ instead of @@memory: ten fields, @dataclass@@ with ten.
 
 ## Use it when
 
-- The program creates or keeps hundreds of thousands of records.
-- The fields are known in advance. `__slots__` removes the dictionary of each instance, which is where the memory goes.
+- The program creates or keeps hundreds of thousands of records, and their fields are known. Also [pause garbage collection](../../interpreter/pause-gc/README.md) while you create them.
 
 ## Don't use it when
 
-- Code adds attributes to instances later. With `slots=True` that raises `AttributeError`.
-- You need immutable, hashable records and create few of them. `frozen=True` is worth its cost there.
-- The records are all numbers and there are millions of them. Use [an array](../../collections/compact-numbers/README.md) or [NumPy](../../numbers/numpy/README.md).
+- Code adds attributes to instances later, or uses `cached_property`. Both fail with `slots=True`.
+- You need the records as dict keys or in a set. A dataclass without `frozen=True` can't be hashed, and for a few records freezing costs nothing that matters.
+- The records are millions of plain numbers. Use [an array](../../collections/compact-numbers/README.md) or [NumPy](../../numbers/numpy/README.md).
 
 ## Results
 
@@ -65,9 +65,10 @@ Peak memory allocated by one call, from `tracemalloc`:
 | `dict` | 188 KiB | 188 KiB | 191 KiB |
 | `tuple` | 71.2 KiB | 71.2 KiB | 77.2 KiB |
 
-Each run creates 1,000 records of two integers and keeps them until the end. The memory includes the list that holds them.
+Each run creates the records and keeps them until the end. The memory includes the list and the integers above 1,024.
 
 ## Sources
 
 - [`dataclasses`, `slots` and `frozen`](https://docs.python.org/3.15/library/dataclasses.html#dataclasses.dataclass)
-- [`__slots__`](https://docs.python.org/3.15/reference/datamodel.html#slots)
+- [`__slots__`](https://docs.python.org/3.15/reference/datamodel.html#slots), and [how objects store their attributes](https://github.com/python/cpython/blob/3.15/Objects/object_layout.md)
+- [msgspec: structs and garbage collection](https://jcristharif.com/msgspec/structs.html#disabling-garbage-collection)

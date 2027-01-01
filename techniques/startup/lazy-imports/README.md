@@ -1,6 +1,6 @@
 # Defer imports until first use
 
-`lazy import`, new in 3.15 (PEP 810), binds a name without loading the module. The module loads the first time the name is used, so a run that never uses it never pays for it. A command with six unused standard library imports started in 11 ms instead of 56 ms on the default build.
+`lazy import`, new in 3.15 (PEP 810), binds a name without loading the module. The module loads the first time the name is used, so a run that never uses it never pays for it. A command with six unused standard library imports started in @@time: lazy import, unused@@ instead of @@time: import, unused@@ on the default build.
 
 ```python
 lazy import sqlite3
@@ -9,7 +9,7 @@ lazy from http.client import HTTPSConnection
 print("tool 1.0")  # neither module has been loaded yet
 ```
 
-To keep the file valid on 3.14, list the modules instead. They load lazily on 3.15 and normally on 3.14:
+An import inside the function that needs it saves the same (@@time: import inside a function, unused@@) and works on every version. `lazy import` keeps the imports at the top, and one line covers all functions. To keep a file valid on 3.14, list the modules instead. They load lazily on 3.15 and normally on 3.14:
 
 ```python
 __lazy_modules__ = ["sqlite3"]
@@ -20,7 +20,7 @@ import sqlite3
 ## Use it when
 
 - A command-line tool has subcommands or flags, such as `--version`, that need only some of its imports.
-- A module is imported only for annotations or for a rare path.
+- A module is imported only for a rare path, or for the annotations of functions. `@dataclass`, `NamedTuple` and `TypedDict` load it when the class is created.
 
 Run `-X importtime` first to see which imports are worth deferring.
 
@@ -33,20 +33,6 @@ Run `-X importtime` first to see which imports are worth deferring.
 - The import sits inside a function, a class or a `try` block. `lazy` is a syntax error there.
 
 ## Results
-
-CPython 3.15.3 on Apple M3 Max, 16 cores, Darwin arm64. 2026-12-29, full run.
-
-| Build | Variant | Mean ± std dev | Against baseline |
-|---|---|---|---|
-| default | `import, unused` | 55.9 ms ±11% | baseline |
-| default | `lazy import, unused` | 11.1 ms ±5% | 5.06× faster |
-| default | `lazy import, all used` | 50.4 ms ±4% | within noise |
-| default + JIT | `import, unused` | 55 ms ±17% | baseline |
-| default + JIT | `lazy import, unused` | 11.5 ms ±7% | 4.80× faster |
-| default + JIT | `lazy import, all used` | 48.6 ms ±2% | within noise |
-| free-threaded | `import, unused` | 55.9 ms ±8% | baseline |
-| free-threaded | `lazy import, unused` | 13.1 ms ±3% | 4.28× faster |
-| free-threaded | `lazy import, all used` | 56.8 ms ±6% | within noise |
 
 CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
 
@@ -62,7 +48,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | free-threaded | `lazy import, unused` | 9.77 ms ±2% | 6.92× faster |
 | free-threaded | `lazy import, all used` | 68 ms ±2% | within noise |
 
-Each run starts a fresh interpreter, imports six standard library modules (listed in [bench.py](bench.py)), prints one line and exits. The times include starting the interpreter.
+Each run starts a fresh interpreter, imports six standard library modules (listed in [bench.py](bench.py)), prints one line and exits. The times include starting the interpreter. An earlier run on an Apple M3 Max took 55.9 ms with unused imports and 11.1 ms with lazy ones.
 
 ## Sources
 

@@ -1,6 +1,8 @@
-"""Pick one of six results by name, 1,000 times."""
+"""Pick one of six or thirty results by name, 1,000 times."""
 
+import random
 from collections.abc import Callable
+from typing import Any
 
 
 def with_if(name: str) -> int:
@@ -40,7 +42,45 @@ TABLE = {"create": 1, "read": 2, "update": 3, "delete": 4, "list": 5, "watch": 6
 
 
 def with_dict(name: str) -> int:
+    return TABLE[name]
+
+
+def with_get(name: str) -> int:
     return TABLE.get(name, 0)
+
+
+SIX = list(TABLE)
+NOUNS = ["user", "order", "team", "file", "token"]
+THIRTY = {f"{verb}_{noun}": i for i, (noun, verb) in enumerate((n, v) for n in NOUNS for v in SIX)}
+
+
+def with_dict_of_thirty(name: str) -> int:
+    return THIRTY[name]
+
+
+def make_handler(number: int) -> Callable[[int], int]:
+    """Write a function of its own for each name, as a program would have them."""
+    namespace: dict[str, Any] = {}
+    exec(f"def handle(value):\n    return value + {number}", namespace)
+    return namespace["handle"]
+
+
+HANDLERS = {name: make_handler(i) for names in (SIX, THIRTY) for i, name in enumerate(names)}
+
+
+def with_handlers(name: str, value: int) -> int:
+    return HANDLERS[name](value)
+
+
+def write_chain(names: list[str], parameters: str, result: str) -> Callable[..., int]:
+    """Write a function like `with_if`, because thirty branches are too many to read."""
+    lines = [f"def pick({parameters}):"]
+    for i, name in enumerate(names):
+        keyword = "elif" if i else "if"
+        lines += [f"    {keyword} name == {name!r}:", f"        return {result.format(i, name)}"]
+    namespace: dict[str, Any] = {f"handle_{name}": HANDLERS[name] for name in names}
+    exec("\n".join(lines), namespace)
+    return namespace["pick"]
 
 
 def run(pick: Callable[[str], int], names: list[str]) -> Callable[[], int]:
@@ -53,19 +93,69 @@ def run(pick: Callable[[str], int], names: list[str]) -> Callable[[], int]:
     return repeat
 
 
-def make_variants(names: list[str]) -> dict[str, Callable[[], int]]:
-    return {
-        "if / elif": run(with_if, names),
-        "match": run(with_match, names),
-        "dict.get()": run(with_dict, names),
-    }
+def run_on_line(pick: Callable[[str], int], names: list[str]) -> Callable[[], int]:
+    """Cut the names out of a text. So they are new strings, and their hash isn't known yet."""
+    line = " ".join(names)
+
+    def repeat() -> int:
+        total = 0
+        for name in line.split():
+            total += pick(name)
+        return total
+
+    return repeat
 
 
-MIXED = ["create", "watch", "read", "list", "delete", "update", "watch", "create", "list", "read"]
+def run_with_value(pick: Callable[[str, int], int], names: list[str]) -> Callable[[], int]:
+    def repeat() -> int:
+        total = 0
+        for name in names:
+            total += pick(name, 7)
+        return total
+
+    return repeat
+
+
+MIXED = random.Random(1).choices(SIX, k=1000)
+MIXED_THIRTY = random.Random(1).choices(list(THIRTY), k=1000)
 CASES = {
-    "always the first": make_variants(["create"] * 1000),
-    "always the last": make_variants(["watch"] * 1000),
-    "mixed": make_variants(MIXED * 100),
+    "six names, always the first": {
+        "if / elif": run(with_if, ["create"] * 1000),
+        "TABLE[name]": run(with_dict, ["create"] * 1000),
+    },
+    "six names, always the last": {
+        "if / elif": run(with_if, ["watch"] * 1000),
+        "TABLE[name]": run(with_dict, ["watch"] * 1000),
+    },
+    "six names, mixed": {
+        "if / elif": run(with_if, MIXED),
+        "match": run(with_match, MIXED),
+        "TABLE[name]": run(with_dict, MIXED),
+        "TABLE.get(name, 0)": run(with_get, MIXED),
+    },
+    "six names, cut out of a line": {
+        "if / elif": run_on_line(with_if, MIXED),
+        "TABLE[name]": run_on_line(with_dict, MIXED),
+    },
+    "six names, each with its own code": {
+        "if / elif with the code": run_with_value(
+            write_chain(SIX, "name, value", "value + {0}"), MIXED
+        ),
+        "if / elif with function calls": run_with_value(
+            write_chain(SIX, "name, value", "handle_{1}(value)"), MIXED
+        ),
+        "HANDLERS[name](value)": run_with_value(with_handlers, MIXED),
+    },
+    "thirty names": {
+        "if / elif": run(write_chain(list(THIRTY), "name", "{0}"), MIXED_THIRTY),
+        "TABLE[name]": run(with_dict_of_thirty, MIXED_THIRTY),
+    },
+    "thirty names, each with its own code": {
+        "if / elif with the code": run_with_value(
+            write_chain(list(THIRTY), "name, value", "value + {0}"), MIXED_THIRTY
+        ),
+        "HANDLERS[name](value)": run_with_value(with_handlers, MIXED_THIRTY),
+    },
 }
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ table = "Startup and memory"
 order = 10
 cells = [
     "Import modules that many runs don't use",
-    "[`lazy import`](README.md) (3.15)",
-    "6.90× faster start in one example",
+    "[`lazy import`](README.md) (3.15), or import inside the function that needs it",
+    "@@ratio: lazy import, unused@@ faster start in one example, either way",
     "Importing has effects you rely on",
 ]
