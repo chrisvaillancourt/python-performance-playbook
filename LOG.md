@@ -13,3 +13,4 @@ Times are medians of the whole program in ms, with `uv run` (about 20 of them), 
 | Index instead of `zip` over the ranking; `ship` takes the units from the stock itself, which saves a loop | 282 | 270 | yes |
 | One long function for choosing and shipping | 283 | no faster in the simulation alone | no |
 | 2 workers; huge pages; mimalloc (again) | 270 | 275; 273; 270 | no |
+| Workers start before the stock is read; durations as floats, which sort faster than big integers (the machine was noisy; compared in turns) | 343 | 329 | yes |
