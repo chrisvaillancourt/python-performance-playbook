@@ -17,8 +17,9 @@ from _bisect import bisect_left, bisect_right
 from _collections import _count_elements, defaultdict  # What Counter uses, without its import.
 from _json import make_scanner  # The C parser behind json.loads, without importing re.
 from datetime import date
-from itertools import compress
+from itertools import compress, repeat
 from math import log
+from operator import add
 
 lazy from collections.abc import Iterator
 lazy from pathlib import Path
@@ -607,10 +608,16 @@ def search(
             numbers = [number for number in numbers if start <= number < stop]
         if scores:
             numbers = [number for number in numbers if number not in scores]
+        if only_best and not lowest and len(numbers) > RESULTS_PER_QUERY:
+            # Already the weights of this term show which scores are needed.
+            found = [term.by_number[number] for number in numbers]
+            lowest = sorted(found, reverse=True)[RESULTS_PER_QUERY - 1] - ROUNDING
+            needed = lowest - remaining - ROUNDING
+            numbers = [number for number, weight in zip(numbers, found) if weight >= needed]
         # Add in the order of the query, because the order can change the last digits.
-        sums = [get_weights[0](number, 0.0) for number in numbers]
+        sums = map(get_weights[0], numbers, repeat(0.0))
         for get_weight in get_weights[1:]:
-            sums = [score + get_weight(number, 0.0) for score, number in zip(sums, numbers)]
+            sums = map(add, sums, map(get_weight, numbers, repeat(0.0)))
         scores.update(zip(numbers, sums))
         if only_best and len(scores) > RESULTS_PER_QUERY:
             last_shown = sorted(scores.values(), reverse=True)[RESULTS_PER_QUERY - 1]
