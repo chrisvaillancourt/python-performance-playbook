@@ -39,7 +39,8 @@ STOPWORDS = frozenset(
 ENDINGS = {"'s": "", "ies": "y", "ings": "", "ing": "", "ed": "", "ss": "ss", "s": ""}
 # The same by last letter, because most words can be told apart from all endings by that.
 ENDINGS_BY_LETTER = {
-    letter: [item for item in ENDINGS.items() if item[0][-1] == letter] for letter in {ending[-1] for ending in ENDINGS}
+    letter: [item for item in ENDINGS.items() if item[0][-1] == letter]
+    for letter in {ending[-1] for ending in ENDINGS}
 }
 MIN_STEM = 3
 
@@ -399,7 +400,8 @@ def read_records(path: Path | str, start: int = 0, stop: int | None = None) -> I
     if b"\r" in block:
         block = block.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
     for encoded in block.split(b"\n"):  # Decoding line by line leaves most of them pure ASCII.
-        line = encoded.decode().strip(" \t")  # the other kinds of whitespace aren't allowed around JSON
+        # The other kinds of whitespace aren't allowed around JSON.
+        line = encoded.decode().strip(" \t")
         record = {}
         if line.startswith("{") and line.endswith("}"):
             try:
@@ -488,8 +490,10 @@ def score_term(index: Index, term: str) -> dict[int, float]:
         count = index.collection_counts.get(term, 0)
         rarity = math.log(1 + (index.collection_size - count + 0.5) / (count + 0.5))
         if not index.length_norms:
+            # If all documents are without terms, there are no scores, but nothing may divide by 0.
+            average_length = index.average_length or 1.0
             index.length_norms = [
-                K1 * (1 - B + B * length / index.average_length) for length in index.lengths
+                K1 * (1 - B + B * length / average_length) for length in index.lengths
             ]
         norms, factor = index.length_norms, K1 + 1
         scores = index.term_scores[term] = {
@@ -688,16 +692,18 @@ def most_common_of_all(
     """
     bounds = {}
     for name, counts in tables.items():
-        bounds[name] = sorted(counts.values(), reverse=True)[limit - 1] if len(counts) >= limit else 0
+        highest = sorted(counts.values(), reverse=True)[:limit]
+        bounds[name] = highest[-1] if len(highest) == limit else 0
     parts = team.gather(bounds)
-    bounds = team.share({name: max(p.get(name, 0) for p in parts) for part in parts for name in part})
+    names = {name for part in parts for name in part}
+    bounds = team.share({name: max(part.get(name, 0) for part in parts) for name in names})
     candidates = {
         name: [key for key, count in counts.items() if count * team.size >= bounds[name]]
         for name, counts in tables.items()
     }
     parts = team.gather(candidates)
     candidates = team.share(
-        {name: list({key for p in parts for key in p.get(name, ())}) for part in parts for name in part}
+        {name: list({key for part in parts for key in part.get(name, ())}) for name in names}
     )
     parts = team.gather(
         {

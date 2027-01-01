@@ -15,3 +15,5 @@ Times are the median of 10-20 runs of the whole command including `uv run`; `pyt
 13. First term of a query handled apart when merging scores: 157 -> 159 ms, not kept.
 14. Postings filled in a plain loop over the frequencies instead of a set intersection: 161 -> 159 ms, kept.
 15. Author filter applied before the scores are added up: 161 -> 158 ms, kept.
+16. 3 or 5 processes instead of 4: 158 -> 187 and 193 ms, not kept.
+17. Fix found with random inputs (division by zero if all documents consist of stop words) and long lines wrapped: 158 -> 158 ms, kept.
