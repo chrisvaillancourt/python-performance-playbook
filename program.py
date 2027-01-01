@@ -7,6 +7,7 @@ the replay itself can't be split. Modules that are slow to import (json, csv, re
 typing, statistics, pathlib) are avoided or imported only when they are needed.
 """
 
+import fcntl
 import gc
 import marshal
 import os
@@ -17,9 +18,9 @@ from _json import make_scanner  # the parser in C that json.loads calls
 from collections import Counter, namedtuple
 from datetime import UTC, datetime, timedelta
 from heapq import heappop, heappush
-from itertools import chain, repeat
+from itertools import accumulate, chain, islice, repeat
 from math import asin, cos, radians, sin, sqrt
-from operator import itemgetter
+from operator import attrgetter, itemgetter
 from sys import intern  # Equal interned strings are one object, which makes dicts faster.
 
 EARTH_RADIUS_KM = 6371.0
@@ -28,8 +29,12 @@ NO_TIME = timedelta()
 MINUTE = timedelta(minutes=1)
 CHANGE_KINDS = ("delivery", "return", "correction")
 ROWS_SHOWN = 10
-PROCESSES = 4
-MIN_BYTES_PER_PROCESS = 200_000  # a smaller file isn't worth another process
+MIN_BYTES_FOR_CHILDREN = 500_000  # a smaller file isn't worth other processes
+# Relative sizes of the parts of the events that this process and its children (one for each
+# other CPU) parse. This one gets less because it also collects the results of the others.
+PART_SIZES = (3, 4, 4, 4)
+ROUNDS = 4  # Each part is parsed in so many steps, so that results can be collected early.
+PIPE_BYTES = 1 << 20  # lets a child go on when its last result hasn't been collected yet
 # Costs are compared after rounding to 3 decimals. If they differ by more than this before,
 # rounding, which is slow, can't change which is lower.
 ROUNDING_MARGIN = 0.002
@@ -37,6 +42,9 @@ ROUNDING_MARGIN = 0.002
 type Place = tuple[float, float]  # latitude and longitude in degrees
 type Route = tuple[tuple[float, ...], tuple[str, ...]]  # distances, and the warehouses' ids
 type Event = Order | StockChange
+
+lazy from collections.abc import Iterable, Iterator
+lazy from typing import BinaryIO
 
 # The rules for one kind of shipping:
 #   promise: timedelta from the order to its arrival
@@ -143,7 +151,7 @@ def distance_km(start: Place, end: Place) -> float:
     return distances_km([to_site(start)], end)[0]
 
 
-def find_routes(places: set[Place], warehouses: dict[str, Warehouse]) -> dict[Place, Route]:
+def find_routes(places: Iterable[Place], warehouses: dict[str, Warehouse]) -> dict[Place, Route]:
     """Return the distances from each place to all warehouses, the nearest first."""
     sites = [to_site(warehouse.place) for warehouse in warehouses.values()]
     routes = {}
@@ -227,7 +235,7 @@ class Simulation:
             start = now
         done = start + timedelta(0, warehouse.seconds_per_line * len(lines))
         warehouse.busy_until = done
-        arrival = done + timedelta(0, round(distance / TRUCK_KM_PER_HOUR * 60) * 60)
+        arrival = done + timedelta(0, 60 * round(distance / TRUCK_KM_PER_HOUR * 60))
         duration = arrival - time
         warehouse.durations.append(duration)
         self.shipments.append(
@@ -320,12 +328,15 @@ def parse_unusual_json(line: str) -> object:
     return json.loads(line)
 
 
-def parse_lines(data: bytes, warehouses: dict[str, Warehouse]) -> tuple:
+def parse_lines(
+    data: bytes, warehouses: dict[str, Warehouse], places: dict[Place, Place]
+) -> tuple:
     """Parse lines of events.jsonl into values that marshal can send to another process.
 
     Return the fields of the orders and those of the stock changes, each as a list of columns,
     then the sequence of the events by time as indexes into orders + changes, then the number of
-    malformed lines and the routes. Times are ISO texts in UTC, and services whether it's express.
+    malformed lines and the routes to new places, which are added to `places`. Times are ISO
+    texts in UTC, and services whether it's express.
     """
     if b"\r" in data:  # Accept the same line ends as a file in text mode.
         data = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
@@ -337,7 +348,8 @@ def parse_lines(data: bytes, warehouses: dict[str, Warehouse]) -> tuple:
     changes: list[tuple] = []
     times: list[datetime] = []  # of the events as in the file
     is_change: list[bool] = []
-    places: dict[Place, Place] = {}  # Marshal sends an object only once.
+    known_places = len(places)
+    customers: dict[str, str] = {}  # Equal values become one object, which is sent only once.
     malformed = 0
     for line in lines:
         try:
@@ -363,10 +375,13 @@ def parse_lines(data: bytes, warehouses: dict[str, Warehouse]) -> tuple:
                 if not order_id or not order_lines or min(order_lines.values()) <= 0:
                     raise ValueError("an order needs an id, and a positive quantity of something")
                 place = float(record["latitude"]), float(record["longitude"])
+                customer = record.get("customer") or "(unknown)"
+                if type(customer) is str:
+                    customer = customers.setdefault(customer, customer)
                 orders.append((
                     order_id,
                     time_text,
-                    record.get("customer") or "(unknown)",
+                    customer,
                     places.setdefault(place, place),
                     bool(record.get("express")),
                     order_lines,
@@ -388,11 +403,11 @@ def parse_lines(data: bytes, warehouses: dict[str, Warehouse]) -> tuple:
     next_order, next_change = iter(range(len(orders))), iter(range(len(orders), len(times)))
     indexes = [next(next_change if flag else next_order) for flag in is_change]
     sequence = [indexes[i] for i in sorted(range(len(times)), key=times.__getitem__)]
-    routes = find_routes(places, warehouses)
+    routes = find_routes(islice(places, known_places, None), warehouses)
     return list(zip(*orders)), list(zip(*changes)), sequence, malformed, routes
 
 
-def build_events(order_columns: list[tuple], change_columns: list[tuple], sequence: list[int]):
+def build_events(order_columns: list[tuple], change_columns: list[tuple], sequence: list[int]) -> list[Event]:
     """Return the events from the results of parse_lines. The loops run in C."""
     events: list[Event] = []
     if order_columns:
@@ -405,27 +420,42 @@ def build_events(order_columns: list[tuple], change_columns: list[tuple], sequen
         times, *others = change_columns
         rows = zip(map(datetime.fromisoformat, times), *others)
         events += map(new_tuple, repeat(StockChange), rows)
-    return map(events.__getitem__, sequence)
+    return list(map(events.__getitem__, sequence))
 
 
-def split_lines(data: bytes) -> list[bytes]:
-    """Split the file at line ends into one part for each process."""
-    count = max(1, min(PROCESSES, len(data) // MIN_BYTES_PER_PROCESS))
-    ends = [data.find(b"\n", len(data) * i // count) + 1 or len(data) for i in range(1, count)]
+def split_lines(data: bytes, sizes: tuple[int, ...]) -> list[bytes]:
+    """Split the data at line ends into parts with roughly these relative sizes."""
+    targets = [len(data) * total // sum(sizes) for total in accumulate(sizes)]
+    ends = [data.find(b"\n", target) + 1 or len(data) for target in targets[:-1]]
     return [data[start:end] for start, end in zip([0, *ends], [*ends, len(data)])]
 
 
-def start_parsing(part: bytes, warehouses: dict[str, Warehouse]) -> tuple[int, int]:
-    """Parse the lines in a child process. Return its id and a pipe with the marshaled result."""
+def parse_in_rounds(part: bytes, warehouses: dict[str, Warehouse]) -> Iterator[tuple]:
+    places: dict[Place, Place] = {}
+    for data in split_lines(part, (1,) * ROUNDS):
+        yield parse_lines(data, warehouses, places)
+
+
+def start_child(part: bytes, warehouses: dict[str, Warehouse]) -> tuple[int, BinaryIO]:
+    """Parse the lines in a child process. Return its id and a pipe with the results."""
     receiver, sender = os.pipe()
     child = os.fork()
     if child:
         os.close(sender)
-        return child, receiver
+        return child, open(receiver, "rb")
     status = 1
     try:
+        os.close(receiver)
+        try:
+            fcntl.fcntl(sender, fcntl.F_SETPIPE_SZ, PIPE_BYTES)
+        except OSError:
+            pass  # The system allows only small pipes, which are slower.
         with open(sender, "wb") as file:
-            file.write(marshal.dumps(parse_lines(part, warehouses)))
+            for result in parse_in_rounds(part, warehouses):
+                message = marshal.dumps(result)
+                file.write(len(message).to_bytes(8))
+                file.write(message)
+                file.flush()
         status = 0
     except BaseException:
         sys.excepthook(*sys.exc_info())
@@ -433,13 +463,12 @@ def start_parsing(part: bytes, warehouses: dict[str, Warehouse]) -> tuple[int, i
         os._exit(status)  # The child must not go on with the work of its parent.
 
 
-def finish_parsing(child: int, receiver: int) -> tuple:
-    with open(receiver, "rb") as file:
-        data = file.read()
-    _, status = os.waitpid(child, 0)
-    if status:
-        raise RuntimeError("a child process could not read the events")
-    return marshal.loads(data)
+def receive(pipe: BinaryIO) -> tuple:
+    size = int.from_bytes(pipe.read(8))
+    message = pipe.read(size)
+    if not size or len(message) < size:
+        raise RuntimeError("a child process could not parse the events")
+    return marshal.loads(message)
 
 
 def read_events(
@@ -452,17 +481,26 @@ def read_events(
     The routes to the places of the orders are added to `routes`.
     """
     with open(path, "rb") as file:
-        first, *others = split_lines(file.read())
-    children = [start_parsing(part, warehouses) for part in others]
-    results = chain([parse_lines(first, warehouses)], (finish_parsing(*c) for c in children))
-    events: list[Event] = []
+        data = file.read()
+    sizes = PART_SIZES if len(data) >= MIN_BYTES_FOR_CHILDREN else (1,)
+    own_part, *parts = split_lines(data, sizes)
+    children = [start_child(part, warehouses) for part in parts]
+    events_by_part: list[list[Event]] = [[] for _ in sizes]
     malformed = 0
-    for order_columns, change_columns, sequence, malformed_here, routes_here in results:
-        events += build_events(order_columns, change_columns, sequence)
-        malformed += malformed_here
-        if routes is not None:
-            routes.update(routes_here)
-    events.sort(key=lambda event: event.time)
+    for own_result in parse_in_rounds(own_part, warehouses):
+        results = chain([own_result], (receive(pipe) for _, pipe in children))
+        for events, (orders, changes, sequence, malformed_here, new_routes) in zip(
+            events_by_part, results
+        ):
+            events += build_events(orders, changes, sequence)
+            malformed += malformed_here
+            if routes is not None:
+                routes.update(new_routes)
+    for child, pipe in children:
+        pipe.close()
+        os.waitpid(child, 0)
+    events = list(chain.from_iterable(events_by_part))
+    events.sort(key=attrgetter("time"))  # Stable: equal times stay in the order of the file.
     return events, malformed
 
 
