@@ -42,7 +42,7 @@ For agents: don't apply a tip outside a hot path that a profile or the user has 
 
 | Question | Command | Note |
 |---|---|---|
-| Where does the time go? | `python -m profiling.sampling run -a app.py`, and `--subprocesses` for a process pool. On macOS and Windows it needs administrator rights. Its table is printed after the program's own output. `--flamegraph -o profile.html` keeps them apart | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
+| Where does the time go? | `python -m profiling.sampling run -a app.py`, and `--subprocesses` for a process pool, which writes each worker to its own `profile_PID.pstats` for `python -m pstats`. On macOS and Windows it needs administrator rights. Its table is printed after the program's own output. `--flamegraph -o profile.html` keeps them apart | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
 | What is a running process doing? | `python -m profiling.sampling attach -a PID`, or `dump -a PID`. It must run 3.15 too. On Linux this needs root or `CAP_SYS_PTRACE`, which `run` doesn't | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
 | How often is each function called? | `python -m profiling.tracing app.py` | [Sampling profiler](techniques/profiling/sampling-profiler/README.md) |
 | Why does it start slowly? | `python -X importtime -c "import app"`, and read the second run. Check also that the [`.pyc` files](techniques/startup/interpreter-options/README.md) exist | [Slow imports](techniques/startup/find-slow-imports/README.md) |

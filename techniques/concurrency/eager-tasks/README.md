@@ -15,6 +15,8 @@ loop.set_task_factory(asyncio.eager_task_factory)  # 3.12: for every task
 group.create_task(fetch(url), eager_start=True)  # 3.14: for one task, in a TaskGroup
 ```
 
+uvloop 0.24.0 ignores the eager task factory on 3.14 and 3.15, and fails with it on 3.13. With uvloop, pass `eager_start=True` to each task.
+
 If no call waits, a plain `await` in a loop is enough. It was 17.42× faster than `gather`.
 
 ## Use it when

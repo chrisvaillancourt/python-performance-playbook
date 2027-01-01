@@ -12,6 +12,6 @@ order = 40
 cells = [
     "Go many times over objects of several classes, or over `int` and `float` mixed",
     "[One type for each loop](README.md): group or convert the data once",
-    "Objects of several classes were 1.5 to 1.8× slower than those of one. Mixed numbers were about 2× faster once converted to `float`. With the JIT, grouping hardly helped, and on FT the gain from converting was small",
+    "Objects of several classes were 1.5 to 1.8× slower than those of one. Mixed numbers were about 2× faster once they and the constants in the loop (`x * 2.0`, not `x * 2`) were `float`. With the JIT, grouping hardly helped, and on FT the gain from converting was small",
     "You go over the data only once, or the loop body does real work",
 ]

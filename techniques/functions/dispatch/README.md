@@ -1,10 +1,12 @@
 # Don't expect much from a dispatch dict with a few branches
 
-Replacing an `if`/`elif` chain with a dict of functions is common advice. With six names, it was 1.13× slower than code written into the branches, and 1.55× slower with the JIT, because every name now costs a function call. With thirty names it was 2.17× faster, but only 1.11× with the JIT.
+Replacing an `if`/`elif` chain with a dict of functions is common advice. With six names in random order, it was only @@ratio, default: six names, each with its own code / HANDLERS[name](value)@@ faster than code written into the branches, because every name now costs a function call. With the JIT it was @@ratio, JIT: six names, each with its own code / HANDLERS[name](value)@@ slower. With thirty names it was @@ratio, default: thirty names, each with its own code / HANDLERS[name](value)@@ faster, but only @@ratio, JIT: thirty names, each with its own code / HANDLERS[name](value)@@ with the JIT.
 
-A dict that only looks up a value is the better case. It was 1.34× faster for an even mix of six names and 3.68× for thirty. With the JIT, six names were level and thirty 2.71× faster. If the first branch matched every time, the dict was a little slower, 1.28× with the JIT.
+Random order is the hard case for `if`/`elif`, because the processor can't guess which branch comes next. An [earlier run](../../../runs/functions/dispatch.jsonl) repeated one list of 1,000 names, which the processor could learn. There the dict of functions was 1.13× slower for six names.
 
-`match` doesn't help. On strings and numbers it runs the same tests in the same order as `if`/`elif`. It took 1.14× as long here, and was level with the JIT.
+A dict that only looks up a value is the better case. It was @@ratio, default: six names, mixed / TABLE[name]@@ faster for an even mix of six names and @@ratio, default: thirty names / TABLE[name]@@ for thirty. With the JIT it was @@ratio, JIT: six names, mixed / TABLE[name]@@ and @@ratio, JIT: thirty names / TABLE[name]@@. If the first branch matched every time, the dict was a little slower, @@ratio, JIT: six names, always the first / TABLE[name]@@ with the JIT.
+
+`match` doesn't help. On strings and numbers it runs the same tests in the same order as `if`/`elif`. It took @@ratio, default: six names, mixed / match@@ as long here, and @@ratio, JIT: six names, mixed / match@@ with the JIT.
 
 ```python
 # Values: look them up. TABLE.get(name, default) is a little slower than TABLE[name]
@@ -22,7 +24,7 @@ HANDLERS = {"create": create, "read": read, "update": update}
 HANDLERS[command](request)
 ```
 
-Each branch that fails costs about 5 ns. The dict costs the same for any number of names. Names that come from a file or a request are new strings, and the dict has to hash each of them first. That made the dict and the branches about level for six names.
+Each branch that fails costs about 5 ns. The dict costs the same for any number of names. Names that come from a file or a request are new strings, and the dict has to hash each of them first. With the time to cut the names out of a line, the dict was only @@ratio, default: six names, cut out of a line / TABLE[name]@@ faster for six names.
 
 ## Use it when
 
@@ -59,7 +61,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | thirty names, each with its own code | `if / elif with the code` | 125 µs ±1%, baseline | 79.5 µs ±1%, baseline | 132 µs ±1%, baseline |
 | thirty names, each with its own code | `HANDLERS[name](value)` | 57.5 µs ±1%, 2.17× faster | 71.9 µs ±1%, 1.11× faster | 61.9 µs ±4%, 2.14× faster |
 
-Each run picks a branch for 1,000 names.
+Each run picks a branch for 1,000 names. Mixed names are in random order, and the runs take fifty different lists in turn.
 
 ## Sources
 

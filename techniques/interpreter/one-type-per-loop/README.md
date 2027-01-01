@@ -13,14 +13,14 @@ for records in records_by_class.values():
         total += record.value
 ```
 
-The same applies to values. A loop that multiplied and added a mix of `int` and `float` was about 2× faster once all of them were `float`. On the free-threaded build the gain was small and not clear.
+The same applies to values. A loop that multiplied and added a mix of `int` and `float` was about 2× faster once everything in it was `float`: the list, the start value and the constant (`number * 2.0`, not `number * 2`). With only the list converted, it was @@ratio, default: multiply and add / converted to float before, constants int@@ faster. On the free-threaded build the gain was small and not clear.
 
 Do this once for data that you go over several times. In a single pass it costs more than it saves: grouping the objects first took about 1.9× as long as reading them mixed, and converting the numbers first 1.2 to 1.3×. By these times, converting pays off from the second pass, and grouping from the fourth.
 
 ## Use it when
 
 - Loops run millions of times over the same objects from several classes, and you can give them one class or, without the JIT, group them by class.
-- You go over a list with both `int` and `float` more than once. Create it as `float`, or convert it once with `list(map(float, numbers))`. Integers above 2**53 get rounded.
+- You go over a list with both `int` and `float` more than once. Create it as `float`, or convert it once with `list(map(float, numbers))`, and write the constants in the loop as floats too. Integers above 2**53 get rounded.
 
 ## Don't use it when
 

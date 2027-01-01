@@ -57,7 +57,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | 1,000,000 records | `records in the order they were made` | 13 ms ±2%, baseline | 9.51 ms ±3%, baseline | 17.3 ms ±4%, baseline |
 | 1,000,000 records | `the same records, shuffled` | 40 ms ±16%, 3.08× slower | 28.7 ms ±5%, 3.02× slower | 58.1 ms ±22%, 3.37× slower |
 
-The table shows the lower end of the two ranges in the text. Earlier runs gave 7× to 9.6× for adding up while reading, and 6.91× for a million records in random order. Their timings varied more, so the machine was probably busier. How long the program waits for memory depends on what else uses it.
+The table shows the lower end of the two ranges in the text. Earlier runs gave 7× to 9.6× for adding up while reading, and 6.3× to 7× for a million records in random order. Their timings varied more, so the machine was probably busier. How long the program waits for memory depends on what else uses it.
 
 The rows are ready-made tuples here. In a real program that parses text first, the gain is smaller: in the [case study](../../../case-studies/daily-report/README.md), the same step made the whole report 1.15× faster. "The steps" run without the garbage collector.
 

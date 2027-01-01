@@ -50,6 +50,7 @@ def add_numbers(numbers: list[Any]) -> float:
 
 
 def add_floats(numbers: list[float]) -> float:
+    """The constants are floats too. Otherwise each step would still mix two types."""
     total = 0.0
     for number in numbers:
         total += number * 2.0
@@ -73,6 +74,7 @@ CASES: dict[str, dict[str, Callable[[], float]]] = {
     "multiply and add": {
         "int and float mixed": partial(add_numbers, MIXED),
         "converted to float before": partial(add_floats, list(map(float, MIXED))),
+        "converted to float before, constants int": partial(add_numbers, list(map(float, MIXED))),
         "converted to float each time": partial(convert_and_add, MIXED),
         "all int from the start": partial(add_numbers, [1] * COUNT),
     },

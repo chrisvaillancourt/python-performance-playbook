@@ -1,6 +1,8 @@
 # Use NumPy from about a hundred numbers, and never loop over an array
 
-For `x * 2 + 1`, a NumPy array lost to a list comprehension with ten numbers (3.93× slower), won with 100 (2.33× faster) and won by far with 100,000 (about 55× faster). With five million it fell to about 22×, or about 35× when both steps wrote into one buffer. With the JIT on, NumPy needed 147 µs for 100,000 numbers in place of 37.7 µs, in every run of this benchmark. The cause isn't known.
+For `x * 2 + 1`, a NumPy array lost to a list comprehension with ten numbers (3.93× slower), won with 100 (2.33× faster) and won by far with 100,000 (about 55× faster). With five million it fell to about 22×, or about 35× when both steps wrote into one buffer.
+
+**With the JIT on**, NumPy needed @@time of default + JIT: 100,000 numbers / a * 2.0 + 1.0@@ for 100,000 numbers in place of @@time of default: 100,000 numbers / a * 2.0 + 1.0@@. Most of the difference is memory, not calculation: the C library gives the memory of each result back to the system and has to ask for it again. In a run of [page_faults.py](page_faults.py), that took about 60 page faults for each call, and none with the JIT off. When the C library was told to keep the memory, the time fell from 156 to 64 µs, and with one buffer for both steps to 42 µs. It depends on what else a program has in memory, so measure yours.
 
 Two habits waste the gain. Converting a list to an array and back costs far more than the calculation: with the round trip, 1,000 numbers took 28.5 µs in place of 1.15 µs, and the list comprehension took 19.6 µs. And a Python loop over an array was 4.32× slower than the same loop over a list, because each step creates a NumPy scalar object, and adding those is slower than adding floats.
 

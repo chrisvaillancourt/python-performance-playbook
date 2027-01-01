@@ -22,7 +22,7 @@ order = 10
 cells = [
     "Works on numbers in arrays",
     "[Numba](README.md)",
-    "About 25×, where NumPy gave 3.54×",
+    "@@ratio, default: largest drop in 10,000 prices / Numba@@, where NumPy gave @@ratio, default: largest drop in 10,000 prices / NumPy@@",
     "You need the free-threaded build, or NumPy 2.6",
 ]
 
@@ -52,7 +52,7 @@ order = 40
 cells = [
     "Is typed Python, or can be typed with small changes",
     "[mypyc](README.md)",
-    "6.51× for numbers, and about 4× for text with its native integers",
+    "@@ratio, default: largest drop in 10,000 prices / mypyc, unchanged@@ for numbers, and about 4× for text with its native integers",
     "",
 ]
 

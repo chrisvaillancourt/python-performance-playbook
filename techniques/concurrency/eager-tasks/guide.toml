@@ -13,5 +13,5 @@ cells = [
     "Start tasks that often finish at once",
     "[Look in the cache first](README.md), and make tasks only for what is missing. If a library hides the check: the eager task factory (3.12), or `eager_start=True` for one task (3.14)",
     "9.58× when 5% had to wait, and 1.76× with the factory",
-    "Every task waits",
+    "Every task waits. uvloop 0.24.0 ignores the factory",
 ]

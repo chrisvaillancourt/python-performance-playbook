@@ -19,7 +19,7 @@ except KeyError:
 ## Don't use it when
 
 - You count or group. `Counter`, `defaultdict` and `setdefault` do that directly. See [grouping](../grouping/README.md).
-- `None` is a valid value and you test the result of `.get()` for `None`. Pass a `sentinel()` (new in 3.15) as the default.
+- `None` is a valid value and you test the result of `.get()` for `None`. Pass `sentinel("MISSING")` (new in 3.15) as the default.
 
 ## Results
 

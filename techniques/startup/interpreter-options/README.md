@@ -7,6 +7,8 @@ RUN python -m compileall -q /usr/local/lib/python3.15          # the last step o
 RUN python -m compileall -q -o 1 /usr/local/lib/python3.15     # only if you start with -O
 ```
 
+If one file has a syntax error, `compileall` ends with exit code 1, and that stops the build. Leave such files out with `-x`.
+
 Options do little. `-OO` and `-I` made no difference to the start of an empty program. `-S` saved 3 ms (9.51 ms without it, 6.53 ms with it), but the program then can't import installed packages.
 
 `-O` only removes `assert` statements and `if __debug__:` blocks, and `-OO` docstrings too. Both need compiled files of their own: with only the normal ones, `import asyncio` under `-OO` took 5.09× as long.

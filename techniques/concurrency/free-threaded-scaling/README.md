@@ -14,7 +14,7 @@ with ThreadPoolExecutor(os.process_cpu_count()) as pool:  # no pickling, no copi
 
 Pass the number of threads. The default is four more than there are CPUs, and never more than 32.
 
-The garbage collector [stops all threads](https://peps.python.org/pep-0703/#stop-the-world) while it looks for garbage, so threads help less with code that creates many containers. Building dicts and lists was only 1.23× faster with four threads. [Pausing the collector](../../interpreter/pause-gc/README.md) did more: one thread became 2.92× faster, and four threads 5.5 to 6.5×.
+**Code that creates many containers** gains little or nothing, because the garbage collector [stops all threads](https://peps.python.org/pep-0703/#stop-the-world) while it looks for garbage. Four threads built 40,000 dicts and lists @@free-threaded: build 40,000 dicts and lists / 4 threads@@ faster than one thread that made a single list of them. But that comes from the four shorter lists, not from the threads. One thread that built the same four lists one after another was @@free-threaded: build 40,000 dicts and lists / 1 thread, the same four parts@@ faster, so it beat the four threads. [Pausing the collector](../../interpreter/pause-gc/README.md) helps: one thread became @@free-threaded: build 40,000 dicts and lists / 1 thread, gc.disable()@@ faster, and four threads @@free-threaded: build 40,000 dicts and lists / 4 threads, gc.disable()@@.
 
 One thread on this build is slower than on the default build. See [choosing a build](../../interpreter/choose-a-build/README.md) for how much. The threads must also leave each other's data alone. See [shared state](../shared-state/README.md).
 
@@ -26,7 +26,7 @@ One thread on this build is slower than on the default build. See [choosing a bu
 
 - The work is mostly waiting for the network or disk. Threads and `asyncio` do that well on the default build.
 - An extension module you need doesn't support free threading. Importing it turns the GIL on again, with a warning. Check `sys._is_gil_enabled()` after all imports.
-- Most of the time is spent inside C code that already releases the GIL, such as compression, hashing or NumPy.
+- Most of the time is spent inside C code that releases the GIL, such as compression or hashing of large blocks. That runs in parallel on the default build too: with `zlib.compress`, four threads were @@default: compress four blocks with zlib / 4 threads@@ faster than one.
 
 ## Results
 
@@ -42,6 +42,8 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | build 40,000 dicts and lists | `4 threads` | 6.94 ms ±3%, 1.48× faster | 6.9 ms ±5%, 1.46× faster | 10.5 ms ±5%, 1.23× faster |
 | build 40,000 dicts and lists | `1 thread, gc.disable()` | 5.64 ms ±4%, 1.82× faster | 5.56 ms ±4%, 1.81× faster | 4.41 ms ±5%, 2.92× faster |
 | build 40,000 dicts and lists | `4 threads, gc.disable()` | 4.09 ms ±1%, 2.51× faster | 4.13 ms ±5%, 2.44× faster | 1.99 ms ±13%, 6.46× faster |
+
+The default build also gains in the second case, for the same reason: shorter lists leave the collector less to look through. A block for `zlib` has 270 kB.
 
 The machine has four virtual CPUs, so this says nothing about more than four threads.
 

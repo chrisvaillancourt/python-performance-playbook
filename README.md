@@ -132,6 +132,7 @@ Numbers depend on the machine. Compare variants within one table, never times ac
    releases.astral.sh
    docs.python.org
    peps.python.org
+   numpy.org
    sqlite.org
    docs.cython.org
    mypyc.readthedocs.io

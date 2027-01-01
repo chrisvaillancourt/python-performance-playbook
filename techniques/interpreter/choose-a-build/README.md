@@ -16,7 +16,7 @@ Moving from 3.14 to 3.15 without the JIT changes little for plain Python code: f
 ## Use it when
 
 - JIT: a long-running process spends its time in a few Python loops, not in C extensions or waiting, and your own measurement shows a gain. Let it run for at least ten seconds, because a short test shows only part of a loss.
-- Free-threaded: the work is CPU-bound Python, it splits into threads that need the same large data but change little of it, and your extension modules support it. For small, independent tasks, [processes or interpreters](../../concurrency/worker-pools/README.md) on the default build are about as fast.
+- Free-threaded: the work is CPU-bound Python, it splits into threads that need the same large data, and your extension modules support it. Even reading the same floats or strings can make four threads slower than one, so check first [what threads can share](../../concurrency/sharing-objects/README.md). For small, independent tasks, [processes or interpreters](../../concurrency/worker-pools/README.md) on the default build are about as fast.
 
 ## Don't use it when
 

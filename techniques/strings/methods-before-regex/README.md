@@ -24,7 +24,8 @@ Python 3.15 adds `pattern.prefixmatch()`, a clearer name for `match()`.
 
 - You would need several string calls to replace one pattern. Each one costs something too.
 - The input can vary in ways that only the pattern handles, such as optional spaces. `partition` takes everything up to the next space, even if it isn't a number.
-- `findall`: you need to know which line a match came from, or the pattern has `\s` or `[^...]`, which run on into the next line. `user=\s*(\w+)` finds a wrong value after an empty `user=`. `^` and `$` need `re.MULTILINE`.
+- `findall`: you need to know which line a match came from, or you want only the first match in each line.
+- `findall`: the pattern has `\s`, `\D`, `\W` or `[^...]`, which run on into the next line. `user=\s*(\w+)` finds a wrong value after an empty `user=`. Also, `^` and `$` need `re.MULTILINE`.
 
 ## Results
 
