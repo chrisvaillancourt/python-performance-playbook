@@ -1,4 +1,7 @@
-"""Check that bench.py really drops the file from the page cache. Linux only."""
+"""Check that bench.py really drops the file from the page cache. Linux only.
+
+uv run --no-project -p 3.15+gil page_cache.py
+"""
 
 import ctypes
 import os

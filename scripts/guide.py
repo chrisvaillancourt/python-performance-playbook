@@ -17,8 +17,8 @@ around it and its header by hand, and its rows in techniques/<topic>/<name>/guid
     order = 10                    # where the row stands. Leave gaps, so that others fit in between
     cells = ["Test `x in items` often", "Build [a set](README.md)", "30.8× at 100 items", ""]
 
-Links are relative to the note. After a merge conflict in one of the two files, take either side
-and run this script.
+Links are relative to the note. If one of the tables conflicts in a merge, don't pick a side: run
+this script, which replaces the conflicted rows, and then resolve any markers left in the text.
 """
 
 import posixpath
@@ -29,8 +29,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 INDEX = "Techniques"
-TABLE = re.compile(r"(<!-- table: (.+?) -->\n\n(\|.*\|)\n\|[-|]+\|\n)(?:\|.*\n)*(\n<!-- end -->)")
+# Everything between the header and the end is replaced, so also the markers of a merge conflict.
+TABLE = re.compile(
+    r"(<!-- table: (.+?) -->\n\n(\|.*\|)\n\|[-|]+\|\n)(?:(?!<!-- end -->).*\n)*?(\n<!-- end -->)"
+)
+# A piece of code without a link in it, or the target of a link.
 LINK = re.compile(r"`[^`]*`|\]\(([^):#]+)((?:#[^)]*)?)\)")
+BREAKS_TABLE = re.compile(r"(?<!\\)\||\n")
 Rows = dict[str, list[tuple[int, str, list[str]]]]
 
 
@@ -56,9 +61,9 @@ def load_rows() -> Rows:
         content = tomllib.loads(file.read_text("utf-8"))
         index = content["index"]
         title = f"[{index['title']}]({folder}/README.md)"
-        cells = [index["topic"], title, index["when"]]
+        cells = [index["topic"], title, from_root(index["when"], folder)]
         tables.setdefault(INDEX, []).append((index["order"], folder, cells))
-        for row in content["rows"]:
+        for row in content.get("rows", []):
             cells = [from_root(cell, folder) for cell in row["cells"]]
             tables.setdefault(row["table"], []).append((row["order"], folder, cells))
     return tables
@@ -73,6 +78,8 @@ def fill(page: str, tables: Rows) -> tuple[str, set[str]]:
         found.add(name)
         lines = []
         for _, folder, cells in sorted(tables.get(name, [])):
+            if any(BREAKS_TABLE.search(cell) for cell in cells):
+                raise SystemExit(f"{folder}/guide.toml: a cell has a line break or a bare `|`")
             if len(cells) != columns:
                 raise SystemExit(f"{folder}/guide.toml: a row of {name!r} needs {columns} cells")
             lines.append(f"| {' | '.join(cells)} |".replace("|  |", "| |") + "\n")

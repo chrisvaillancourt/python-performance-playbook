@@ -8,7 +8,7 @@ A second loss is smaller and more specific. Reading `d[key]` was 1.23× slower w
 
 A check points to the cache for instructions. The JIT starts each piece at the beginning of a memory page, so the pieces compete for the same few lines of that cache. [A preloaded library](places_in_memory.py) that spread the starts brought 100 copies from 325 ns to 250 ns a call, as fast as without the JIT, and 300 copies from 497 ns to 420 ns. Putting the code into huge pages changed nothing. In real programs the same trick gained 6% at most, so their loss has other causes as well, which aren't known here.
 
-**`d[key]`.** Of about fifty operations in [a first test](operations.py), reading and writing `d[key]` were the only common ones that clearly got slower with the JIT. `d.get(key)`, `key in d` and `items[i]` got faster. In networkx's `betweenness_centrality`, which has many such lookups, [replacing the reads with `.get()`](networkx_get.py) took the time with the JIT from 4.22 ms to 3.78 ms. The default build needed 3.51 ms. Why `d[key]` is slower isn't known either.
+**`d[key]`.** Of about fifty operations in [a first test](operations.py), reading and writing `d[key]` were the only common ones that clearly got slower with the JIT. That holds for a dict in a local variable. With a global one, the same loop got faster. `d.get(key)`, `key in d` and `items[i]` got faster. In networkx's `betweenness_centrality`, which has many such lookups, [replacing the reads with `.get()`](networkx_get.py) took the time with the JIT from 4.22 ms to 3.78 ms. The default build needed 3.51 ms. Why `d[key]` is slower isn't known either.
 
 You can see much hot code from outside, because the JIT keeps it in executable memory that belongs to no file. On Linux:
 

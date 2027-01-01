@@ -1,4 +1,7 @@
-"""Count how many of the four workers get one of four tiny tasks, in five pools of each kind."""
+"""Count how many of the four workers get one of four tiny tasks, in five pools of each kind.
+
+uv run --no-project -p 3.15+gil who_works.py
+"""
 
 import multiprocessing
 import os
