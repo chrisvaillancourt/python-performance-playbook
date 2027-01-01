@@ -1,9 +1,13 @@
-# Slice a `memoryview` when the pieces are large
+# Slice a `memoryview` when a loop copies the rest of a buffer again and again
 
-A slice of `bytes` is a copy. A slice of a `memoryview` only points into the original. For 64 KiB pieces the view was 16.4× faster and for 4 KiB pieces 1.60×. For 16-byte pieces it was 1.32× slower, because creating a view object costs more than copying a few bytes.
+A slice of `bytes` is a copy. A slice of a `memoryview` only points into the original. This matters most when a loop shortens a buffer from the front: taking 64 KiB at a time from 6.25 MiB took @@time: bytes, shorten 6.25 MiB@@ with `bytes` and @@time: memoryview, shorten 6.25 MiB@@ with a view.
+
+For cutting pieces, the gain depends on what follows. The cut alone was @@ratio: memoryview against bytes, cut 64 KiB pieces@@ for 64 KiB pieces. Together with writing them to a file it was @@ratio: memoryview against bytes, cut and write 64 KiB pieces@@, and with hashing them @@ratio: memoryview against bytes, cut and hash 64 KiB pieces@@. For 16-byte pieces the view was @@ratio: memoryview against bytes, cut 16 B pieces@@, because creating it costs more than copying a few bytes.
 
 ```python
-view = memoryview(data)
+sock.sendall(data)  # sends everything, and doesn't copy the rest
+
+view = memoryview(data)  # when you need the loop yourself
 while view:
     sent = sock.send(view[:65536])
     view = view[sent:]  # with bytes, this copies the rest every time
@@ -11,14 +15,14 @@ while view:
 
 ## Use it when
 
-- You send, hash, write or parse pieces of several kilobytes from a large buffer.
 - You shorten a buffer from the front in a loop. With `bytes` the time grows with the square of the size.
+- You send or write large pieces of a large buffer.
 
 ## Don't use it when
 
-- The pieces are small, such as fields of a few bytes. Slice the `bytes`, or use [`struct`](../binary-records/README.md).
+- The pieces are small, or you hash each one. Slice the `bytes`. For fields of a few bytes use [`struct`](../binary-records/README.md).
 - You keep a small piece of a large buffer for long. The view keeps the whole buffer in memory. Copy the piece with `bytes(view[a:b])`.
-- You need methods such as `find`, `split` or `decode`. A view has none of them.
+- You need methods such as `find` or `split`. A view has none of them.
 - The buffer is a `bytearray` that must grow or shrink. It can't be resized while a view exists.
 
 ## Results

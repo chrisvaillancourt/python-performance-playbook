@@ -11,7 +11,7 @@ table = "Threads, processes and asyncio"
 order = 80
 cells = [
     "Start tasks that often finish at once",
-    "[The eager task factory](README.md) (3.12), or `eager_start=True` for one task (3.14)",
-    "1.91× with the factory. A plain `await` without a task was 19.9×",
+    "[Look in the cache first](README.md), and make tasks only for what is missing. If a library hides the check: the eager task factory (3.12), or `eager_start=True` for one task (3.14)",
+    "@@ratio: 5% have to wait, \"cache first, tasks for the rest\"@@ when 5% had to wait, and @@ratio: 5% have to wait, \"gather(), eager_task_factory\"@@ with the factory",
     "Every task waits",
 ]

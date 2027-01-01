@@ -1,20 +1,20 @@
 # Use string methods before regular expressions
 
-`in` was 2.34× faster than a compiled pattern for finding fixed text, and `startswith` 4.17× faster than matching at the start. Cutting out one field with `partition` was 1.32× faster than `pattern.search`.
+On log lines of up to 90 characters, `in` was @@ratio: in against pattern.search, contains, 1,000 lines@@ than a compiled pattern, `startswith` @@ratio: startswith against prefixmatch@@, and cutting out one field with `partition` @@ratio: partition against pattern.search, extract a field@@. In one long text there is less to gain: looking for two words in 73 KB took `in` @@time: in, one text, CRITICAL@@ and @@time: in, one text, status=503@@, and a pattern @@time: pattern, one text, CRITICAL@@ and @@time: pattern, one text, status=503@@.
 
-When you do need a pattern, two things help. Compile it once: `re.search(text, line)` was 1.98× slower than a compiled pattern even though `re` caches it. And run it over the whole text instead of line by line: `findall` was 1.66× faster.
+When you do need a pattern, two things help. Compile it once: `re.search(text, line)` was @@ratio: re.search against pattern.search@@ than a compiled pattern even though `re` caches it. And run it over the whole text instead of line by line: `findall` was @@ratio: findall against pattern.search@@.
 
 ```python
 failed = [line for line in lines if "status=500" in line]
-gets = [line for line in lines if line.startswith(("GET ", "HEAD "))]  # several at once
-value = line.partition("status=")[2].partition(" ")[0]
+dated = [line for line in lines if line.startswith(("2026-", "2027-"))]  # several at once
+value = line.partition("status=")[2].partition(" ")[0]  # "" if the field is missing
 name = path.removeprefix("/api/")
 
 STATUS = re.compile(r"status=(\d+)")  # at module level
 codes = STATUS.findall(log_text)  # one call, not one for each line
 ```
 
-Python 3.15 adds `pattern.prefixmatch()`, a clearer name for `match()`. They do the same at the same speed.
+Python 3.15 adds `pattern.prefixmatch()`, a clearer name for `match()`.
 
 ## Use it when
 
@@ -22,8 +22,9 @@ Python 3.15 adds `pattern.prefixmatch()`, a clearer name for `match()`. They do 
 
 ## Don't use it when
 
-- You would need several string calls to replace one pattern. Measure first, because each call costs something too.
-- The input can vary in ways that only the pattern handles, such as optional spaces.
+- You would need several string calls to replace one pattern. Each one costs something too.
+- The input can vary in ways that only the pattern handles, such as optional spaces. `partition` takes everything up to the next space, even if it isn't a number.
+- `findall`: you need to know which line a match came from, or the pattern has `\s` or `[^...]`, which run on into the next line. `user=\s*(\w+)` finds a wrong value after an empty `user=`. `^` and `$` need `re.MULTILINE`.
 
 ## Results
 
@@ -40,7 +41,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | extract a field | `line.partition() twice` | 115 µs ±3%, 1.32× faster | 99 µs ±3%, 1.42× faster | 120 µs ±2%, 1.12× faster |
 | extract a field | `pattern.findall(all_lines)` | 91.4 µs ±4%, 1.66× faster | 89.1 µs ±1%, 1.58× faster | 85.2 µs ±6%, 1.58× faster |
 
-Each run handles 1,000 log lines of about 80 characters.
+One in ten of the 1,000 lines has no date and no status.
 
 ## Sources
 

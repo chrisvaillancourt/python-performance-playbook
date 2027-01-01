@@ -1,13 +1,15 @@
 # Insert rows in one transaction
 
-What makes SQLite slow is the commit, which waits for the disk. Inserting 500 rows with one commit at the end was 125× faster than committing after each row. `executemany` on top of that is a much smaller step (1.48 ms against 1.74 ms) and brings the total to 147×.
+What makes SQLite slow is the commit, which waits for the disk. Inserting 500 rows with one commit at the end was @@ratio: 500 rows, execute, one commit@@ faster than committing after each row. `executemany` is a smaller step on top of that: with 50,000 rows it was @@ratio: 50,000 rows, executemany@@ faster than calling `execute` in a loop.
 
 ```python
 with database:  # commits at the end, or rolls back on an error
     database.executemany("INSERT INTO user VALUES (?, ?)", rows)
 ```
 
-The same holds for other databases, where each commit is also a trip over the network.
+`with database:` doesn't begin a transaction. A connection does that by itself if you opened it with the default settings or `autocommit=False`. With `autocommit=True` or `isolation_level=None` the same code commits every row (@@time: 500 rows, the same with autocommit=True@@ instead of @@time: 500 rows, executemany@@) and keeps the first rows after an error. Run `BEGIN` and `COMMIT` yourself there.
+
+In other databases each commit is also a trip over the network.
 
 ## Use it when
 
@@ -17,7 +19,7 @@ The same holds for other databases, where each commit is also a trip over the ne
 ## Don't use it when
 
 - Each row must survive a crash by itself, such as a payment. Then each one needs its commit.
-- The transaction would stay open for minutes. Other writers wait for that long. Commit every few thousand rows.
+- The transaction would stay open for more than a few seconds. Other writers wait for 5 seconds (`timeout=`) and then fail with `database is locked`. Without a write-ahead log, a transaction that outgrows SQLite's cache stops readers as well. Commit every few thousand rows.
 
 If many small commits are unavoidable, use a [write-ahead log](../sqlite-wal/README.md). With 500 commits of one row it was about 8× faster than the default, and about 60× with `PRAGMA synchronous=NORMAL`, which can lose the last commits in a power failure.
 

@@ -12,6 +12,6 @@ order = 70
 cells = [
     "Compress with gzip",
     "[`compression.zstd`](README.md) (3.14)",
-    "2.14× to compress, 3.04× to decompress, and smaller",
-    "The reader needs gzip",
+    "@@ratio: compress log lines, zstd level 3@@ to compress, @@ratio: decompress log lines, zstd.decompress@@ to decompress. Set `checksum_flag` for files you keep, because gzip has a checksum and zstd doesn't",
+    "The reader needs gzip. Then the package `isal` is @@ratio: compress log lines, isal level 1@@ faster",
 ]

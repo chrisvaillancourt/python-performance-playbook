@@ -1,29 +1,34 @@
 # Keep large buffers out of the pickle
 
-By default pickle copies a buffer into its output and copies it again when it loads. With protocol 5 you can hand the buffers over separately. A round trip of a record with a 16 MiB buffer took 3.95 ms in-band and 1.24 µs out-of-band, because nothing is copied.
+`pickle.dumps` copies a large buffer into its output, and `pickle.loads` copies it out again. If you have a file, hand it to pickle: `pickle.dump(record, file)` writes the buffer straight to it, and `pickle.load(file)` reads it straight into the new object. With 16 MiB that was @@ratio: through a file, dump and load@@ faster than `dumps`, `write`, `read` and `loads`, and @@ratio: through a socket, dump and load on makefile@@ with the `makefile()` of a socket.
+
+If you move the bytes yourself, take the buffers out with protocol 5 and send them separately. Through a socket that was @@ratio: through a socket, buffer_callback@@ faster. pickle itself then copies nothing (@@time: only pickle, buffer_callback@@ instead of @@time: only pickle, dumps and loads@@).
 
 ```python
-buffers = []
+pickle.dump(record, file)  # to a file
+
+buffers = []  # or through a channel of your own
 data = pickle.dumps(
     {"name": "tile", "data": pickle.PickleBuffer(tile)},
     protocol=5,
     buffer_callback=buffers.append,
 )
-# send data, then each buffer, over your own channel
-record = pickle.loads(data, buffers=buffers)
+# send the sizes, then data, then buffers[0].raw()
+record = pickle.loads(data, buffers=[received])
 ```
 
-NumPy arrays support this without `PickleBuffer`: `pickle.dumps(array, protocol=5, buffer_callback=buffers.append)`.
+`record["data"]` is then the object you passed in `buffers`. Receive into a `bytearray`. With `bytes`, NumPy arrays come back read-only, and a `PickleBuffer` has no length and no index.
+
+NumPy arrays need no `PickleBuffer`, only `buffer_callback=`. A slice with gaps, such as `array[:, ::2]`, is still copied into the pickle.
 
 ## Use it when
 
-- You write the transport: a socket, a file format, shared memory.
-- The objects hold large arrays.
+- You store or send objects that hold large arrays or buffers.
 
 ## Don't use it when
 
 - You use `multiprocessing` or `concurrent.futures`. They pickle for you and don't take the buffers out. See [large arguments](../../concurrency/large-arguments/README.md).
-- The buffer changes before the receiver reads it. The receiver sees the same memory, not a snapshot.
+- The buffer may change before it is sent. It is the same memory, not a snapshot.
 - The data comes from someone you don't trust. Unpickling can run any code.
 
 ## Results
@@ -41,5 +46,6 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 
 ## Sources
 
+- [`_Pickler_write_bytes` in the CPython source](https://github.com/python/cpython/blob/3.15/Modules/_pickle.c), which writes large data past the buffer
 - [Out-of-band buffers](https://docs.python.org/3.15/library/pickle.html#out-of-band-buffers)
 - [PEP 574, Pickle protocol 5 with out-of-band data](https://peps.python.org/pep-0574/)

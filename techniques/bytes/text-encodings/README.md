@@ -1,13 +1,15 @@
 # Use `pybase64` for a lot of base64, and the standard library for the rest
 
-Python 3.15 made its `base64` module faster, but a package is still far ahead for base 64 itself. For 64 KiB, `pybase64` encoded 12.5× and decoded 13.9× faster than the standard library of 3.15. It uses the vector instructions of the processor. For 32 bytes it was 3.17× faster, but that is 0.08 µs.
+Python 3.15 made its `base64` module faster, but a package is still far ahead for base 64 itself. For 64 KiB, `pybase64` encoded @@ratio: pybase64.b64encode against base64.b64encode, default@@ and decoded @@ratio: pybase64.b64decode against base64.b64decode, default@@ than the standard library of 3.15. It uses the vector instructions of the processor. For 32 bytes it was @@ratio: pybase64.b64encode against base64.b64encode, 32 bytes, default@@, but that is less than 0.1 µs.
 
-Compared with 3.14, `b64encode` was 2.63× faster in 3.15, `b64decode` 1.94× and `bytes.hex` 6.49×. Base 32 was more than 100× faster and base 85 more than 40×.
+If you need a `str`, as for JSON, ask for it with `b64encode_as_string`. That was @@ratio: pybase64.b64encode_as_string against base64.b64encode(data).decode(), default@@ than `base64.b64encode(data).decode()`. A separate `.decode()` copies the whole result and gives much of the gain away: `pybase64.b64encode(data).decode()` was only @@ratio: pybase64.b64encode(data).decode() against base64.b64encode(data).decode(), default@@.
+
+Compared with 3.14, `b64encode` was @@ratio: base64.b64encode, default against 3.14@@ in 3.15, `b64decode` @@ratio: base64.b64decode, default against 3.14@@ and `bytes.hex` @@ratio: bytes.hex, default against 3.14@@. Base 32 was more than @@ratio, rounded: base 32, default against 3.14@@ faster and base 85 more than @@ratio, rounded: base 85, default against 3.14@@.
 
 ```python
-text = pybase64.b64encode(data).decode()  # a package, with the same functions
+text = pybase64.b64encode_as_string(data)  # a package
 text = base64.b64encode(data).decode()
-text = base64.b64encode(data, wrapcol=76)  # new in 3.15: line breaks included
+text = base64.b64encode(data, wrapcol=76).decode()  # new in 3.15: with line breaks
 text = base64.b85encode(data).decode()  # 25% larger than the data; base64 is 33% larger
 text = data.hex()
 ```
@@ -44,7 +46,7 @@ CPython 3.14.11, 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux 
 | `bytes.hex` | 33.7 µs ±19%, baseline | 5.2 µs ±3%, 6.49× faster | 5.72 µs ±17%, 5.90× faster |
 | `bytes.fromhex` | 57 µs ±21%, baseline | 53 µs ±10%, within noise | 52.3 µs ±4%, within noise |
 
-The data has 64 KiB unless the name says otherwise. The base 85 numbers varied most: an earlier run gave 43.33× in place of 58.54× for encoding.
+The data has 64 KiB unless the name says otherwise. Each variant is compared with itself on 3.14.
 
 ## Sources
 

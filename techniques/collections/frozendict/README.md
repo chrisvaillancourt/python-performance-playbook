@@ -1,6 +1,10 @@
 # Use `frozendict` for cache keys, shared settings and cheap copies
 
-`frozendict` is a new built-in in Python 3.15: a dict that can't change and can be hashed. As a cache key made from a dict it was 2.06× faster than the usual `tuple(sorted(d.items()))`. If you keep the `frozendict`, its hash is computed only once and the lookup was 18.6× faster. Copying one costs only the call, because the copy is the same object. That was 2.31× faster than `dict(d)` for ten items, and the gap grows with the size.
+`frozendict` is a new built-in in Python 3.15: a dict that can't change and can be hashed. As a cache key made from a dict it was @@ratio: look up a cached result / frozendict(d)@@ faster than the usual `tuple(sorted(d.items()))`.
+
+If you keep the `frozendict`, its hash is computed only once. The lookup was then @@ratio: look up a cached result / a frozendict you kept, the same object@@ faster with the very object that is stored as the key. With another object that is equal to it, it was @@ratio: look up a cached result / a frozendict you kept, equal to the key@@, because Python compares all the items.
+
+Copying one costs only the call, because the copy is the same object. That was @@ratio: defensive copy / frozendict(fd)@@ faster than `dict(d)` for ten items, and the gap grows with the size.
 
 ```python
 DEFAULTS = frozendict(timeout=30, retries=3)
@@ -18,7 +22,7 @@ def plan(options: frozendict): ...  # works as a cache key
 
 - A mapping is part of a cache key.
 - Many callers or threads share one mapping, and you now copy it to be safe.
-- You wrap a dict in `MappingProxyType` to protect it. Reads through the proxy took 1.14× as long as reads from a dict. Reads from a `frozendict` cost about the same as from a dict.
+- You wrap a dict in `MappingProxyType` to protect it. Reads through the proxy took @@ratio: 1,000 reads / MappingProxyType@@ as long as reads from a dict. Reads from a `frozendict` cost about the same as from a dict.
 
 ## Don't use it when
 

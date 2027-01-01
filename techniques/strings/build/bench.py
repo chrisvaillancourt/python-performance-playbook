@@ -1,4 +1,4 @@
-"""Build one string from 1,000 and from 10,000 pieces."""
+"""Build one string from pieces that the loop makes, and from pieces that are ready."""
 
 from collections.abc import Callable
 from functools import partial
@@ -9,42 +9,84 @@ class Writer:
         self.text = ""
 
 
-def add_to_local(pieces: list[str]) -> str:
+def add_to_local(count: int) -> str:
+    text = ""
+    for i in range(count):
+        text += f"row {i}\n"
+    return text
+
+
+def append_and_join(count: int) -> str:
+    parts = []
+    for i in range(count):
+        parts.append(f"row {i}\n")
+    return "".join(parts)
+
+
+def join_comprehension(count: int) -> str:
+    return "".join([f"row {i}\n" for i in range(count)])
+
+
+def add_to_attribute(count: int) -> str:
+    writer = Writer()
+    for i in range(count):
+        writer.text += f"row {i}\n"
+    return writer.text
+
+
+def add_to_shared_local(count: int) -> str:
+    text = ""
+
+    def result() -> str:
+        return text
+
+    for i in range(count):
+        text += f"row {i}\n"
+    return result()
+
+
+def add_two_parts(count: int) -> str:
+    text = ""
+    for i in range(count):
+        text = text + f"row {i}" + "\n"
+    return text
+
+
+def add_ready(pieces: list[str]) -> str:
     text = ""
     for piece in pieces:
         text += piece
     return text
 
 
-def add_to_attribute(pieces: list[str]) -> str:
-    writer = Writer()
-    for piece in pieces:
-        writer.text += piece
-    return writer.text
-
-
-def append_and_join(pieces: list[str]) -> str:
+def append_ready(pieces: list[str]) -> str:
     parts = []
     for piece in pieces:
         parts.append(piece)
     return "".join(parts)
 
 
-def join(pieces: list[str]) -> str:
-    return "".join(pieces)
-
-
 def make_variants(count: int) -> dict[str, Callable[[], str]]:
-    pieces = [f"piece{i} " for i in range(count)]
     return {
-        "text += piece": partial(add_to_local, pieces),
-        "self.text += piece": partial(add_to_attribute, pieces),
-        'parts.append(), "".join(parts)': partial(append_and_join, pieces),
-        '"".join(pieces), already a list': partial(join, pieces),
+        'text += f"row {i}\\n"': partial(add_to_local, count),
+        "parts.append(...), then join": partial(append_and_join, count),
+        '"".join([... for i in ...])': partial(join_comprehension, count),
+        "self.text += ...": partial(add_to_attribute, count),
+        "text += ..., an inner function uses text": partial(add_to_shared_local, count),
+        'text = text + f"row {i}" + "\\n"': partial(add_two_parts, count),
     }
 
 
-CASES = {"1,000 pieces": make_variants(1000), "10,000 pieces": make_variants(10_000)}
+PIECES = [f"row {i}\n" for i in range(1000)]
+CASES = {
+    "make 1,000 pieces": make_variants(1000),
+    "make 10,000 pieces": make_variants(10_000),
+    "1,000 ready pieces": {
+        "text += piece": partial(add_ready, PIECES),
+        "parts.append(piece), then join": partial(append_ready, PIECES),
+        '"".join(pieces)': partial("".join, PIECES),
+    },
+}
 
 if __name__ == "__main__":
     import pyperf

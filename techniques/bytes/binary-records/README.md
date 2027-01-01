@@ -1,25 +1,30 @@
-# Decode binary records with one `struct.Struct`
+# Decode binary records with one `struct.Struct`, and calculate with NumPy
 
-`Struct.iter_unpack` was 4.87× faster than slicing out each field and converting it, and `unpack_from` in a loop was 3.60× faster. When all the values have one type, skip `struct`: `array("d", data)` summed 5,000 doubles in 23.5 µs, and a cast `memoryview` in 26.7 µs, with nothing copied.
+`Struct.iter_unpack` was @@ratio: iter_unpack against struct.unpack on slices, 5,000 records to tuples@@ than `struct.unpack` on a slice for each record, and `unpack_from` in a loop @@ratio: unpack_from against struct.unpack on slices, 5,000 records to tuples@@.
+
+If you only calculate with the values, let NumPy read the same layout. It added up one field of 5,000 records @@ratio: NumPy against the iter_unpack loop, 5,000 records@@ than a loop over `iter_unpack`, of 100 records @@ratio: NumPy against the iter_unpack loop, 100 records@@ and of 10 records @@ratio: NumPy against the iter_unpack loop, 10 records@@. Without NumPy, `array("d", data)` or a cast `memoryview` saves `struct` when all values have one type: @@ratio: array against struct.unpack, add up 5,000 doubles@@ and @@ratio: memoryview.cast against struct.unpack, add up 5,000 doubles@@.
 
 ```python
 RECORD = struct.Struct("<IHd")  # once, at module level
-
 for number, flags, value in RECORD.iter_unpack(data):
     ...
+
+LAYOUT = np.dtype([("number", "<u4"), ("flags", "<u2"), ("value", "<f8")])
+total = np.frombuffer(data, LAYOUT)["value"].sum()
 
 values = memoryview(data).cast("d")  # numbers in the machine's byte order
 ```
 
 ## Use it when
 
-- You read file formats or network protocols with fixed-size records.
+- `struct`: you read file formats or network protocols with fixed-size records.
+- NumPy: you calculate with a hundred records or more.
 
 ## Don't use it when
 
 - The records have variable length. Read the header with `unpack_from(data, offset)`, then slice the body.
-- There are millions of records and you calculate with them. `numpy.frombuffer(data, dtype=...)` reads the same layout into an array.
-- The data comes from a machine with another byte order. `array` and `cast` don't convert. `struct` does, with `<` or `>`.
+- NumPy: you multiply or add small integers. They overflow without an error, so convert them first with `.astype(int)`.
+- The data comes from a machine with another byte order. `array` and `cast` don't convert. `struct` and NumPy do, with `<` or `>`.
 
 ## Results
 
@@ -38,3 +43,4 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 
 - [`struct.Struct.iter_unpack`](https://docs.python.org/3.15/library/struct.html#struct.Struct.iter_unpack)
 - [`memoryview.cast`](https://docs.python.org/3.15/builtins/stdtypes.html#memoryview.cast)
+- [`numpy.frombuffer`](https://numpy.org/doc/stable/reference/generated/numpy.frombuffer.html)

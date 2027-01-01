@@ -10,8 +10,8 @@ order = 580
 table = "Threads, processes and asyncio"
 order = 70
 cells = [
-    "Send large data to a worker",
-    "[`SharedMemory`, or a `memoryview` to an interpreter](README.md)",
-    "2.19× and 203× for 16 MiB",
-    "The worker can read it itself",
+    "Send megabytes of data to a worker",
+    "[`SharedMemory` for a process](README.md), closed and unlinked afterwards, or a `memoryview` for an interpreter",
+    "Handing over 16 MiB took @@time: 16 MiB, one byte, \"process, bytes\"@@ pickled, @@time: 16 MiB, one byte, \"process, new SharedMemory\"@@ in shared memory and @@time: 16 MiB, one byte, \"interpreter, memoryview\"@@ as a `memoryview`",
+    "The worker can read it itself, or a process gets less than about @@size from which \"process, new SharedMemory\" wins@@",
 ]

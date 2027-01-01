@@ -1,6 +1,8 @@
-# Store millions of numbers in an `array`, but don't loop over it
+# Store millions of numbers in an `array`
 
-A list of floats holds a pointer to a separate object for each number. `array("d")` packs the values into 8 bytes each: 798 KiB instead of 3.05 MiB for 100,000 floats. The price is speed. Python has to make a float object each time it reads one, so `sum()` over the array was 1.20× slower and a loop 1.23× slower.
+A list of floats holds a pointer to a separate object for each number. `array("d")` packs the values into 8 bytes each: @@memory: build, floats / array("d")@@ instead of @@memory: build, floats / list@@ for 100,000 floats.
+
+Once a list has been sorted or shuffled, its objects lie in [random order in memory](../memory-order/README.md), and the array is faster to read: `sum()` of a million sorted floats was @@ratio: sum() of 1,000,000, sorted before / array("d")@@ faster and a loop @@ratio: loop over 1,000,000, sorted before / array("d")@@. For 100,000 floats in the order they were made, the list won, because Python makes a float object for each value it reads from an array: `sum()` was @@ratio: sum() of 100,000 / array("d")@@ slower and a loop @@ratio: loop over 100,000 / array("d")@@.
 
 ```python
 from array import array
@@ -15,13 +17,14 @@ Python 3.15 adds the type codes `"e"` (16-bit float), `"Zf"` and `"Zd"` (complex
 
 ## Use it when
 
-- You keep millions of numbers in memory and seldom loop over them in Python.
+- You keep millions of numbers in memory.
 - You pass raw numbers to a file, a socket, [shared memory](../../concurrency/large-arguments/README.md) or a C library.
 
 ## Don't use it when
 
 - You do arithmetic on the values. [NumPy](../../numbers/numpy/README.md) stores them the same way and computes without making objects.
-- There are only thousands of numbers. The memory doesn't matter then, and the list is faster.
+- There are only thousands of numbers. The list is faster then.
+- The numbers are integers up to 1,024. Python has one object for each of those, so a list is as small as `"q"`. Only a smaller type code helps: 100,000 integers below 100 took @@memory: build, integers up to 99 / list@@ in a list and @@memory: build, integers up to 99 / array("h")@@ as `"h"` (16 bits).
 
 ## Results
 

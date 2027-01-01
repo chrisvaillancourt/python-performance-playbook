@@ -1,23 +1,43 @@
-"""Build many container objects, and collect garbage next to a large live heap."""
+"""Load many container objects, and collect garbage next to a large live heap."""
 
 import gc
-from functools import cache
+import json
+from collections.abc import Callable
+from functools import cache, partial
+
+type Load = Callable[[], list]
 
 
 def build() -> list[dict]:
     return [{"id": i, "tags": [i]} for i in range(50_000)]
 
 
-def gc_on() -> int:
-    return len(build())
+def make_json(count: int) -> str:
+    return json.dumps([{"id": i, "name": f"user {i}", "tags": ["a", str(i)]} for i in range(count)])
 
 
-def gc_off() -> int:
+def gc_on(load: Load) -> int:
+    return len(load())
+
+
+def gc_off(load: Load) -> int:
+    """Drops the records before the collector is back, so it never looks at them."""
     gc.disable()
     try:
-        return len(build())
+        return len(load())
     finally:
         gc.enable()
+
+
+def gc_off_then_freeze(load: Load) -> int:
+    gc.disable()
+    try:
+        records = load()
+    finally:
+        gc.enable()
+    gc.collect()
+    gc.freeze()
+    return len(records)
 
 
 @cache
@@ -41,8 +61,18 @@ def collect_frozen() -> int:
     return len(live_heap())
 
 
+def make_variants(load: Load) -> dict[str, Callable[[], int]]:
+    return {
+        "gc on": partial(gc_on, load),
+        "gc.disable()": partial(gc_off, load),
+        "gc.disable(), then collect and freeze": partial(gc_off_then_freeze, load),
+    }
+
+
 CASES = {
-    "build 50,000 records": {"gc on": gc_on, "gc.disable()": gc_off},
+    "build 50,000 records": make_variants(build),
+    "json.loads, 50,000 records": make_variants(partial(json.loads, make_json(50_000))),
+    "json.loads, 1,000 records": make_variants(partial(json.loads, make_json(1000))),
     "collect with 500,000 live lists": {
         "gc.collect()": collect,
         "after gc.freeze()": collect_frozen,

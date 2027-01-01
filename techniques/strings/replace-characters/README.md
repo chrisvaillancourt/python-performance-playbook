@@ -1,27 +1,31 @@
-# Use `translate` for characters that are rare or deleted, and chained `.replace()` otherwise
+# Use `translate` to delete or swap characters in ASCII text, and `.replace()` otherwise
 
-Which one wins depends on the text. When there was nothing to escape, `str.translate` was the fastest, and four chained `.replace()` calls were 2.24× slower. When 385 characters in 1,540 had to be escaped, the chained calls were 3.73× faster than `translate`. A regular expression with a function lost both times.
+`str.translate` is fast only for ASCII text in which each character becomes at most one other. There, deleting five vowels was @@ratio: translate against five .replace() calls, delete five vowels@@ than with five `.replace()` calls. In a French text it was @@ratio: translate against five .replace() calls, delete five vowels, French@@.
 
-For deleting characters `translate` is the clear choice. Removing five vowels with five `.replace()` calls was 2.55× slower, and a comprehension over the characters 11.2× slower.
+Escaping doesn't fit, because `&` becomes `&amp;`. From the first such character on, `translate` takes its slow path. One `&` near the start of 1,500 characters made it @@ratio: translate against html.escape, one match near the start@@ than `html.escape`, which is a chain of five `.replace()` calls.
 
 ```python
+page = f'<a title="{html.escape(title)}">'  # also escapes quotes, which an attribute needs
+
 NO_VOWELS = str.maketrans("", "", "aeiou")  # once, at module level
 text = text.translate(NO_VOWELS)
 
-text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+field = field.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
 ```
-
-`translate` has a fast path for ASCII text that maps each character to at most one other. It leaves that path as soon as it meets a character with a longer replacement.
 
 ## Use it when
 
-- `translate`: you delete characters, swap single characters, or expect few matches.
-- Chained `.replace()`: a handful of characters, and most texts contain them. The standard library's `html.escape` works this way.
+- `translate`: you delete or swap several characters, and the texts are ASCII.
+- `html.escape`: you put text into HTML. In a chain of your own it is easy to forget the quotes.
+- `markupsafe.escape`: you escape a lot of HTML. This package, which Jinja uses, was @@ratio: markupsafe against html.escape, many matches@@ than `html.escape` with many matches and @@ratio: markupsafe against html.escape, no match@@ with none.
+- Chained `.replace()`: other escapes, and text in any language.
 
 ## Don't use it when
 
-- One replacement produces text that a later `.replace()` would change. Replace `&` first when you escape HTML. With `translate` the order doesn't matter.
+- One replacement produces text that a later `.replace()` would change. Replace the escape character first, such as the backslash above. With `translate` the order doesn't matter.
 - There are dozens of characters to map. Each `.replace()` is another pass over the text.
+- The text goes into a `<script>`, a style or the address of a link. Escaping HTML doesn't make it safe there.
+- `markupsafe`: you need a plain `str`. It returns `Markup`, which escapes everything you add to it.
 
 ## Results
 
@@ -42,3 +46,5 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 ## Sources
 
 - [`str.translate`](https://docs.python.org/3.15/builtins/stdtypes.html#str.translate), [`str.replace`](https://docs.python.org/3.15/builtins/stdtypes.html#str.replace)
+- [`html.escape`](https://docs.python.org/3.15/library/html.html#html.escape), [MarkupSafe](https://pypi.org/project/MarkupSafe/)
+- [The fast path of `translate`](https://github.com/python/cpython/blob/3.15/Objects/unicodeobject.c), in `_PyUnicode_TranslateCharmap`

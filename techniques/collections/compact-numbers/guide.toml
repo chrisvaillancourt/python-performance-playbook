@@ -12,6 +12,6 @@ order = 220
 cells = [
     "Keep millions of numbers in a list",
     '[`array("d")`](README.md)',
-    "798 KiB instead of 3.05 MiB",
-    "You loop over them in Python",
+    '@@memory: build, floats / array("d")@@ instead of @@memory: build, floats / list@@. After sorting, `sum()` of a million was also @@ratio: sum() of 1,000,000, sorted before / array("d")@@ faster',
+    "You calculate with them: use [NumPy](../../numbers/numpy/README.md)",
 ]

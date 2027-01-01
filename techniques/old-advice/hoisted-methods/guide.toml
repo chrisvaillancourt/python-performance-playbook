@@ -11,5 +11,5 @@ table = "Advice to drop"
 order = 10
 cells = [
     "Hoist methods: `append = out.append`",
-    "[Slower](README.md) for `append`: 1.23×, and 1.37× with the JIT",
+    "[Slower](README.md) for `append`: @@ratio: append hoisted against out.append(x)@@, and @@ratio: append hoisted against out.append(x), JIT@@ with the JIT. Little difference for other methods",
 ]

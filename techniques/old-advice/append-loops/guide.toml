@@ -11,7 +11,7 @@ table = "Advice to drop"
 order = 40
 cells = [
     "A comprehension is much faster than `append`",
-    "[1.29×](README.md) for a multiplication, 1.10× with a call. Still worth it on FT: 1.73×",
+    "[@@ratio: comprehension against append loop, a list of x * 2@@](README.md) for a multiplication, @@ratio: comprehension against append loop, a list of str(x)@@ with a call. Still worth it for sets, @@ratio: comprehension against add loop, a set@@, and on FT: @@ratio: comprehension against append loop, a list of x * 2, free-threaded@@",
 ]
 
 [[rows]]

@@ -1,12 +1,16 @@
 # Give each thread its own data, and combine at the end
 
-On the free-threaded build, threads that touch the same objects can be slower than one thread. Four threads that took a lock for each step needed 2.73× as long as one thread, and four threads appending to one list 1.41×. Counting in a local variable and adding the result once was 11.4× faster than one thread.
+On the free-threaded build, threads that touch the same objects can be slower than one thread. Four threads that took a lock for each step needed @@ratio, FT: count, "4 threads, lock for each step"@@ as long as one thread, and four threads appending to one list @@ratio, FT: append, "4 threads, one list"@@.
 
-Even reading is not free. Reading attributes of the same ten objects from four threads took 5.33× as long as from one, because each read changes the reference count of the shared value. When each thread had its own copy, reading was 1.80× faster. Which objects are affected, and what to do when they can't be copied, is in [sharing objects](../sharing-objects/README.md).
+Counting in a local variable and adding the result once helps twice. One thread was @@ratio, FT: count, "1 thread, count locally and add once"@@ faster, because it took the lock only once. Four threads were @@count, FT: "1 thread, count locally and add once" / "4 threads, count locally and add once"@@ faster than that.
+
+Even reading is not free. Reading attributes of the same ten objects from four threads took @@ratio, FT: read, "4 threads, the same objects"@@ as long as from one thread that had made them, because taking an object out of a list or an attribute changes its reference count. When each thread made its own copy, four threads were @@ratio, FT: read, "4 threads, each makes its copy"@@ faster than one.
+
+Make the copy inside the thread that uses it. [Counting is cheaper](https://peps.python.org/pep-0703/#biased-reference-counting) for the thread that made an object. A single thread took @@ratio, FT: read, "1 thread, objects made by another"@@ as long to read objects from another thread as its own. Which objects are affected, and what to do when they can't be copied, is in [sharing objects](../sharing-objects/README.md).
 
 ```python
 def count_words(lines):
-    counts = Counter()  # local to this thread
+    counts = Counter()  # made in this thread
     for line in lines:
         counts.update(line.split())
     return counts
@@ -19,11 +23,11 @@ with ThreadPoolExecutor(4) as pool:
 ## Use it when
 
 - Threads run Python code in parallel on the free-threaded build. This matters more than any other change there.
-- A lock is taken for each item. Take it once for each batch.
+- A lock is taken for each item. Take it once for each batch. This also helps a single thread, and the default build.
 
 ## Don't use it when
 
-- The code runs only on the default build. Threads take turns there, so they don't fight over an object. A lock for each step still costs time.
+- The code runs only on the default build, and takes no locks. Threads take turns there, so they don't fight over an object.
 - Threads only read, and the objects are safe to share. `None`, small integers and constants from the source code always are. Functions and classes are, unless they come out of a list or a dict. [Sharing objects](../sharing-objects/README.md) has the whole table.
 
 ## Results

@@ -1,12 +1,15 @@
-# Format with f-strings, and leave out `:d`
+# Format with f-strings, and join two strings with `+`
 
-F-strings are the best default, but not by as much as often claimed. For joining text an f-string was 1.98× faster than `+`. For text with an integer and a rounded float it was level with `%` formatting, and faster than `str.format`, which had to parse the format on every call and was 1.13× slower than `%`.
+F-strings are the best default, but not by as much as often claimed. For joining five strings an f-string was @@ratio: f-string against +, five strings@@ than `+`, and for three @@ratio: f-string against +, three strings@@. For two strings it was @@ratio: f-string against +, two strings@@.
 
-A format code that changes nothing isn't free. With `{n:d}` in place of `{n}` the f-string was 1.19× slower than `%`. An integer without a code takes a short cut that `:d` misses.
+For text with an integer and a rounded float it was @@ratio: f-string against %, text and numbers@@ than `%` formatting. `str.format`, which has to parse the format on every call, was @@ratio: str.format against %, text and numbers@@.
+
+With `{n:d}` in place of `{n}` the f-string was @@ratio: f-string with :d against %, text and numbers@@ than `%`. An integer without a code takes a short cut that `:d` misses. Both give the same text for an `int`, but `:d` is also a check: it raises an error for `3.0`, and it writes `True` as `1`.
 
 ```python
 path = f"/{user}/{name}.txt"
-line = f"{name}: {count} {ratio:.2f}"  # not {count:d}
+key = prefix + name  # only two strings
+line = f"{name}: {count} {ratio:.2f}"  # {count:d} if a float must not slip through
 ```
 
 ## Use it when
@@ -17,6 +20,7 @@ line = f"{name}: {count} {ratio:.2f}"  # not {count:d}
 ## Don't use it when
 
 - You would rewrite working `%` formatting only for speed. There is little to gain.
+- You would remove `:d` from working code. It saves a few dozen nanoseconds and can change the output.
 - You pass the text to a logger that may be disabled. Let the logger do the formatting: `logger.debug("user %s", user)`. See [disabled logging](../../io/disabled-logging/README.md).
 - The text goes into SQL, HTML or a shell. Use query parameters, or a [template string](https://docs.python.org/3.15/library/string.templatelib.html) (3.14 and later), whose parts a library can escape.
 - The format comes from a file or a translation. That is what `str.format` is for.

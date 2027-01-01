@@ -1,15 +1,15 @@
 # Sort with a simple `key`, and keep the values one type
 
-A `key` function runs once for each item. A comparison function wrapped in `functools.cmp_to_key` runs once for each comparison, and was 5.94× slower for 10,000 records. `itemgetter` was 1.09× faster than a lambda that does the same.
+A `key` function runs once for each item. A comparison function wrapped in `functools.cmp_to_key` runs once for each comparison, and was @@ratio: 10,000 records / key=cmp_to_key@@ slower for 10,000 records. `itemgetter` was @@ratio: 10,000 records / key=itemgetter@@ faster than a lambda that does the same.
 
-The values matter as much as the key. Sorting integers mixed with floats was 2.45× slower than sorting integers, because `sort` has fast comparisons that work only when all keys have the same type.
+The type of the keys matters too, because `sort` has fast comparisons that work only when all of them have the same type. For a list of integers mixed with floats, `key=float` was @@ratio: 10,000 integers and floats / sorted(xs, key=float)@@ faster than no key, and it keeps the values as they are. Converting the values themselves with `sorted(map(float, xs))` gave @@ratio: 10,000 integers and floats / sorted(map(float, xs))@@.
 
 ```python
 from operator import attrgetter, itemgetter
 
 orders.sort(key=attrgetter("total"), reverse=True)
 rows.sort(key=itemgetter("country", "city"))
-prices = sorted(float(price) for price in prices)  # one type
+prices.sort(key=float)  # integers mixed with floats
 ```
 
 To sort by one field ascending and another descending, sort twice, by the least important key first. The sort is stable, so the second pass keeps the order of the first where the keys are equal.
@@ -23,8 +23,9 @@ To sort by one field ascending and another descending, sort twice, by the least 
 
 - The order can't be expressed as a key, for example when the rule needs both items. That is what `cmp_to_key` is for.
 - You only need the first few. Use [`heapq.nlargest`](../top-k/README.md).
+- `key=float`: there are integers above `2**53`. `float` rounds them, so close ones may end up in the wrong order.
 
-Don't avoid sorting data that is already sorted. It takes one pass and was 19.0× faster than sorting random numbers.
+Don't avoid sorting data that is already sorted. It takes one pass and was @@ratio: 10,000 integers / already in order@@ faster than sorting random numbers.
 
 ## Results
 

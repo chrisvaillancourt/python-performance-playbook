@@ -1,6 +1,6 @@
 # Keep a hot loop to one type
 
-The interpreter specializes each instruction for the type it keeps seeing. A loop that read one attribute was 1.29× slower when the objects came from two classes and 1.47× slower with six, although every class was identical. Going through the same objects one class after another brought it back to within 3% of a single class. With the JIT, grouping didn't help: six classes were about 2× slower in any order.
+The interpreter specializes each instruction for the type it keeps seeing. A loop that read one attribute was @@ratio: attribute, "two classes"@@ slower when the objects came from two classes and @@ratio: attribute, "six classes"@@ slower with six, although every class was identical. Going through the same objects one class after another brought it back to @@ratio or "the speed of a single class": attribute, "six classes, grouped before"@@. With the JIT, grouping @@check in the JIT column: didn't help, and six classes took N× as long in any order@@.
 
 ```python
 # Slower: each `record.value` may see any class
@@ -13,17 +13,19 @@ for records in records_by_class.values():
         total += record.value
 ```
 
-The same applies to values. Arithmetic on a mix of `int` and `float` was 1.60× slower than on integers alone. Floats alone were 1.28× slower, so converting everything to `float` still wins.
+The same applies to values. A loop that multiplied and added a mix of `int` and `float` was @@ratio: multiply, "converted to float before"@@ faster once all of them were `float`.
+
+Do this once for data that you go over many times. For a single pass it costs more than it saves. Grouping the objects first took @@attribute: "six classes, grouped each time" / "six classes"@@ as long as reading them mixed, and converting the numbers first @@ratio: multiply, "converted to float each time"@@ as long as adding them up mixed.
 
 ## Use it when
 
-- A loop runs millions of times over objects from several classes, and you can give them one class or, without the JIT, group them by class.
-- A numeric list mixes `int` and `float`. Convert it once at the start.
+- Loops run millions of times over the same objects from several classes, and you can give them one class or, without the JIT, group them by class.
+- You go over a list with both `int` and `float` many times. Create it as `float`, or convert it once with `list(map(float, numbers))`. Integers above 2**53 get rounded.
 
 ## Don't use it when
 
+- You go over the data once or twice.
 - The method you call does real work. The lookup costs a few nanoseconds for each item, and the work hides it.
-- Grouping would mean sorting or copying the data only for this. That can easily cost more than it saves.
 - The classes differ in different functions. Specialization is per instruction, so only mixing them at the same line matters.
 
 ## Results

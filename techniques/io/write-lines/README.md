@@ -4,7 +4,8 @@ Each call to `file.write` or `print` costs time, even though the file has a buff
 
 ```python
 with open(path, "w") as file:
-    file.write("\n".join(lines) + "\n")
+    if lines:  # without lines, join would leave one empty line
+        file.write("\n".join(lines) + "\n")
 
 with open(path, "w") as file:  # too much for one string
     for batch in batched(lines, 10_000):

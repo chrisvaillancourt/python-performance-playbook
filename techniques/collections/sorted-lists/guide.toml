@@ -12,7 +12,7 @@ order = 50
 cells = [
     "Scan a sorted list",
     "[`bisect_left`](README.md)",
-    "1,090× at 10,000 items",
+    "@@ratio: find 10 positions / bisect_left(numbers, value)@@ at 10,000 items",
     "It isn't sorted",
 ]
 
@@ -22,6 +22,16 @@ order = 60
 cells = [
     "Sort after each `append`",
     "[`insort`](README.md)",
-    "30.6×",
+    "@@ratio: add 100 numbers / insort()@@ at 10,000 items",
     "You can add everything first, then sort once",
+]
+
+[[rows]]
+table = "Collections and algorithms"
+order = 65
+cells = [
+    "Use `insort` on a list with tens of thousands of items",
+    "[`SortedList`](README.md) from the package `sortedcontainers`",
+    "@@ratio: add 100, then remove them, 10,000 items / SortedList.add(), remove()@@ at 10,000 items, @@ratio: add 100, then remove them, 1,000,000 items / SortedList.add(), remove()@@ at a million",
+    "You search much more often than you add",
 ]

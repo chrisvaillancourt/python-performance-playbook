@@ -11,8 +11,8 @@ table = "Text and bytes"
 order = 20
 cells = [
     "Build a string with `+=` in a loop",
-    '[Collect in a list, then `"".join(parts)`](README.md)',
-    "2.12×, or 10.2× if the pieces are in a list already",
+    '[`"".join([... for x in xs])`](README.md)',
+    '@@ratio: join with a comprehension against text += f"...", make 1,000 pieces@@ when the loop makes the pieces, @@ratio: "".join(pieces) against text += piece, 1,000 ready pieces@@ if they are in a list already',
     "There are only a few pieces: use an f-string",
 ]
 
@@ -20,9 +20,9 @@ cells = [
 table = "Text and bytes"
 order = 30
 cells = [
-    "Grow a string on an object, `self.text += piece`",
-    "[Keep a list of parts there](README.md)",
-    "`+=` on an attribute was 36.5× slower than on a local name at 10,000 pieces, and gets worse with length",
+    "Grow a string with `self.text += piece`, or with `text = text + a + b`",
+    "[Keep a list of parts](README.md)",
+    "On an attribute it was @@ratio: self.text += against text +=, make 10,000 pieces@@ than on a plain local variable at 10,000 pieces, and gets worse with length",
     "",
 ]
 
@@ -31,5 +31,5 @@ table = "Advice to drop"
 order = 30
 cells = [
     "`+=` on a string copies it every time",
-    "[Not for a local variable](README.md). `join` is still faster, and an attribute is still a trap",
+    "[Not for a plain local variable](README.md) and `text += piece`. `join` is still faster. Attributes, globals and variables that an inner function uses are still a trap",
 ]

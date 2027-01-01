@@ -12,6 +12,6 @@ order = 90
 cells = [
     "Turn a `bytearray` into `bytes`",
     "[`buffer.take_bytes()`](README.md) (3.15)",
-    "9.41×, and 1.70× on an M3 Max",
-    "You can join chunks instead, which was faster still",
+    "For 1 MiB @@ratio: take_bytes against bytes(buffer), 1 MiB@@, and 1.70× on an M3 Max. Only @@ratio: take_bytes against bytes(buffer), 4 KiB@@ for 4 KiB",
+    "Later code still uses the buffer: `take_bytes()` empties it. Or you can join chunks instead, which was faster still",
 ]

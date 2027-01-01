@@ -12,7 +12,7 @@ order = 70
 cells = [
     "Sort with `cmp_to_key`",
     "[A `key` function](README.md), or a tuple of keys",
-    "`cmp_to_key` was 5.94× slower",
+    "`cmp_to_key` was @@ratio: 10,000 records / key=cmp_to_key@@ slower",
     "The rule needs both items",
 ]
 
@@ -21,7 +21,7 @@ table = "Collections and algorithms"
 order = 80
 cells = [
     "Sort a mix of `int` and `float`",
-    "[Convert to one type first](README.md)",
-    "The mix was 2.45× slower",
-    "",
+    "[`key=float`](README.md)",
+    "@@ratio: 10,000 integers and floats / sorted(xs, key=float)@@",
+    "There are integers above `2**53`",
 ]

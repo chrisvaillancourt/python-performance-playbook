@@ -12,7 +12,7 @@ order = 170
 cells = [
     "Pass a generator to `str.join` or `list`",
     "[A list comprehension](README.md)",
-    "The generator was 1.14× and 1.31× slower",
+    'The generator was @@ratio: str.join of 100,000 / ",".join(...)@@ and @@ratio: make a list of 100,000 / list(...)@@ slower',
     "Memory matters for the consumer, as with `sum`",
 ]
 
@@ -21,5 +21,5 @@ table = "Advice to drop"
 order = 110
 cells = [
     "Use generators for speed",
-    "[They save memory](README.md), not time",
+    "They [save memory](README.md). For `sum`, the generator was @@ratio: sum of 10 / sum(...)@@ slower with ten values, level with 100,000 and @@ratio: sum of 5,000,000 / sum(...)@@ faster with five million",
 ]

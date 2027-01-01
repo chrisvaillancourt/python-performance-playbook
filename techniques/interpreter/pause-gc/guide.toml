@@ -11,7 +11,7 @@ table = "Startup and memory"
 order = 30
 cells = [
     "Build a large structure that stays",
-    "[`gc.disable()` while loading, then `gc.freeze()`](README.md)",
-    "1.81×, FT 3.08×",
-    "The code creates cycles",
+    "[`gc.disable()`, load, `gc.enable()`, `gc.collect()`, `gc.freeze()`](README.md), all of them and in this order",
+    "@@ratio, default: json.loads 50,000, \"gc.disable(), then collect and freeze\"@@ for `json.loads` of 50,000 records, FT @@ratio, FT: the same@@. @@ratio, default: build, \"gc.disable(), then collect and freeze\"@@ for bare dicts and lists, FT @@ratio, FT: the same@@",
+    "The load is small, or the code creates many cycles",
 ]

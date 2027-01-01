@@ -1,13 +1,20 @@
-# Build strings with `join`, and never with `+=` on an attribute
+# Build strings with `join`, and use `+=` only on a plain local variable
 
-Collecting the pieces in a list and joining them was 2.12× faster than `text += piece` for 1,000 pieces on the default build, and level with it on the free-threaded one. So the old advice still holds. The usual reason for it doesn't: `+=` on a local variable no longer copies the whole text each time, because CPython extends the string in place while nothing else refers to it. Its cost for each piece stayed the same with ten times as many pieces.
+For 1,000 pieces that the loop makes itself, `"".join([...])` was @@ratio: join with a comprehension against text += f"...", make 1,000 pieces@@ than `text += piece`, and appending to a list first was @@ratio: parts.append against text += f"...", make 1,000 pieces@@. When the pieces are in a list already, joining them was @@ratio: "".join(pieces) against text += piece, 1,000 ready pieces@@.
 
-The real danger is `self.text += piece`. An attribute doesn't get that treatment, so every step copies everything. It was 2.81× slower than a local variable with 1,000 pieces and 36.5× slower with 10,000.
+So `+=` is not the disaster it is said to be, but only in one case: a plain local variable and the form `text += piece`. There, CPython extends the string in place as long as nothing else refers to it. Everything else copies the whole text at every step. With 10,000 pieces that made these slower than the plain local variable:
+
+- `self.text += piece`: @@ratio: self.text += against text +=, make 10,000 pieces@@. Globals and `nonlocal` names have the same problem.
+- A local variable that an inner function also uses: @@ratio: text used by an inner function against text +=, make 10,000 pieces@@.
+- `text = text + a + b`: @@ratio: text = text + a + b against text +=, make 10,000 pieces@@. Write `text += a + b`.
+
+With 1,000 pieces the first was only @@ratio: self.text += against text +=, make 1,000 pieces@@, so a test with little data doesn't show it.
 
 ```python
+text = "".join([render(row) for row in rows])
 text = "".join(pieces)  # when the pieces are in a list already
 
-parts = []  # when a loop makes them
+parts = []  # when the loop does more than that
 for row in rows:
     parts.append(render(row))
 text = "".join(parts)
@@ -17,13 +24,12 @@ text = "".join(parts)
 
 - A loop puts together more than a handful of pieces.
 - The text is kept on an object, or in a dict or list, while it grows. Keep a list of parts there and join it when someone asks for the text.
-- The pieces are in a list or tuple already. `"".join(pieces)` was 10.2× faster than the loop.
 
 ## Don't use it when
 
-- You combine a few values. [An f-string](../formatting/README.md) is faster and easier to read.
+- You combine a few values. [An f-string](../formatting/README.md) is easier to read.
 - You write to a file. Write the pieces, without building one string first.
-- Working code uses `+=` on a short local string outside a hot path. It isn't a trap any more.
+- Working code uses `+=` on a plain local variable outside a hot path.
 
 ## Results
 

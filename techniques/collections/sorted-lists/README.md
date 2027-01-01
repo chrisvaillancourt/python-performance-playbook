@@ -1,14 +1,19 @@
 # Search and extend sorted lists with `bisect`
 
-In a sorted list of 10,000 numbers, `bisect_left` found positions 1,090× faster than a Python loop. `list.index` was 3.09× faster than the loop, but it still reads up to the match.
+In a sorted list of 10,000 numbers, `bisect_left` found positions @@ratio: find 10 positions / bisect_left(numbers, value)@@ faster than a Python loop. `list.index` was @@ratio: find 10 positions / numbers.index(value)@@ faster than the loop, but it still reads up to the match.
 
-To keep a list sorted while adding to it, `insort` was 30.6× faster than sorting after every `append`. If you can add everything first, sort once: 49.4× faster.
+To keep a list sorted while adding to it, `insort` was @@ratio: add 100 numbers / insort()@@ faster than sorting after every `append`. If you can add everything first, sort once: @@ratio: add 100 numbers / extend(), then sort() once@@ faster.
+
+`insort` finds the place quickly, but the insertion moves everything after it. `SortedList` from the package `sortedcontainers` keeps many short lists instead. Adding and removing was @@ratio: add 100, then remove them, 10,000 items / SortedList.add(), remove()@@ faster with 10,000 items, and @@ratio: add 100, then remove them, 1,000,000 items / SortedList.add(), remove()@@ faster with a million. Only the search takes longer than with `bisect_left`.
 
 ```python
 from bisect import bisect_left, insort
 
 position = bisect_left(times, start)  # first index with times[index] >= start
 insort(events, event, key=lambda e: e.time)
+
+events = SortedList(events, key=lambda e: e.time)  # for tens of thousands of items
+events.add(event)
 ```
 
 ## Use it when
@@ -20,7 +25,7 @@ insort(events, event, key=lambda e: e.time)
 
 - You only test whether a value is present. Use [a set](../membership/README.md).
 - You add many items before the next lookup. Extend the list and sort it once.
-- The list has hundreds of thousands of items and changes all the time. `insort` finds the place quickly, but the insertion still moves everything after it.
+- The list has tens of thousands of items or more and changes all the time. Use `SortedList`.
 
 ## Results
 
@@ -38,3 +43,4 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 ## Sources
 
 - [`bisect`](https://docs.python.org/3.15/library/bisect.html)
+- [sortedcontainers](https://pypi.org/project/sortedcontainers/), version 2.4.0, which runs on both builds

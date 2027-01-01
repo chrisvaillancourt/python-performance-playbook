@@ -2,6 +2,10 @@
 
 import datetime
 import decimal
+import dis
+import enum
+import gc
+import gzip
 import json
 import math
 import mmap
@@ -9,8 +13,15 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import uuid
+import weakref
+import zlib
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from itertools import batched
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -134,3 +145,189 @@ def test_a_zstandard_dictionary_contains_readable_samples() -> None:
     ]
     dictionary = zstd.train_dict(samples, 4096).dict_content
     assert sum(address.encode() in dictionary for address in addresses) > 10
+
+
+def test_zstandard_finds_damage_only_with_a_checksum() -> None:
+    zstd = pytest.importorskip("compression.zstd")
+    data = b"".join([b"%d user%d %d\n" % (i, i * 7919 % 997, i * i % 1009) for i in range(2000)])
+    checksum: dict[int, int] = {zstd.CompressionParameter.checksum_flag: 1}
+
+    def unnoticed(packed: bytes, decompress: Callable[[bytes], bytes]) -> int:
+        """Flip one bit at a time, and count how often wrong data comes out without an error."""
+        count = 0
+        for position in range(0, len(packed), 50):
+            damaged = bytearray(packed)
+            damaged[position] ^= 1
+            try:
+                count += decompress(bytes(damaged)) != data
+            except zstd.ZstdError, EOFError, OSError, zlib.error:
+                pass
+        return count
+
+    assert unnoticed(gzip.compress(data), gzip.decompress) == 0
+    assert unnoticed(zstd.compress(data), zstd.decompress) > 0
+    assert unnoticed(zstd.compress(data, options=checksum), zstd.decompress) == 0
+
+
+@pytest.mark.parametrize(
+    ("options", "rows_left"),
+    [
+        ({}, 0),
+        ({"autocommit": False}, 0),
+        ({"autocommit": True}, 2),
+        ({"isolation_level": None}, 2),
+    ],
+)
+def test_sqlite_with_block_needs_a_connection_that_opens_transactions(
+    options: dict[str, Any], rows_left: int
+) -> None:
+    sqlite3 = pytest.importorskip("sqlite3")
+    database = sqlite3.connect(":memory:", **options)
+    database.execute("CREATE TABLE t (x INTEGER CHECK (x < 3))")
+    database.commit()
+    with pytest.raises(sqlite3.IntegrityError), database:
+        database.executemany("INSERT INTO t VALUES (?)", [(1,), (2,), (3,)])
+    assert database.execute("SELECT count(*) FROM t").fetchone() == (rows_left,)
+    database.close()
+
+
+@pytest.mark.parametrize(("journal", "readers_work"), [("delete", False), ("wal", True)])
+def test_sqlite_connections_fail_while_a_large_transaction_is_open(
+    journal: str, readers_work: bool, tmp_path: Path
+) -> None:
+    sqlite3 = pytest.importorskip("sqlite3")
+    path = tmp_path / "app.db"
+    writer, other = sqlite3.connect(path), sqlite3.connect(path)
+    assert other.execute("PRAGMA busy_timeout").fetchall() == [(5000,)]
+    writer.execute(f"PRAGMA journal_mode={journal}")
+    writer.execute("CREATE TABLE t (x)")
+    writer.commit()
+    writer.execute("PRAGMA cache_size=10")
+    other.execute("PRAGMA busy_timeout=10")
+
+    writer.execute("INSERT INTO t VALUES (1)")
+    assert other.execute("SELECT count(*) FROM t").fetchall() == [(0,)]
+    with pytest.raises(sqlite3.OperationalError, match="database is locked"):
+        other.execute("INSERT INTO t VALUES (2)")
+
+    writer.executemany("INSERT INTO t VALUES (?)", [("x" * 1000,)] * 1000)
+    if readers_work:
+        assert other.execute("SELECT count(*) FROM t").fetchall() == [(0,)]
+    else:
+        with pytest.raises(sqlite3.OperationalError, match="database is locked"):
+            other.execute("SELECT count(*) FROM t").fetchall()
+    writer.close()
+    other.close()
+
+
+class Node:
+    """Refers to itself, so only the garbage collector can free it."""
+
+    def __init__(self) -> None:
+        self.me = self
+
+
+def test_frozen_garbage_is_never_collected() -> None:
+    """Why the note on pausing the collector calls gc.collect() before gc.freeze()."""
+    gc.disable()
+    try:
+        lost = weakref.ref(Node())
+        gc.freeze()
+        gc.collect()
+        assert lost() is not None
+        gc.unfreeze()
+        gc.collect()
+        assert lost() is None
+    finally:
+        gc.unfreeze()
+        gc.enable()
+
+
+def failing_source() -> Iterator[int]:
+    yield from range(450)
+    raise OSError("connection lost")
+
+
+def test_only_one_thread_sees_the_error_of_a_shared_iterator(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    errors: list[object] = []
+    monkeypatch.setattr(threading, "excepthook", lambda args: errors.append(args.exc_type))
+    handled: list[int] = []
+    batches = threading.serialize_iterator(batched(failing_source(), 200, strict=False))
+
+    def worker() -> None:
+        for batch in batches:
+            handled.extend(batch)
+
+    threads = [threading.Thread(target=worker) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == [OSError]
+    assert len(handled) == 400  # The 50 rows of the unfinished batch are lost.
+
+
+def test_map_passes_the_error_of_its_source_to_the_caller() -> None:
+    results = []
+    with ThreadPoolExecutor(4) as pool, pytest.raises(OSError, match="connection lost"):
+        for result in pool.map(len, batched(failing_source(), 200, strict=False), buffersize=8):
+            results.append(result)
+    assert sum(results) <= 400
+
+
+POOL_WITHOUT_GUARD = """
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
+
+def double(x):
+    return x * 2
+
+with ProcessPoolExecutor(1, get_context("forkserver")) as pool:
+    print(list(pool.map(double, [1])))
+"""
+
+
+def test_a_process_pool_needs_the_main_check(tmp_path: Path) -> None:
+    script = tmp_path / "script.py"
+    script.write_text(POOL_WITHOUT_GUARD)
+    result = subprocess.run([sys.executable, script], capture_output=True, text=True, timeout=60)
+    assert result.returncode != 0
+    assert "BrokenProcessPool" in result.stderr
+
+
+def test_min_is_no_replacement_for_any_with_nan() -> None:
+    numbers = [math.nan, -1.0]
+    assert any(x < 0 for x in numbers)
+    assert not min(numbers) < 0
+    assert min([], default=0) == 0
+
+
+def test_sum_rounds_better_than_a_loop() -> None:
+    total = 0.0
+    for x in [0.1] * 10:
+        total += x
+    assert total != 1.0
+    assert sum([0.1] * 10) == math.sumprod([0.1] * 10, [1.0] * 10) == 1.0
+
+
+def test_braces_around_names_build_a_set_for_each_test() -> None:
+    def names(code: str) -> set[str]:
+        return {step.opname for step in dis.get_instructions(compile(code, "", "eval"))}
+
+    assert "BUILD_SET" in names("x in {GET, HEAD}")
+    assert "BUILD_SET" not in names("x in {'GET', 'HEAD'}")
+
+
+def test_only_plain_enum_members_hash_with_python_code() -> None:
+    assert enum.StrEnum("Text", ["A"]).__hash__ is str.__hash__
+    assert enum.IntEnum("Number", ["A"]).__hash__ is int.__hash__
+    assert enum.Enum("Plain", ["A"]).__hash__ is enum.Enum.__hash__
+
+
+def test_a_for_loop_reaches_items_that_are_appended_on_the_way() -> None:
+    nodes = [3]
+    for node in nodes:
+        nodes.extend([node - 1] if node else [])
+    assert nodes == [3, 2, 1, 0]

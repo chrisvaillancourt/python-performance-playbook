@@ -12,6 +12,6 @@ order = 120
 cells = [
     "Commit each inserted row",
     "[`executemany` in one transaction](README.md)",
-    "147×",
-    "Each row must survive a crash",
+    "@@ratio: 500 rows, executemany@@",
+    "Each row must survive a crash. With `autocommit=True` or `isolation_level=None`, run `BEGIN` and `COMMIT` yourself",
 ]

@@ -1,15 +1,21 @@
-# Start asyncio tasks eagerly when many finish without waiting
+# Don't make asyncio tasks for work that doesn't wait
 
-An eager task runs at once until its first real wait. If it finishes before that, the event loop never has to schedule it. For 1,000 coroutines that didn't wait, `gather` was 1.91× faster with the eager task factory, and a `TaskGroup` with `eager_start=True` was 1.21× faster than plain `gather`.
+A task goes through the event loop even if its coroutine returns at once. If you can see that an answer is there already, for example in a cache, take it and make tasks only for the rest. When 5% of 1,000 calls had to wait, that was @@ratio: 5% have to wait, "cache first, tasks for the rest"@@ faster than `gather` over all of them.
+
+```python
+found = {key: cache[key] for key in keys if key in cache}
+missing = [key for key in keys if key not in found]
+found |= zip(missing, await asyncio.gather(*[load(key) for key in missing]))
+```
+
+If the check is hidden in a library, start the tasks eagerly. An eager task runs at once until its first real wait. With the eager task factory, `gather` was @@ratio: 5% have to wait, "gather(), eager_task_factory"@@ faster, and @@ratio: none has to wait, "gather(), eager_task_factory"@@ when none had to wait.
 
 ```python
 loop.set_task_factory(asyncio.eager_task_factory)  # 3.12: for every task
-
-async with asyncio.TaskGroup() as group:  # 3.14: for one task
-    group.create_task(fetch(url), eager_start=True)
+group.create_task(fetch(url), eager_start=True)  # 3.14: for one task, in a TaskGroup
 ```
 
-If nothing in the loop waits at the same time, skip tasks altogether. A plain `await` in a loop was 19.9× faster.
+If no call waits, a plain `await` in a loop is enough. It was @@ratio: none has to wait, "await in a loop, no tasks"@@ faster than `gather`.
 
 ## Use it when
 
@@ -18,8 +24,8 @@ If nothing in the loop waits at the same time, skip tasks altogether. A plain `a
 ## Don't use it when
 
 - Code relies on the order. An eager task runs before the next line after `create_task`, not at the next `await`.
-- The coroutine does a lot of computing before its first wait. Eager start holds up the caller for that long.
-- Every task waits for the network. The time saved is a few microseconds for each task.
+- The coroutine does a lot of computing before its first wait. That holds up the caller.
+- Every task waits for the network. An eager start then saved @@time per task: all have to wait, ("gather()" − "gather(), eager_task_factory") / 1,000@@.
 
 ## Results
 

@@ -10,6 +10,7 @@ dependencies = []
 dev = [
     "cffi>=2.1",
     "chess>=2.1.0",
+    "copium>=0.1.2",
     "cython>=3.3",
     "docutils>=0.23.2",
     "google-re2>=1.1.20261208",
@@ -29,6 +30,7 @@ dev = [
     "pygments>=2.21.1",
     "pyperf>=2.11",
     "pytest>=9.2",
+    "rapidfuzz>=4.0.1",
     "ruff>=0.17.8",
     "segno>=1.6.6",
     "setuptools>=84",
@@ -39,6 +41,7 @@ dev = [
     "tinycss2>=1.5.1",
     "ty>=1.5",
     "uvloop>=0.24",
+    "zstandard>=0.26.0",
 ]
 
 [tool.uv]

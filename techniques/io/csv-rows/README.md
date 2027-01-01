@@ -1,15 +1,17 @@
 # Read large CSV files with `csv.reader`
 
-`csv.DictReader` builds a dict for every row. `csv.reader` returns a list, and taking the column by its index was 2.58× faster for a file with four columns. You can still find the column by name.
+`csv.DictReader` builds a dict for every row. `csv.reader` returns a list, and taking the column by its index was @@ratio: 4 columns, column index@@ faster for a file with four columns and @@ratio: 20 columns, column index@@ with 20. You can still find the column by name.
 
 ```python
 rows = csv.reader(file)
 amount = next(rows).index("amount")
-total = sum([int(row[amount]) for row in rows])
+total = sum([int(row[amount]) for row in rows if row])  # skip blank lines
 
-for user_id, name, note, amount in rows:  # or unpack each row
+for user_id, name, note, amount in filter(None, rows):  # or unpack each row
     ...
 ```
+
+Keep the `if row`. `DictReader` skips blank lines, but `csv.reader` returns an empty list for each, and the index then raises `IndexError`.
 
 ## Use it when
 

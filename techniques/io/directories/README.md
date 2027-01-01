@@ -1,17 +1,19 @@
 # List folders with `os.scandir`, and trees with `walk`
 
-`os.scandir` returns entries that already know whether they are files or folders, because the operating system says so in the listing. Counting the files in a folder was 6.32× faster than with `Path.iterdir()` and `is_file()`, which ask again for every file. To find files by name in a tree, `os.walk` was 3.75× faster than `Path.rglob`.
+`os.scandir` returns entries that already know whether they are files or folders, because the operating system says so in the listing. Listing the files of a folder was @@ratio: list the files, os.scandir, is_file@@ faster than with `Path.iterdir()` and `is_file()`, which ask again for every file. If you want `Path` objects, change one word: `path.info.is_file()` (3.14) uses the listing too, and was @@ratio: list the files, info.is_file@@ faster.
 
 ```python
 with os.scandir(folder) as entries:
     files = [entry.path for entry in entries if entry.is_file()]
+
+files = [path for path in folder.iterdir() if path.info.is_file()]
 
 for folder, subfolders, names in os.walk(root):
     subfolders[:] = [name for name in subfolders if name != ".git"]  # don't go in there
     matches = [os.path.join(folder, name) for name in names if name.endswith(".txt")]
 ```
 
-`Path.walk()` (3.12) gives the folder as a `Path` and was 3.52× faster than `rglob`.
+To find files by name in a tree, `os.walk` was @@ratio: every file matches, os.walk with os.path.join@@ faster than `Path.rglob` when every file matched, and @@ratio: 1 file in 20 matches, os.walk with os.path.join@@ when one in 20 did. `Path.walk()` (3.12) gives the folder as a `Path`, and was @@ratio: every file matches, Path.walk@@ and @@ratio: 1 file in 20 matches, Path.walk@@ faster.
 
 ## Use it when
 
@@ -21,7 +23,9 @@ for folder, subfolders, names in os.walk(root):
 ## Don't use it when
 
 - The folder is small. `Path.iterdir()` and `Path.rglob()` are easier to read.
-- You need the size or the time of each file. On Linux `entry.stat()` still asks the system once for each file, so the gain is smaller (1.73×). On Windows it is free.
+- You also want folders whose name matches. `rglob` returns them, and `names` holds only files.
+- The files may change while you work. An entry and `path.info` keep their first answer.
+- You need the size or the time of each file. On Linux `entry.stat()` still asks the system once for each file, so the gain is smaller (@@ratio: add up file sizes, os.scandir@@). On Windows it is free.
 
 ## Results
 

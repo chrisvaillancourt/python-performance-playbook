@@ -1,29 +1,39 @@
 # Pick a pool by build and by task size
 
-On the default build, use `ProcessPoolExecutor` or `InterpreterPoolExecutor` for CPU work. With four workers and 16 tasks of about 4 ms, processes were 3.26× faster than a loop and interpreters 3.58×. On the free-threaded build use `ThreadPoolExecutor`, which was 3.74× faster.
+On the default build, use `ProcessPoolExecutor` or `InterpreterPoolExecutor` for CPU work. With four workers and 16 tasks of about 5 ms, processes were @@ratio: 16 tasks, "ProcessPoolExecutor"@@ faster than a loop and interpreters @@ratio: 16 tasks, "InterpreterPoolExecutor"@@. On the free-threaded build use `ThreadPoolExecutor`, which was @@ratio, FT: 16 tasks, "ThreadPoolExecutor"@@ faster than the slower loop of that build. In time, that is @@time, FT: 16 tasks, "ThreadPoolExecutor"@@ against @@time, default: 16 tasks, "InterpreterPoolExecutor"@@ with interpreters on the default build.
 
-The size of a task decides whether a pool pays off. At 0.25 ms, handing out each task separately still gained 1.55× with processes and 2.41× with interpreters. At 20 µs the process pool was 6.11× slower than the loop. Sending those tiny tasks in groups with `chunksize` turned that into 2.58× faster.
+The size of a task decides whether a pool pays off. At 0.25 ms, handing out each task separately still gained @@ratio: 160 tasks, "ProcessPoolExecutor"@@ with processes and @@ratio: 160 tasks, "InterpreterPoolExecutor"@@ with interpreters. At 20 µs, processes were @@ratio: 1,000 tasks, "ProcessPoolExecutor"@@ slower than the loop and interpreters @@ratio: 1,000 tasks, "InterpreterPoolExecutor"@@. In groups of 62, the same tiny tasks ran @@ratio: 1,000 tasks, "ProcessPoolExecutor, chunksize="@@ faster than the loop with processes and @@ratio: 1,000 tasks, "InterpreterPoolExecutor, batched"@@ with interpreters.
 
 ```python
-with ProcessPoolExecutor() as pool:
-    results = list(pool.map(score, rows, chunksize=100))  # 100 rows in each message
+def score_all(rows):
+    return [score(row) for row in rows]
+
+
+if __name__ == "__main__":  # the workers import this file, and must not start a pool again
+    with ProcessPoolExecutor() as pool:
+        results = list(pool.map(score, rows, chunksize=100))  # 100 rows in each message
+
+    # Threads and interpreters ignore chunksize, so make the groups yourself.
+    with InterpreterPoolExecutor(os.process_cpu_count()) as pool:
+        groups = pool.map(score_all, batched(rows, 100))
+        results = [result for group in groups for result in group]
 ```
 
-`InterpreterPoolExecutor` (3.14) runs each worker in its own interpreter inside one process. Each has its own GIL, so they run in parallel on the default build too.
+`InterpreterPoolExecutor` (3.14) runs each worker in its own interpreter inside one process. Each has its own GIL, so they run in parallel on the default build too. Pass the number of workers. The default is four more than there are CPUs, and never more than 32.
+
+Since Python 3.14, processes on Linux start with `forkserver`, not `fork`. A script that starts a pool without `if __name__ == "__main__":` now fails with `BrokenProcessPool`. Workers also don't inherit what the parent had in memory, so pass data as arguments or with `initializer=`.
 
 ## Use it when
 
 - The work is pure Python and CPU-bound.
-- Tasks take at least a quarter of a millisecond, or can be grouped until they do. Only processes support `chunksize`. Threads and interpreters ignore it, so make batches yourself, with [`itertools.batched`](../../collections/batches-and-pairs/README.md) for example.
+- Tasks take at least a quarter of a millisecond, or can be grouped until they do.
 
 ## Don't use it when
 
 - The arguments or results are large. See [large arguments](../large-arguments/README.md).
 - The work is waiting, not computing. Use threads or `asyncio`.
-- You need interpreters, but a C extension you use can't be loaded in more than one. Processes always work.
+- You need interpreters, but a C extension you use can't be loaded in more than one. Processes work with any extension.
 - You need interpreters, and the workers return an instance of a class that is defined in the main script. That raises `NotShareableError`. Move the class into a module of its own, or return a dict.
-
-Since Python 3.14, processes on Linux start with `forkserver`, not `fork`. Workers no longer inherit what the parent had in memory, so pass data as arguments or with `initializer=`.
 
 ## Results
 
@@ -54,3 +64,4 @@ The pools exist before the timing starts. Starting one costs more, so keep a poo
 - [`concurrent.futures`](https://docs.python.org/3.15/library/concurrent.futures.html)
 - [`InterpreterPoolExecutor`](https://docs.python.org/3.15/library/concurrent.futures.html#interpreterpoolexecutor)
 - [What's New in Python 3.14: `forkserver` is the default](https://docs.python.org/3.15/whatsnew/3.14.html#concurrent-futures)
+- [`multiprocessing`: safe importing of main module](https://docs.python.org/3.15/library/multiprocessing.html#multiprocessing-safe-main-import)

@@ -1,31 +1,37 @@
 # Don't pickle large data to reach a worker
 
-Sending 16 MiB of `bytes` to a process pickles it, pushes it through a pipe and copies it again. That took 12.7 ms. Through shared memory it was 2.19× faster. To an interpreter in the same process, a `memoryview` was 203× faster, because it isn't copied at all, and to a thread 394×.
+Sending `bytes` to a process pickles them and pushes them through a pipe. For 16 MiB that took @@time: 16 MiB, one byte, "process, bytes"@@. Through shared memory it took @@time: 16 MiB, one byte, "process, new SharedMemory"@@, or @@time: 16 MiB, one byte, "process, SharedMemory used again"@@ when the segment was there already. A `memoryview` reached an interpreter in the same process in @@time: 16 MiB, one byte, "interpreter, memoryview"@@, because it isn't copied at all.
+
+That is only the time to hand the data over. With a worker that read all 16 MiB for a checksum, shared memory made the whole step @@ratio: reads it all, "process, new SharedMemory"@@ faster, and a `memoryview` @@ratio: reads it all, "interpreter, memoryview"@@.
+
+For small data, pickling wins. At 100 KB a new segment was @@ratio: 100 KB, "process, new SharedMemory"@@ slower, and at 1 MiB @@ratio or "no faster": 1 MiB, "process, new SharedMemory"@@.
 
 ```python
-# Threads: just pass the object
-pool.submit(parse, data)
+thread_pool.submit(parse, data)  # just pass the object
+interpreter_pool.submit(parse, memoryview(data))  # shares the buffer
 
-# Interpreters: a memoryview shares the buffer
-interpreter_pool.submit(parse, memoryview(data))
-
-# Processes: put it in shared memory and pass the name
+# Processes: pass the name and the size of shared memory
 memory = SharedMemory(create=True, size=len(data))
-memory.buf[: len(data)] = data
-process_pool.submit(parse_shared, memory.name)
+try:
+    memory.buf[: len(data)] = data
+    result = process_pool.submit(parse_shared, memory.name, len(data)).result()
+finally:
+    memory.close()
+    memory.unlink()  # otherwise it stays in memory until the program ends
 ```
 
-In the worker, open it with `SharedMemory(name, track=False)` (3.13), so that the worker's resource tracker doesn't try to delete it.
+The worker opens it with `SharedMemory(name)` and reads `buf[:size]`, because a segment can be larger than you asked for. A process that `multiprocessing` didn't start also needs `track=False` (3.13), or the segment is deleted when it ends.
 
 ## Use it when
 
-- Arguments or results are larger than about 100 KB, and they are bytes, arrays or anything else that supports the buffer protocol.
+- Arguments or results support the buffer protocol, like bytes and arrays. For processes, they are also larger than about @@size from which "process, new SharedMemory" wins@@.
 
 ## Don't use it when
 
-- The worker can read the data itself. Passing a file name or a query is cheaper than any of these.
-- The data is made of Python objects. A dict can't go through shared memory. It has to be pickled, or shared between threads.
-- The worker writes to a shared buffer that others read. That needs a lock.
+- The worker can read the data itself.
+- The data is made of Python objects. It has to be pickled, or shared between threads.
+- Someone writes to a buffer while others read it. That needs a lock, or a segment for each task.
+- `/dev/shm` is small, as in many containers. Writing past its limit kills the process with a bus error.
 
 ## Results
 
@@ -49,7 +55,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | free-threaded | `interpreter, memoryview argument` | 76.5 µs ±1% | 350.17× faster |
 | free-threaded | `thread, bytes argument` | 22.9 µs ±2% | 1168.09× faster |
 
-Creating the shared memory, copying the data in and removing it are part of the time. The pools exist before the timing starts.
+Creating the shared memory, copying the data in and removing it are part of the time. The pools, and the segment that is used again, exist before the timing starts.
 
 ## Sources
 

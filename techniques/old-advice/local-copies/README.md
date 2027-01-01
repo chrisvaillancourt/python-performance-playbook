@@ -1,15 +1,19 @@
 # Don't copy globals into locals
 
-Copying a module global into a local variable before a loop no longer makes a difference worth having. On the default build and with the JIT, the two versions were within noise. On the free-threaded build the local copy was 1.05× faster.
+Copying a module global into a local variable before a loop no longer makes a difference worth having: @@ratio: scale = SCALE against x * SCALE@@ for a number and @@ratio: _len = len against len(x)@@ for a call to `len`.
+
+A function that is reached through its module, such as `math.sqrt`, is one more lookup on each pass. There the local copy was @@ratio: sqrt = math.sqrt against math.sqrt(x)@@. You get most of that without a copy in each function: `from math import sqrt` at the top of the module was @@ratio: from math import sqrt against math.sqrt(x)@@.
 
 ```python
+from math import sqrt
+
 SCALE = 3
 
 
 def total(items):
     result = 0
     for item in items:
-        result += item * SCALE  # no need for `scale = SCALE` first
+        result += sqrt(item) * SCALE  # no need for `scale = SCALE` first
     return result
 ```
 
@@ -17,7 +21,8 @@ A global read used to be a dictionary lookup. The interpreter now remembers wher
 
 ## Use it when
 
-- You find `len = len` or `_sqrt = math.sqrt` in a signature or at the top of a function. Remove it.
+- You find `_len = len` in a signature or at the top of a function. Remove it.
+- You find `_sqrt = math.sqrt` there. Import the name at the top of the module instead.
 
 ## Don't use it when
 

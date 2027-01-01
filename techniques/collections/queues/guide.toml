@@ -12,6 +12,6 @@ order = 20
 cells = [
     "Take items from the front of a list",
     "[`deque.popleft()`](README.md)",
-    "2.94× at 1,000 items, 68.4× at 10,000",
-    "You need slices or access in the middle",
+    "@@ratio: 1,000 items waiting / deque, popleft()@@ at 1,000 items, @@ratio: 10,000 items waiting / deque, popleft()@@ at 10,000",
+    "You need slices or access in the middle, or can keep all items: loop over the list while it grows",
 ]

@@ -12,7 +12,7 @@ order = 130
 cells = [
     "Compare each item with the next one by index",
     "[`itertools.pairwise`](README.md)",
-    "1.28×",
+    "@@ratio: neighboring pairs / pairwise(xs)@@",
     "",
 ]
 
@@ -22,6 +22,6 @@ order = 140
 cells = [
     "Turn a generator into a list to cut it into chunks",
     "[`itertools.batched`](README.md)",
-    "Memory. It is no faster than slicing a list",
-    "",
+    "@@ratio: batches of 1,000 from a generator / batched(rows, n)@@ for batches of 1,000, and the rows are never all in memory",
+    "You already have a list. Slicing it is faster",
 ]

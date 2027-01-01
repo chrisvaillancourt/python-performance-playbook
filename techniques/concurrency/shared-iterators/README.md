@@ -1,30 +1,36 @@
-# Share an iterator between threads with `serialize_iterator`, in batches
+# Share an iterator between threads in batches
 
-A generator raises `ValueError` when two threads advance it at the same time. Python 3.15 adds `threading.serialize_iterator()`, which puts a lock around any iterator. It is a convenience: it ran as fast as a hand-written class with a lock on the default build, and 1.16× slower on the free-threaded one. The speed comes from batches. Taking 200 items at a time was 2.41× faster than taking them one by one, and 4.65× faster on the free-threaded build.
+A generator raises `ValueError` when two threads advance it at the same time. A lock solves that, but costs more than a cheap item. Four threads that added up 20,000 numbers one by one took @@ratio, default: no work, "serialize_iterator"@@ as long as a single thread, and @@ratio, FT: no work, "serialize_iterator"@@ on the free-threaded build. In batches of 200 it was @@ratio, default: no work, "serialize_iterator over batches"@@ and @@ratio, FT: the same@@.
+
+With @@time per item: 300 steps, default, "one thread, no lock" / 2,000@@ of work for each item, batches made four threads @@ratio, FT: 300 steps, "serialize_iterator over batches"@@ faster than one on the free-threaded build. On the default build they gain nothing unless the work waits or releases the GIL.
+
+The simplest way is `map` with `buffersize=` (3.14), which was @@ratio, FT: 300 steps, "executor.map over batches"@@ faster than one thread there. The calling thread reads a few batches ahead, and gets the results and every error:
 
 ```python
-import threading
-from itertools import batched
-
-rows = threading.serialize_iterator(batched(read_rows(path), 200))
-
-
-def worker():
-    for batch in rows:  # each batch goes to exactly one thread
-        for row in batch:
-            handle(row)
+with ThreadPoolExecutor(4) as pool:
+    for result in pool.map(handle_batch, batched(read_rows(path), 200), buffersize=8):
+        ...
 ```
 
-`threading.concurrent_tee()` is the other new tool. It gives every thread all of the items, not a share of them.
+If your threads fetch their work themselves, `threading.serialize_iterator()` (3.15) puts a lock around any iterator:
+
+```python
+batches = threading.serialize_iterator(batched(read_rows(path), 200))
+
+for batch in batches:  # in every thread. Each batch goes to exactly one of them
+    handle_batch(batch)
+```
+
+If `read_rows` fails, only one of these threads gets the error, and the others end as if they had seen all rows. Either way, `batched` drops the rows of the unfinished batch.
 
 ## Use it when
 
-- Several threads take work from one generator, file or cursor.
+- Several threads take work from one generator, file or cursor, and the work on an item takes longer than producing it.
 
 ## Don't use it when
 
-- All the items are in a list. Split the list, so that the threads share nothing.
-- Each item takes milliseconds to process. The lock doesn't matter then, and small batches spread the work more evenly.
+- All the items are in a list. Split the list.
+- Each item takes milliseconds. Then small batches, or none, spread the work more evenly.
 - The items come from other threads. Use [a queue](../simple-queue/README.md).
 
 ## Results
@@ -46,4 +52,5 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 ## Sources
 
 - [`threading.serialize_iterator`](https://docs.python.org/3.15/library/threading.html#threading.serialize_iterator)
+- [`Executor.map`](https://docs.python.org/3.15/library/concurrent.futures.html#concurrent.futures.Executor.map)
 - [What's New in Python 3.15: `threading`](https://docs.python.org/3.15/whatsnew/3.15.html#threading)

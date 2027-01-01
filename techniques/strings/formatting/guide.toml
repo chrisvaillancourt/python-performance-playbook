@@ -10,8 +10,8 @@ order = 410
 table = "Text and bytes"
 order = 10
 cells = [
-    "Join a few strings with `+`",
+    "Join three or more strings with `+`",
     "[An f-string](README.md)",
-    "1.98×. With numbers it is level with `%`, and `{n:d}` is slower than `{n}`",
-    "It is a log message or SQL",
+    "@@ratio: f-string against +, five strings@@ for five strings, @@ratio: f-string against +, three strings@@ for three. With numbers it is level with `%`",
+    "There are only two strings, or it is a log message or SQL",
 ]

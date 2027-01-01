@@ -12,8 +12,8 @@ order = 20
 cells = [
     "Read lines to filter them",
     "[Open in binary mode](README.md)",
-    "1.57×",
-    "You need `str` for every line",
+    "@@ratio: line by line, binary file@@, and more with other characters than ASCII or with `\\r\\n`",
+    "You need `str` for every line. `\\r\\n` stays as it is",
 ]
 
 [[rows]]

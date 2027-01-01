@@ -12,6 +12,6 @@ order = 140
 cells = [
     "Read CSV with `DictReader`",
     "[`csv.reader` and a column index](README.md)",
-    "2.58×",
-    "Rows vary in length",
+    "@@ratio: 4 columns, column index@@ with 4 columns, @@ratio: 20 columns, column index@@ with 20",
+    "Rows vary in length. Skip the blank lines yourself",
 ]

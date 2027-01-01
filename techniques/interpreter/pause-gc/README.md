@@ -1,6 +1,8 @@
 # Pause garbage collection while building a large structure
 
-Creating many containers that all survive makes the garbage collector scan them again and again and find nothing. Turning it off while building 50,000 small records made the build 1.81× faster on the default build and 3.08× faster on the free-threaded one.
+Creating many containers that all survive makes the garbage collector scan them again and again and find nothing. Turning it off while building 50,000 small records made the build @@ratio, default: build, "gc.disable()"@@ faster on the default build and @@ratio, FT: build, "gc.disable()"@@ faster on the free-threaded one.
+
+A real loader gains less, because it has more to do than create containers. `json.loads` of 50,000 records was @@ratio, default: json.loads 50,000, "gc.disable()"@@ and @@ratio, FT: the same@@ faster. With the collection at the end, which the code below needs, @@ratio, default: json.loads 50,000, "gc.disable(), then collect and freeze"@@ and @@ratio, FT: the same@@ remained. For 1,000 records it was @@ratio or "within noise", default: json.loads 1,000, "gc.disable(), then collect and freeze"@@.
 
 ```python
 import gc
@@ -10,10 +12,13 @@ try:
     records = load_everything()
 finally:
     gc.enable()
-gc.freeze()  # optional: leave what is alive now out of every later collection
+gc.collect()  # frees the reference cycles that the load left behind
+gc.freeze()  # leaves what is alive now out of every later collection
 ```
 
-`gc.freeze()` helps the rest of a long-running process. With 500,000 lists alive, a full collection took 13.3 ms, and 1.99 ms after freezing them (6.65× faster).
+Never call `gc.freeze()` without `gc.collect()` before it. What is frozen is never collected, and that includes the garbage of the load. A program that ends soon needs neither of them.
+
+`gc.freeze()` helps the rest of a long-running process. With 500,000 lists alive, a full collection took @@time, default: collect, "gc.collect()"@@, and @@time, default: collect, "after gc.freeze()"@@ after freezing them (@@ratio, default: collect, "after gc.freeze()"@@ faster).
 
 Objects without reference cycles are freed as usual while the collector is off.
 
@@ -27,9 +32,9 @@ If you tuned the collector for 3.14, look again. Python 3.14.0 to 3.14.4 had an 
 
 ## Don't use it when
 
-- The code creates reference cycles as it runs, such as exceptions that hold their own traceback or trees with parent links. Memory grows until you turn the collector back on.
+- The code creates many reference cycles as it runs, such as exceptions that hold their own traceback or trees with parent links. Memory grows until you turn the collector back on.
 - You would turn it off for the whole process without watching memory.
-- You would freeze objects that should be freed later as part of a cycle. Frozen cycles are never collected.
+- You would freeze objects that should be freed later as part of a cycle.
 
 ## Results
 

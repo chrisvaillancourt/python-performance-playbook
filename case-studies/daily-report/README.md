@@ -2,7 +2,7 @@
 
 [report.py](report.py) turns a day of web server logs, a customer list and orders into a Markdown report. It has 300 lines and nothing obviously wrong with it: dataclasses, one regular expression, `Decimal` for money, small functions with tests. For 200,000 log lines and 30,000 orders it took 1.58 s.
 
-Following [the guide](../../GUIDE.md) step by step brought it to 0.71 s, or 2.24× faster, with the same output. No single step gave more than 1.24×. A coding agent that had only the guide, the program and its tests got to 4.13×. Another agent without the guide got to 5.98×. So in this one comparison the guide didn't help. What it lacked was an order of attack. It has one now, but whether that helps wasn't tested again.
+Following [the guide](../../GUIDE.md) step by step brought it to 0.71 s, or 2.24× faster, with the same output. No single step gave more than 1.24×. A coding agent that had only the guide, the program and its tests got to 4.13×. Another agent without the guide got to 5.98×. So in this one comparison the guide didn't help. [Why](#two-agents-with-and-without-the-guide) has little to do with the guide, as far as one run can tell.
 
 ## The steps
 
@@ -44,29 +44,32 @@ Two fresh agents got [report.py](report.py), its tests and the data, with nearly
 | [with the guide](agents/with_guide.py) | 0.41 s | 4.13× |
 | [without the guide](agents/without_guide.py) | 0.28 s | 5.98× |
 
-`measure_steps.py` times them too. That is one run of each agent, so it says nothing about the average. But it doesn't support the claim that the guide makes an agent better at this.
+`measure_steps.py` times them too.
 
-Both found the same first steps, with or without being told: the garbage collector, one JSON decoder, counting by hour, `slots`, `csv.reader`, `heapq`. Both tried the JIT and lazy imports and dropped them. The difference may have come from the order:
+**Why the second one is faster.** Not because of a better structure. Both final programs read the log in several processes, work on whole columns in place of an object for each line, send arrays back, and let the main process read the orders meanwhile. They differ in details. [compare_agents.py](compare_agents.py) takes the ideas that only the faster program has out of it again, one at a time and then all together:
 
-- **Without the guide**, the agent changed the shape of the program in its sixth step. It read the log in blocks of 1 MB and worked on whole columns, without an object for each line: 1.31 s became 0.73 s. In the ninth step it moved the log to three processes. Most of the other steps made sure that no process waits for another: plain processes in place of a pool, which start faster, and counting the sessions in the workers.
-- **With the guide**, the agent went through rows of its tables first, among them a set for four paths and a cache, which gained nothing. It came to columns in its ninth step, but for a quarter of the log at a time and not in blocks, and to processes in its thirteenth.
+@@COMPARE@@
 
-Other findings of theirs:
+@@EXPLAIN@@
 
-- Skipping orders that aren't paid with `'"paid"' in line`, before the JSON is parsed: 0.29 s became 0.27 s.
+**What this doesn't show.** Why one agent found these details and the other one didn't. It was one run of each, and another run of the same agent can end elsewhere. The agent with the guide also had more to do: to read the guide, to name the line behind each change, and to report what misled it. It tried 28 changes and the other one 20, so it didn't stop early. Earlier, this page said that the order of their steps made the difference. That was a guess, and the finished programs don't support it. A test with more programs and more runs is in [guide-test](../guide-test/README.md).
+
+Other findings from their logs:
+
+- Both found the same first steps, with or without being told: the garbage collector, one JSON decoder, counting by hour, `slots`, `csv.reader`, `heapq`. Both tried the JIT and lazy imports and dropped them.
 - Both chose `fork`. For one of them it saved 0.1 s against the default `forkserver`.
 - Sending arrays back from the workers in place of tuples with datetimes: 0.55 s became 0.49 s.
 - Threads on the free-threaded build lost to processes on the default one, 0.45 s against 0.36 s.
 
-The numbers in these lists come from the agents' own logs. The price of both versions is a program that is harder to change. For a report that runs once a day, the version without processes is enough.
+The price of both versions is a program that is harder to change. For a report that runs once a day, the version without processes is enough.
 
 ## What changed in the guide
 
-The first row follows from the comparison. The others come from the agent with the guide, which was asked what had misled it and what was missing. They were checked and led to changes:
+The agent with the guide was asked what had misled it and what was missing. These points were checked and led to changes:
 
 | What went wrong | What the guide says now |
 |---|---|
-| It lists single tips and doesn't say which ones to try first | A section on the order of work: drop work, change the shape of the data, split it over processes, and only then the tables |
+| It lists single tips and doesn't say which ones to try first | A section on the order of work. Whether that helps isn't shown yet |
 | The better of two numbers for pools belonged to `InterpreterPoolExecutor`, which crashed with `NotShareableError` | Interpreters can't return an instance of a class from the main script |
 | Nothing said that starting workers takes a tenth of a second and depends on the start method | A row about [starting workers](../../techniques/concurrency/start-workers/README.md) |
 | Nothing said how a program must look before a pool helps | Send back totals or arrays, and let the main process work too |

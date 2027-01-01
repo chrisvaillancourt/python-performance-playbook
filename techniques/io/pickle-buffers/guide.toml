@@ -11,7 +11,7 @@ table = "Files and data formats"
 order = 180
 cells = [
     "Pickle large buffers",
-    "[`buffer_callback=`](README.md)",
-    "No copies at all",
+    "[`pickle.dump` straight to the file, or `buffer_callback=`](README.md) for a channel of your own",
+    "@@ratio: through a file, dump and load@@ through a file, @@ratio: through a socket, buffer_callback@@ through a socket",
     "`multiprocessing` does the pickling",
 ]

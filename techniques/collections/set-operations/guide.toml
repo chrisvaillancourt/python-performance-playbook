@@ -10,8 +10,18 @@ order = 350
 table = "Collections and algorithms"
 order = 120
 cells = [
-    "Loop to compare two sets or dicts",
-    "[`a & b`, `isdisjoint`, `old.keys() - new.keys()`](README.md)",
-    "2.20×, 2.81× and 1.50×",
+    "Loop to compare two sets",
+    "[`a & b` and `isdisjoint`](README.md)",
+    "@@ratio: members in both sets / a & b@@ and @@ratio: any overlap, when there is none / not b.isdisjoint(a)@@",
     "Order matters",
+]
+
+[[rows]]
+table = "Collections and algorithms"
+order = 125
+cells = [
+    "Use `old.keys() - new.keys()` or `new.items() - old.items()`",
+    "[A comprehension](README.md)",
+    "The operator was @@ratio: missing keys, 5 of 10, new has 100,000 / old.keys() - new.keys()@@ slower for 10 keys against 100,000, and @@ratio: changed items, 1% of 10,000 / dict(new.items() - old.items())@@ slower for items",
+    "You compare the keys of two dicts of about the same size",
 ]

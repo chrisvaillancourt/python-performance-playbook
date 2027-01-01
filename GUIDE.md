@@ -2,7 +2,7 @@
 
 The whole playbook on one page, for people and for coding agents. Look up what your code does, see what to do instead and what it saves, then open the linked note for the measurements and the exceptions.
 
-A good part of the old advice no longer holds. The interpreter specializes itself for the types it sees, a JIT and a build without the GIL are available, and parts of the standard library have been rewritten in C. So nothing here is taken over from older guides: every technique was measured on Python 3.15.3, and every API in the catalog was run.
+A good part of the old advice no longer holds. The interpreter specializes itself for the types it sees, a JIT and a build without the GIL are available, and parts of the standard library have been rewritten in C. So nothing here is taken over from older guides: every technique was measured on Python 3.15.3, and every API in the catalog was run, except for the debugger.
 
 - [Rules in short](#rules-in-short)
 - [Measure first](#measure-first)
@@ -26,9 +26,9 @@ A good part of the old advice no longer holds. The interpreter specializes itsel
 
 1. **Measure before you change anything.** Run `python -m profiling.sampling run app.py`, and work on what it shows.
 2. **Do less work first.** A better algorithm or data structure, one query instead of a thousand, or a cache can win 10× and more. Rewriting a loop usually wins 1.1× to 2×. See [in which order to work](#in-which-order-to-work).
-3. **Hand the whole collection to C.** `sum(xs)`, `"".join(xs)`, `Counter(xs)`, `sorted(xs)`, `a & b` and `pattern.findall(text)` run the loop for you. Passing them a generator expression gives most of that back.
+3. **Hand the whole collection to C.** `sum(xs)`, `"".join(xs)`, `Counter(xs)`, `sorted(xs)`, `a & b` and `pattern.findall(text)` run the loop for you. Passing them a generator expression gives most of that back. In a whole text, check that the pattern can't run on into the next line.
 4. **In the Python loops that remain, avoid hidden calls:** properties, small helper functions, `**kwargs` wrappers and `@contextmanager`.
-5. **Write plain code and let the interpreter specialize it.** Keep one type at each place. Don't hoist methods or copy globals.
+5. **Write plain code and let the interpreter specialize it.** Keep one type at each place. Don't hoist `append` or copy globals.
 6. **Leave the JIT off unless you have measured your program with it.** `PYTHON_JIT=1` helps a few small hot loops, and slows down programs with much hot code. Let the test run for ten seconds or more.
 7. **Use threads for CPU work only on the free-threaded build**, and give each thread its own data. Even reading shared floats, strings and handlers can make four threads slower than one. On the default build use processes or interpreters.
 8. **Defer imports** that a command doesn't always need, with `lazy import`.
@@ -75,8 +75,8 @@ The tables below are long, and most of their rows won't matter for your program.
 |---|---|---|
 | Waits for the network or disk | Default build, `asyncio` or threads | The interpreter's speed hardly matters |
 | Runs Python in one thread for minutes | Default build. Try `PYTHON_JIT=1`, and keep it only if your own measurement shows a gain | In [fifteen jobs with real libraries](techniques/interpreter/jit-real-programs/README.md), the JIT made five faster, by 1.03× to 1.27×, and six slower, most of them by 1.10× to 1.26×. It wins on a few small loops and loses on [much hot code](techniques/interpreter/jit-slowdowns/README.md). See [the JIT, in more detail](#when-the-jit-helps) |
-| Splits CPU work into threads | Free-threaded build (`3.15t`) | 3.38× with 4 threads when they [share nothing](techniques/concurrency/free-threaded-scaling/README.md). [Know what they can share](techniques/concurrency/sharing-objects/README.md). One thread is slower than on the default build |
-| Splits CPU work, but needs the default build | `ProcessPoolExecutor` or `InterpreterPoolExecutor` | 3.26× and 3.58× with 4 workers and [tasks of 4 ms](techniques/concurrency/worker-pools/README.md). Tasks under 0.25 ms must be grouped. Return totals or arrays, not thousands of objects, and let the main process work meanwhile. Interpreters can't return an instance of a class from the main script |
+| Splits CPU work into parts that need the same large data, or data that can't be pickled | Free-threaded build (`3.15t`) with threads | @@free-threaded-scaling, calculate: default time of "1 thread" / FT time of "4 threads"@@ with 4 threads against one on the default build, when they [share nothing](techniques/concurrency/free-threaded-scaling/README.md). [Know what they can share](techniques/concurrency/sharing-objects/README.md). One thread takes [1.08 to 1.43 times as long](techniques/interpreter/choose-a-build/README.md) as on the default build |
+| Splits CPU work into independent tasks | Default build, `ProcessPoolExecutor` or `InterpreterPoolExecutor` | @@worker-pools, default: 16 tasks, "ProcessPoolExecutor"@@ and @@worker-pools, default: 16 tasks, "InterpreterPoolExecutor"@@ with 4 workers and [tasks of 5 ms](techniques/concurrency/worker-pools/README.md), about as fast as threads on the free-threaded build. Group tasks under 0.25 ms. Return totals or arrays, not thousands of objects, and let the main process work meanwhile. Interpreters can't return an instance of a class from the main script |
 | Calculates with large arrays | NumPy, on either build | See [NumPy](techniques/numbers/numpy/README.md) |
 | Starts, does little and exits | Default build without the JIT | [Lazy imports](techniques/startup/lazy-imports/README.md) matter most |
 
@@ -313,7 +313,7 @@ A catalog of what newer versions added for speed, memory or finding problems. In
 | `sentinel("MISSING")` | 3.15 | A default that can't be mistaken for a value | Works |
 | `PYTHON_JIT=1`, `sys._jit` | 3.13, 3.14 | Turn the JIT on and check it | [Measured](techniques/interpreter/jit-real-programs/README.md) |
 | Free-threaded build, `sys._is_gil_enabled()` | 3.13, supported since 3.14 | Threads that run Python in parallel | [Measured](techniques/concurrency/free-threaded-scaling/README.md) |
-| Annotations evaluated on demand | 3.14 | No import cost for type hints, and no need for quotes | Works |
+| Annotations evaluated on demand | 3.14 | Type hints aren't evaluated at import, and need no quotes | Works |
 | `t"..."` template strings | 3.14 | Pass text and values to a library separately | Works |
 | `def f[T](x: T)`, `type X = ...` | 3.12 | Generics that are evaluated only on demand | Works |
 
@@ -356,7 +356,7 @@ A catalog of what newer versions added for speed, memory or finding problems. In
 | `threading.serialize_iterator`, `synchronized_iterator`, `concurrent_tee` | 3.15 | Share iterators between threads | [Measured](techniques/concurrency/shared-iterators/README.md) |
 | `executor.map(..., buffersize=n)` | 3.14 | Don't read all input before the first result | Works |
 | `ProcessPoolExecutor.terminate_workers()`, `kill_workers()` | 3.14 | Stop work that hangs | Works |
-| `os.process_cpu_count()` | 3.13 | The number of CPUs you may use, not all that exist | Works |
+| `os.process_cpu_count()` | 3.13 | The number of CPUs this process may run on. It doesn't see the CPU quota of a container: set `PYTHON_CPU_COUNT` there | Works |
 | `Queue.shutdown()` | 3.13 | End all consumers without a special item | Works |
 | `SharedMemory(..., track=False)` | 3.13 | Attach without taking over the cleanup | [Measured](techniques/concurrency/large-arguments/README.md) |
 | `asyncio.TaskGroup`, `asyncio.timeout` | 3.11 | Run tasks together, with a deadline | Works |
@@ -367,9 +367,9 @@ A catalog of what newer versions added for speed, memory or finding problems. In
 
 | API | Since | What it is for | Evidence |
 |---|---|---|---|
-| `compression.zstd` | 3.14 | Faster and smaller than gzip | [Measured](techniques/io/zstandard/README.md) |
+| `compression.zstd` | 3.14 | Faster than gzip at about the same size. It has a checksum only if you ask for one | [Measured](techniques/io/zstandard/README.md) |
 | `zstd.train_dict()`, `ZstdDict.as_digested_dict` | 3.14 | Compress small messages | [Measured](techniques/io/zstd-dictionaries/README.md) |
-| `bytearray.take_bytes()` | 3.15 | Get `bytes` without a copy | [Measured](techniques/bytes/take-bytes/README.md) |
+| `bytearray.take_bytes()` | 3.15 | Get `bytes` without a copy, and empty the buffer | [Measured](techniques/bytes/take-bytes/README.md) |
 | `bytearray.resize()` | 3.14 | Grow or shrink a buffer in place | Works |
 | `os.readinto(fd, buffer)` | 3.14 | Read into memory you already have | Works |
 | `hashlib.file_digest(file, "sha256")` | 3.11 | Hash a file without a loop | Works |
@@ -389,13 +389,13 @@ These calls got faster without any change to your code. The first column is what
 | `date.today()` | [4.62×](techniques/interpreter/stdlib-since-3.14/README.md) |
 | `csv.Sniffer().sniff()` | [3.70×](techniques/interpreter/stdlib-since-3.14/README.md) |
 | `base64.b64encode`, `b64decode` | [2.63× and 1.94×](techniques/bytes/text-encodings/README.md) |
-| `json.dumps` with many strings | [1.81×](techniques/interpreter/stdlib-since-3.14/README.md) |
+| `json.dumps` of ASCII strings without quotes or line breaks | [@@stdlib-since-3.14: json.dumps(list of strings)@@](techniques/interpreter/stdlib-since-3.14/README.md), and @@ratio or "nothing": json.dumps(strings with a quote)@@ with a quote in each |
 | `Popen.wait(timeout=...)` | [No more delay](techniques/concurrency/subprocess-wait/README.md) after the process ends |
 | Plain Python code | [Little change](techniques/interpreter/choose-a-build/README.md) without the JIT |
 
 ## Changes that can surprise you
 
-- Processes start with `forkserver` on Linux since 3.14. Workers don't inherit what the parent had loaded. Pass it, or load it with `initializer=`. The [first start](techniques/concurrency/start-workers/README.md) is several times slower than with `fork`.
+- Processes start with `forkserver` on Linux since 3.14. A script that starts a pool without `if __name__ == "__main__":` [now fails](techniques/concurrency/worker-pools/README.md) with `BrokenProcessPool`. Workers also don't inherit what the parent had loaded. Pass it, or load it with `initializer=`. The [first start](techniques/concurrency/start-workers/README.md) is several times slower than with `fork`.
 - UTF-8 is the default text encoding on every platform since 3.15.
 - `gzip` and `tarfile` compress at level 6 by default since 3.15, not 9. That is faster, and the files are slightly larger.
 - Garbage collection went back from incremental to generational in 3.14.5 and 3.15. Settings tuned for 3.14.0 may not fit.

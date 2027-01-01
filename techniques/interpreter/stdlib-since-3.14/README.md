@@ -2,13 +2,12 @@
 
 Python 3.15 runs plain Python code at nearly the speed of 3.14 (see [choosing a build](../choose-a-build/README.md)), but several standard library functions became much faster. Compared with 3.14 on the same machine:
 
-- `binascii.hexlify` and `bytes.hex` of 64 KiB: 5.93× faster
-- `date.today()`: 4.62×
-- `csv.Sniffer().sniff()`: 3.70×
-- `json.dumps` of strings that need no escaping: 1.81×
-- `bytes.translate` without deletions: 1.39×
-- calling a `functools.partial` with keyword arguments: 1.27×
-- `io.RawIOBase.readall`: 1.21×
+- `binascii.hexlify` and `bytes.hex` of 64 KiB: @@ratio: binascii.hexlify@@ and @@ratio: bytes.hex@@ faster
+- `date.today()`: @@ratio: date.today()@@
+- `csv.Sniffer().sniff()`: @@ratio: csv.Sniffer().sniff(text)@@
+- `json.dumps` of strings that need no escaping: @@ratio: json.dumps(list of strings)@@. With one quote in each string it was @@ratio or "no difference": json.dumps(strings with a quote)@@. Line breaks and, by default, letters like `é` need escaping too. A list of small dicts gained @@ratio: json.dumps(records)@@.
+- `bytes.translate` without deletions: @@ratio: bytes.translate(table)@@
+- calling a `functools.partial` with keyword arguments: @@ratio: partial(f, key=...)(key=...)@@
 
 [Base 64, base 32 and base 85](../../bytes/text-encodings/README.md) gained the most.
 
@@ -21,7 +20,7 @@ Some announced gains didn't show up. The changelog says that sorting randomly or
 
 ## Don't use it when
 
-- Your program spends its time in your own Python code. The [JIT](../choose-a-build/README.md) is the bigger lever there.
+- Your program spends its time in your own Python code. The upgrade changes little there.
 - You expect the ratios from the release notes. They depend on the size and content of the input: the notes give 1.6× for `csv.Sniffer`, and up to 2.2× for strings in `json`.
 
 ## Results

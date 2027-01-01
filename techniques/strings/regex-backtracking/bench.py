@@ -1,24 +1,51 @@
-"""Search text that doesn't match, with a nested quantifier that can backtrack."""
+"""Match and search with a nested quantifier that can backtrack, and with safer patterns."""
 
 import re
 from collections.abc import Callable
 
-NESTED = re.compile(r"(?:\w+\s?)+:")
-POSSESSIVE = re.compile(r"(?:\w++\s?)++:")
-SINGLE = re.compile(r"\w[\w\s]*:")
+try:
+    import re2
+except ImportError:
+    re2 = None
+
+GIL_ONLY = ["google-re2>=1.1.20261208"]
+NESTED = r"(?:\w+\s?)+:"
+POSSESSIVE = r"(?:\w++\s?)++:"
+SINGLE = r"\w[\w\s]*:"
 
 
-def make_variants(text: str) -> dict[str, Callable[[], bool]]:
-    return {
-        r"(?:\w+\s?)+:": lambda: NESTED.fullmatch(text) is not None,
-        r"(?:\w++\s?)++:": lambda: POSSESSIVE.fullmatch(text) is not None,
-        r"\w[\w\s]*:": lambda: SINGLE.fullmatch(text) is not None,
+def match_whole(text: str) -> dict[str, Callable[[], bool]]:
+    slow, safe, simple = map(re.compile, (NESTED, POSSESSIVE, SINGLE))
+    variants = {
+        NESTED: lambda: slow.fullmatch(text) is not None,
+        POSSESSIVE: lambda: safe.fullmatch(text) is not None,
+        SINGLE: lambda: simple.fullmatch(text) is not None,
     }
+    if re2:
+        linear = re2.compile(NESTED)
+        variants[f"re2: {NESTED}"] = lambda: linear.fullmatch(text) is not None
+    return variants
+
+
+def find_nothing(length: int) -> dict[str, Callable[[], bool]]:
+    """Look for a colon after words, in a text of words without one."""
+    text = ("some words without that sign " * (length // 29 + 1))[:length]
+    safe = re.compile(POSSESSIVE)
+    variants = {
+        "safe.search(text)": lambda: safe.search(text) is not None,
+        "safe.fullmatch(text)": lambda: safe.fullmatch(text) is not None,
+    }
+    if re2:
+        linear = re2.compile(NESTED)
+        variants["re2: slow.search(text)"] = lambda: linear.search(text) is not None
+    return variants
 
 
 CASES = {
-    "matches": make_variants("a header name:"),
-    "fails after 18 characters": make_variants("a" * 18 + "!"),
+    "matches": match_whole("a header name:"),
+    "fails after 18 characters": match_whole("a" * 18 + "!"),
+    "nothing to find in 1,000 characters": find_nothing(1000),
+    "nothing to find in 10,000 characters": find_nothing(10_000),
 }
 
 if __name__ == "__main__":

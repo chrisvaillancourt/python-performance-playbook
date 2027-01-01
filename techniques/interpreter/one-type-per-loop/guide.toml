@@ -10,8 +10,8 @@ order = 100
 table = "Startup and memory"
 order = 40
 cells = [
-    "Mix classes, or `int` and `float`, in one loop",
-    "[One type for each loop](README.md)",
-    "Six classes were 1.47× slower than one, mixed numbers 1.60× slower than integers",
-    "The loop body does real work",
+    "Go many times over objects of several classes, or over `int` and `float` mixed",
+    "[One type for each loop](README.md): group or convert the data once",
+    "Six classes were @@ratio: attribute, \"six classes\"@@ slower than one. Numbers converted to `float` were @@ratio: multiply, \"converted to float before\"@@ faster than mixed ones",
+    "You go over the data once or twice, or the loop body does real work",
 ]
