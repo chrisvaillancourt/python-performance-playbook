@@ -5,8 +5,8 @@ Usage: python program.py data/ (SPEC.md describes the input, the rules and the o
 How it is made fast:
 - The documents are divided among a few forked processes (see Team). Each one indexes its part and
   answers all queries for it; the first process puts the partial results together.
-- Texts are split at whitespace only. What a piece of text like `Bridges,` means as a term is
-  worked out once and then looked up in TERMS.
+- Texts are simplified with a byte table and split at whitespace. What a chunk like `bridges` or
+  `“café”` means as a term is worked out once and then looked up in TERMS.
 - Modules that are slow to import (re, json, dataclasses, typing, pathlib) are avoided.
 """
 
@@ -45,26 +45,33 @@ RESULTS_PER_QUERY = 5
 EXCERPT_WORDS = 24
 LEAD_WORDS = 4
 PROCESSES = 4
-PUNCTUATION = ".,;:!?()\"'’“”"  # the usual characters before and after words
+# This table for bytes.translate changes ASCII letters to lower case and all other ASCII characters
+# that can't be part of a word to spaces. The bytes of other characters in UTF-8 stay as they are.
+SIMPLER_BYTES = bytes(
+    ord(chr(byte).lower()) if chr(byte).isalnum() or chr(byte) == "'" else ord(" ")
+    for byte in range(128)
+) + bytes(range(128, 256))
 
 
 class Document:
-    __slots__ = ("id", "title", "author", "date", "chunks")
+    __slots__ = ("id", "title", "author", "date", "raw_text")
 
     def __init__(self, id: str, title: str, author: str, date: date | None, text: str) -> None:
         self.id = id
         self.title = title
         self.author = author
         self.date = date
-        self.chunks = text.split()  # the text between whitespace, which is all that indexing needs
+        self.raw_text = text  # may contain any whitespace, which doesn't matter for indexing
 
     @property
     def text(self) -> str:
-        return " ".join(self.chunks)
+        """The text on one line, which is needed only for the few documents with an excerpt."""
+        return " ".join(self.raw_text.split())
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Document) and all(
-            getattr(self, name) == getattr(other, name) for name in self.__slots__
+            getattr(self, name) == getattr(other, name)
+            for name in ("id", "title", "author", "date", "text")
         )
 
 
@@ -170,6 +177,7 @@ class Index:
         self.documents = documents = sorted(documents, key=tie_breaker)
         self.days = [tie_breaker(document)[0] for document in documents]
         self.lengths: list[int] = []
+        self.text_terms: list[Sequence[str | None]] = []  # with None for stop words
         self.term_scores: dict[str, dict[int, float]] = {}  # filled by score_term
         self.length_norms: list[float] = []  # filled by score_term
         self.numbers_by_author: dict[str, set[int]] = {}  # by folded name
@@ -183,10 +191,12 @@ class Index:
         if wanted is None:
             wanted = set()
             for document in documents:
-                wanted.update(extract_terms(document.title), extract_terms(document.chunks))
+                wanted.update(extract_terms(document.title), extract_terms(document.raw_text))
         postings = self.postings = {term: {} for term in wanted}
         for number, document in enumerate(documents):
-            terms = extract_terms(document.chunks)
+            all_terms = look_up_terms(simplify(document.raw_text).split())
+            self.text_terms.append(all_terms)
+            terms = drop_stop_words(all_terms)
             year = str(document.date.year) if document.date else "no date"
             count_elements(self.year_counts.setdefault(year, {}), terms)
             frequencies: dict[str, int] = {}
@@ -248,28 +258,23 @@ def find_words(text: str) -> list[str]:
 
 
 class TermTable(dict[str, "str | None | tuple[str | None, ...]"]):
-    """The term for each chunk of text without whitespace, worked out when it is first needed.
+    """The term for each chunk of a simplified text, worked out when it is first needed.
 
-    Nearly all chunks contain one word, like `(Word),`, and have its term or None for a stop word.
-    The others, like `x-ray` or `-`, have a tuple with the terms of all their words and are also
-    listed in `irregular`, and so are words with an empty term, which mustn't be taken for None.
+    Nearly all chunks contain one word, like `word` or `“word”`, and have its term or None for a
+    stop word. The others, like `a…b` or `'`, have a tuple with the terms of all their words and are
+    also listed in `irregular`. So are words with an empty term, which mustn't be taken for None.
     """
 
     def __init__(self) -> None:
         self.irregular: set[str] = set()
 
     def __missing__(self, chunk: str) -> str | None | tuple[str | None, ...]:
-        word = chunk.lower().strip(PUNCTUATION)
-        if word != chunk and word.isalnum() and word.isascii():
-            value = self[word]  # shares the work for `Word`, `word,` and so on
+        terms = tuple(map(to_term, find_words(chunk)))
+        if len(terms) != 1 or terms[0] == "":
+            value = terms
+            self.irregular.add(chunk)
         else:
-            terms = tuple(map(to_term, find_words(chunk)))
-            if len(terms) != 1 or terms[0] == "":
-                value = terms
-                self.irregular.add(chunk)
-            else:
-                # Identical strings are compared faster.
-                value = sys.intern(terms[0]) if terms[0] else None
+            value = sys.intern(terms[0]) if terms[0] else None  # Identical strings compare faster.
         self[chunk] = value
         return value
 
@@ -277,8 +282,18 @@ class TermTable(dict[str, "str | None | tuple[str | None, ...]"]):
 TERMS = TermTable()
 
 
+def simplify(text: str) -> str:
+    """Return a text of the same length with the same words, but with fewer different chunks."""
+    # JSON can contain lone surrogates, which need the error handler.
+    encoded = text.encode("utf-8", "surrogatepass").translate(SIMPLER_BYTES)
+    return encoded.decode("utf-8", "surrogatepass")
+
+
 def look_up_terms(chunks: list[str]) -> Sequence[str | None]:
-    """Return the term of each word in the chunks, with None for stop words."""
+    """Return the term of each word in the chunks, with None for stop words.
+
+    The result is a tuple only if each chunk has exactly one word.
+    """
     # An itemgetter is the fastest way to look up many keys, but returns no tuple for a single one.
     terms = itemgetter(*chunks)(TERMS) if len(chunks) > 1 else [TERMS[chunk] for chunk in chunks]
     if TERMS.irregular and not TERMS.irregular.isdisjoint(chunks):
@@ -292,13 +307,14 @@ def look_up_terms(chunks: list[str]) -> Sequence[str | None]:
     return terms
 
 
-def extract_terms(text: str | list[str]) -> list[str]:
-    """Return the terms of a text, which may already be split at whitespace, without stop words."""
-    chunks = text.split() if isinstance(text, str) else text
-    terms = look_up_terms(chunks)
+def drop_stop_words(terms: Sequence[str | None]) -> list[str]:
     if "" in terms:
         return [term for term in terms if term is not None]
     return list(filter(None, terms))
+
+
+def extract_terms(text: str) -> list[str]:
+    return drop_stop_words(look_up_terms(simplify(text).split()))
 
 
 def compose(value: object) -> str:
@@ -328,7 +344,7 @@ def parse_document(record: dict[str, object]) -> Document | None:
         date=parse_date(record.get("date")),
         text=compose(record.get("text")),
     )
-    return document if document.id and document.chunks else None
+    return document if document.id and document.raw_text.strip() else None
 
 
 def parse_query(record: dict[str, object]) -> Query | None:
@@ -486,10 +502,11 @@ def score_documents(index: Index, terms: list[str]) -> tuple[dict[int, float], s
         scores = score_term(index, term)
         # Few documents have several of the terms, so most scores can be taken over as they are.
         both = total.keys() & scores.keys()
-        previous, total = total, total | scores
-        for number in both:
-            total[number] = previous[number] + scores[number]
-        several |= both
+        sums = [(number, total[number] + scores[number]) for number in both]
+        total = total | scores if total else scores
+        if sums:
+            total.update(sums)
+            several |= both
     return total, several
 
 
@@ -507,9 +524,10 @@ def apply_filters(index: Index, query: Query, scores: dict[int, float]) -> dict[
 
 
 class Matches(list[tuple[Document, float]]):
-    """The best matches of a query with their scores, and the number of all matches."""
+    """The best matches of a query with their scores, and more about them."""
 
-    total = 0
+    total = 0  # the number of all matches, also of those left out
+    numbers: list[int] = []  # the numbers of the documents in the index
 
 
 def search(index: Index, query: Query, limit: int | None = None) -> Matches:
@@ -528,6 +546,7 @@ def search(index: Index, query: Query, limit: int | None = None) -> Matches:
     ranked = sorted([(-round(score, 6), number) for number, score in scores.items()])
     matches = Matches([(index.documents[number], -score) for score, number in ranked[:limit]])
     matches.total = total
+    matches.numbers = [number for _, number in ranked[:limit]]
     return matches
 
 
@@ -549,46 +568,54 @@ def find_best_window(terms: Sequence[str | None], wanted: set[str]) -> int:
     return best_start
 
 
-def split_between_words(text: str) -> list[str]:
-    """Return the text in pieces with one word each."""
-    pieces: list[str] = []
-    for word in find_words(text):
-        end = text.index(word) + len(word)  # A word begins at the first letter or digit.
-        pieces.append(text[:end])
-        text = text[end:]
-    return pieces
-
-
-def make_excerpt(text: str | list[str], wanted: set[str]) -> str:
+def make_excerpt(text: str, wanted: set[str], terms: Sequence[str | None] | None = None) -> str:
     """Return the best part of the text on one line, with the wanted words in square brackets.
 
-    The text may already be split at the spaces.
+    The terms of all words, with None for stop words, can be given if they are already known.
     """
-    pieces, separator = text.split(" ") if isinstance(text, str) else text, " "
-    terms = look_up_terms(pieces)
+    simple = simplify(text)
+    if terms is None:
+        terms = look_up_terms(simple.split())
     if not terms:
         return "(no words)"
-    if not TERMS.irregular.isdisjoint(pieces):
-        pieces, separator = split_between_words(" ".join(pieces)), ""
     start = find_best_window(terms, wanted)
     stop = min(start + EXCERPT_WORDS, len(terms))
-    pieces = pieces[start:stop]  # Each piece has one word, so they have the numbers of the terms.
-    word = find_words(pieces[0])[0]
-    pieces[0] = pieces[0][pieces[0].index(word) :]
-    word = find_words(pieces[-1])[0]
-    pieces[-1] = pieces[-1][: pieces[-1].index(word) + len(word)]
-    for number, term in enumerate(terms[start:stop]):
-        if term in wanted:
-            word = find_words(pieces[number])[0]
-            pieces[number] = pieces[number].replace(word, f"[{word}]", 1)
-    return ("… " if start > 0 else "") + separator.join(pieces) + (" …" if stop < len(terms) else "")
+    # Places in the simplified text are the same as in the text.
+    if isinstance(terms, tuple):  # Each chunk has one word.
+        rest = simple.split(None, start)[start]
+        position = len(simple) - len(rest)
+        chunks = rest.split(None, EXCERPT_WORDS)
+    else:
+        simple, position = text, 0
+        words = find_words(text)
+        for word in words[:start]:
+            position = text.index(word, position) + len(word)
+        chunks = words[start:stop]
+    pieces: list[str] = []
+    done = None  # The text up to here is in the pieces. It begins with the first word.
+    for number, chunk in zip(range(start, stop), chunks):
+        is_wanted = terms[number] in wanted
+        position = simple.index(chunk, position)
+        if is_wanted or done is None or number == stop - 1:
+            word = find_words(chunk)[0]
+            word_start = position + chunk.index(word)
+            word_stop = word_start + len(word)
+            if done is not None:
+                pieces.append(text[done:word_start])
+            word = text[word_start:word_stop]
+            pieces.append(f"[{word}]" if is_wanted else word)
+            done = word_stop
+        position += len(chunk)
+    return ("… " if start > 0 else "") + "".join(pieces) + (" …" if stop < len(terms) else "")
 
 
-def describe_match(document: Document, wanted: set[str]) -> tuple[str, str]:
+def describe_match(index: Index, number: int, wanted: set[str]) -> tuple[str, str]:
     """Return what the report says about a match after its score, and the excerpt."""
+    document = index.documents[number]
     title, author = document.title or "(untitled)", document.author or "(unknown)"
     day = document.date.isoformat() if document.date else "no date"
-    return f"{document.id} | {title} | {author} | {day}", make_excerpt(document.chunks, wanted)
+    excerpt = make_excerpt(document.text, wanted, index.text_terms[number])
+    return f"{document.id} | {title} | {author} | {day}", excerpt
 
 
 def answer_queries(index: Index, queries: list[Query], team: Team) -> list[str]:
@@ -622,7 +649,7 @@ def answer_queries(index: Index, queries: list[Query], team: Team) -> list[str]:
     wanted = [set(query.terms) for query in queries]
     descriptions = team.gather(
         [
-            describe_match(found[query_number][position][0], wanted[query_number])
+            describe_match(index, found[query_number].numbers[position], wanted[query_number])
             for query_number, position in team.scatter(selected)
         ]
     )
