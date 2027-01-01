@@ -24,19 +24,15 @@ Keep the `if row`. `DictReader` skips blank lines, but `csv.reader` returns an e
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 5 of 15 timings vary by more than 10%.
 
-| Build | Variant | Mean ± std dev | Against baseline |
-|---|---|---|---|
-| default | `csv.DictReader` | 3.74 ms ±7% | baseline |
-| default | `csv.reader, column index from header` | 1.45 ms ±3% | 2.58× faster |
-| default | `csv.reader, unpack each row` | 1.48 ms ±3% | 2.53× faster |
-| default + JIT | `csv.DictReader` | 3.64 ms ±2% | baseline |
-| default + JIT | `csv.reader, column index from header` | 1.44 ms ±3% | 2.54× faster |
-| default + JIT | `csv.reader, unpack each row` | 1.43 ms ±2% | 2.54× faster |
-| free-threaded | `csv.DictReader` | 4.28 ms ±2% | baseline |
-| free-threaded | `csv.reader, column index from header` | 1.52 ms ±2% | 2.81× faster |
-| free-threaded | `csv.reader, unpack each row` | 1.59 ms ±2% | 2.69× faster |
+| Case | Variant | default | default + JIT | free-threaded |
+|---|---|---|---|---|
+| 4 columns | `csv.DictReader` | 4.12 ms ±14%, baseline | 3.98 ms ±9%, baseline | 4.54 ms ±2%, baseline |
+| 4 columns | `csv.reader, column index from header` | 1.62 ms ±11%, 2.54× faster | 1.56 ms ±12%, 2.55× faster | 1.67 ms ±3%, 2.72× faster |
+| 4 columns | `csv.reader, unpack each row` | 1.64 ms ±7%, 2.51× faster | 1.62 ms ±8%, 2.45× faster | 1.9 ms ±15%, 2.39× faster |
+| 20 columns | `csv.DictReader` | 10.6 ms ±4%, baseline | 10.5 ms ±9%, baseline | 12.8 ms ±8%, baseline |
+| 20 columns | `csv.reader, column index from header` | 5.69 ms ±9%, 1.87× faster | 5.38 ms ±5%, 1.96× faster | 7.75 ms ±22%, 1.66× faster |
 
 ## Sources
 

@@ -42,35 +42,23 @@ Whoever reads the data needs exactly the same dictionary. Keep every version you
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 10 of 13 timings vary by more than 10%.
 
 | Case | Variant | default |
 |---|---|---|
-| compress | `no dictionary: 99% of the size` | 31.9 ms ±7%, baseline |
-| compress | `one ZstdCompressor, no dictionary: 99% of the size` | 6.86 ms ±18%, 4.65× faster |
-| compress | `zstd_dict=d, 8 KiB: 42% of the size` | 58.3 ms ±1%, 1.83× slower |
-| compress | `zstd_dict=d.as_digested_dict, 8 KiB: 42% of the size` | 29.3 ms ±12%, within noise |
-| compress | `one ZstdCompressor, 1 KiB: 42% of the size` | 1.41 ms ±2%, 22.59× faster |
-| compress | `one ZstdCompressor, 8 KiB: 42% of the size` | 1.58 ms ±20%, 20.22× faster |
-| compress | `one ZstdCompressor, 64 KiB: 43% of the size` | 1.65 ms ±14%, 19.34× faster |
-| compress | `zlib with zdict, 32 KiB: 39% of the size` | 87.7 ms ±12%, 2.75× slower |
-| compress | `zlib with zdict, copies of one compressor: 39% of the size` | 17.3 ms ±13%, 1.85× faster |
-| compress | `all in one frame, no dictionary: 18% of the size` | 501 µs ±15%, 63.67× faster |
-| decompress | `no dictionary` | 32.7 ms ±3%, baseline |
-| decompress | `zstd_dict=d, 8 KiB` | 30.8 ms ±3%, within noise |
-| decompress | `zstd_dict=d, 64 KiB` | 31.9 ms ±8%, within noise |
-| decompress | `zlib with zdict, 32 KiB` | 19.2 ms ±1%, 1.70× faster |
-| messages with new fields | `no dictionary: 90% of the size` | 31.1 ms ±2%, baseline |
-| messages with new fields | `the old dictionary, 8 KiB: 68% of the size` | 2.09 ms ±3%, 14.90× faster |
-| messages with new fields | `a new dictionary, 8 KiB: 30% of the size` | 1.55 ms ±22%, 20.06× faster |
-| dictionary from fewer samples | `8 KiB from 5,000 messages: 42% of the size` | 1.49 ms ±8%, baseline |
-| dictionary from fewer samples | `8 KiB from 1,000 messages: 42% of the size` | 1.45 ms ±6%, within noise |
-| dictionary from fewer samples | `8 KiB from 100 messages: 52% of the size` | 1.79 ms ±24%, within noise |
-| log lines | `no dictionary: 118% of the size` | 25.3 ms ±3%, baseline |
-| log lines | `the dictionary for JSON, 8 KiB: 126% of the size` | 1.26 ms ±2%, 20.05× faster |
-| train a dictionary | `8 KiB from 1,000 messages` | 12 ms ±4%, baseline |
-| train a dictionary | `8 KiB from 5,000 messages` | 47.4 ms ±5%, 3.96× slower |
-| train a dictionary | `64 KiB from 5,000 messages` | 53.1 ms ±5%, 4.44× slower |
+| compress | `zstd.compress: 99% of the size` | 44.2 ms ±11%, baseline |
+| compress | `one ZstdCompressor: 99% of the size` | 6.05 ms ±14%, 7.31× faster |
+| compress | `zstd.compress(zstd_dict=d): 42% of the size` | 75.1 ms ±14%, 1.70× slower |
+| compress | `one ZstdCompressor(zstd_dict=d): 42% of the size` | 1.82 ms ±21%, 24.33× faster |
+| compress | `zlib with zdict, copies of one compressor: 39% of the size` | 18.2 ms ±11%, 2.42× faster |
+| compress | `all in one frame, no dictionary: 18% of the size` | 648 µs ±13%, 68.25× faster |
+| decompress | `zstd.decompress(zstd_dict=d)` | 39.7 ms ±7%, baseline |
+| decompress | `zstd.decompress, no dictionary` | 43 ms ±8%, within noise |
+| decompress | `zlib with zdict` | 20.9 ms ±9%, 1.90× faster |
+| decompress | `zstandard, one ZstdDecompressor(dict_data=d)` | 799 µs ±22%, 49.67× faster |
+| decompress | `zstandard, one ZstdDecompressor, no dictionary` | 3.25 ms ±12%, 12.21× faster |
+| train a dictionary of 8 KiB | `from 1,000 messages` | 14 ms ±14%, baseline |
+| train a dictionary of 8 KiB | `from 5,000 messages` | 46.8 ms ±13%, 3.35× slower |
 
 Each variant handles 2,000 messages. The dictionaries were trained on up to 5,000 earlier messages from the same generator. Real messages vary more, so expect a smaller saving than here. The share of the size after compression is part of each name.
 

@@ -30,19 +30,18 @@ One thread on this build is slower than on the default build. See [choosing a bu
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 5 of 24 timings vary by more than 10%.
 
-| Build | Variant | Mean ± std dev | Against baseline |
-|---|---|---|---|
-| default | `1 thread` | 13.3 ms ±1% | baseline |
-| default | `2 threads` | 13.4 ms ±1% | 1.01× slower |
-| default | `4 threads` | 13.8 ms ±2% | 1.04× slower |
-| default + JIT | `1 thread` | 11.2 ms ±1% | baseline |
-| default + JIT | `2 threads` | 11.4 ms ±3% | within noise |
-| default + JIT | `4 threads` | 11.4 ms ±1% | within noise |
-| free-threaded | `1 thread` | 14.1 ms ±1% | baseline |
-| free-threaded | `2 threads` | 7.38 ms ±2% | 1.92× faster |
-| free-threaded | `4 threads` | 4.18 ms ±7% | 3.38× faster |
+| Case | Variant | default | default + JIT | free-threaded |
+|---|---|---|---|---|
+| calculate with small integers | `1 thread` | 14.9 ms ±7%, baseline | 11.9 ms ±5%, baseline | 15.8 ms ±5%, baseline |
+| calculate with small integers | `2 threads` | 15.8 ms ±12%, within noise | 13.3 ms ±10%, within noise | 10.9 ms ±18%, 1.45× faster |
+| calculate with small integers | `4 threads` | 15.8 ms ±7%, within noise | 15.2 ms ±12%, 1.27× slower | 8.01 ms ±10%, 1.97× faster |
+| build 40,000 dicts and lists | `1 thread` | 10.5 ms ±7%, baseline | 10.6 ms ±9%, baseline | 13.1 ms ±5%, baseline |
+| build 40,000 dicts and lists | `2 threads` | 8.09 ms ±9%, 1.30× faster | 7.99 ms ±7%, 1.33× faster | 12.2 ms ±6%, within noise |
+| build 40,000 dicts and lists | `4 threads` | 8.03 ms ±9%, 1.31× faster | 7.89 ms ±7%, 1.34× faster | 10.6 ms ±6%, 1.23× faster |
+| build 40,000 dicts and lists | `1 thread, gc.disable()` | 6.03 ms ±6%, 1.75× faster | 5.88 ms ±6%, 1.80× faster | 4.47 ms ±5%, 2.92× faster |
+| build 40,000 dicts and lists | `4 threads, gc.disable()` | 5.5 ms ±8%, 1.92× faster | 4.85 ms ±12%, 2.18× faster | 2.37 ms ±12%, 5.50× faster |
 
 The machine has four virtual CPUs, so this says nothing about more than four threads.
 
