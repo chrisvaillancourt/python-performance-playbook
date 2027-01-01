@@ -61,15 +61,21 @@ STANDARD = Service(24 * HOUR, timedelta(minutes=90), 0.5, 2)
 SERVICES = (STANDARD, EXPRESS)  # by the truth of "express"
 
 
-class Order(namedtuple("Order", "id time customer place service lines")):
+class Order(
+    namedtuple("Order", "id time customer place service lines plan", defaults=(None,))
+):
     """An order, with the units of each product in `lines`.
 
-    The attributes below aren't part of the tuple, because they don't describe the order itself.
+    The plan holds the time in microseconds and the route, or None as long as they aren't computed.
+    It follows from the other fields, so two orders are equal without it.
     """
 
-    # The time in microseconds, and the route: from read_events, or made when the order is handled
-    plan: tuple[int, Route] | None = None
     held: dict[str, int]  # units reserved, set when the order starts to wait
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Order) and self[:-1] == other[:-1]
+
+    __hash__ = None
 
 
 StockChange = namedtuple("StockChange", "time kind warehouse sku quantity")
@@ -153,18 +159,17 @@ class Simulation:
             self.order_ids.add(event.id)
             if event.plan is None:
                 route = find_route(event.place, [w.place for w in self.warehouse_list])
-                event.plan = to_microseconds(time), route
+                event = event._replace(plan=(to_microseconds(time), route))
             if not self.ship_from_best(event, time, event.plan[0]):
                 self.reserve(event)
 
     def ship_from_best(self, order: Order, now: datetime, now_us: int) -> bool:
         """Ship the order if any warehouse has all of it, and return whether one had."""
-        _, _, _, _, (_, _, km_per_backlog_minute, units_left), lines = order
+        _, _, _, _, (_, _, km_per_backlog_minute, units_left), lines, (_, route) = order
         needs = lines.items()
         warehouses = self.warehouse_list
         best, best_cost, best_distance = None, inf, inf
-        distances, ranking = order.plan[1]
-        for distance, position in zip(distances, ranking):
+        for distance, position in zip(*route):
             # The others are farther, and a backlog only adds to the cost.
             if distance > best_cost + ROUNDING_MARGIN:
                 break
@@ -405,10 +410,8 @@ def build_events(part: tuple) -> list[Event]:
     if order_columns:
         ids, customers, places, express, lines, plans = order_columns
         services = map(SERVICES.__getitem__, express)
-        rows = zip(ids, times, customers, places, services, lines)
+        rows = zip(ids, times, customers, places, services, lines, plans)
         events = list(map(tuple.__new__, repeat(Order), rows))
-        for order, plan in zip(events, plans):
-            order.plan = plan
     if change_columns:
         rows = zip(times[len(events) :], *change_columns)
         events += map(tuple.__new__, repeat(StockChange), rows)
@@ -497,7 +500,8 @@ def read_warehouses(folder: str) -> dict[str, Warehouse]:
                 quantity = row[column["quantity"]]
                 warehouse = warehouses.get(row[column["warehouse"]])
                 if warehouse is not None and quantity.isdecimal():
-                    warehouse.stock[intern_text(row[column["sku"]])] += int(quantity)
+                    sku, stock = sys.intern(row[column["sku"]]), warehouse.stock
+                    stock[sku] = stock.get(sku, 0) + int(quantity)
     return warehouses
 
 

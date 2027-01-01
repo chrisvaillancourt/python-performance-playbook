@@ -11,3 +11,4 @@ Times are the median of 10 runs of the whole program, with `uv run`. The origina
 | Parts of 400 kB in place of 700 kB | The first events arrive earlier | 0.315 | 0.299 | yes; 250 kB took 0.299 too |
 | `PYTHON_JIT=1` once more | The simulation is now the longest part | 0.301 | 0.298 | no: noise |
 | `round` of the cost only for close calls, units moved counted in the warehouse instead of over all movements | `round(x, 3)` goes through a decimal text; the report read 110,000 movements twice | 0.318 (the machine was slower) | 0.289 | yes |
+| The plan of an order is a field of its named tuple, not an attribute; stock read with `get` | 50,000 attribute dictionaries less | 0.289 | 0.272 | yes |
