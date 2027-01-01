@@ -139,30 +139,25 @@ class Index:
         self.documents: list[Document] = []
         self.days: list[int] = []  # The date of each document as a day number, 0 if it has none
         self.lengths: list[int] = []
-        self.postings: dict[str, dict[int, int]] = defaultdict(dict)
+        self.frequencies: list[Counter[str]] = []  # How often each term is in each document
         self.document_counts: Counter[str] = Counter()  # In how many documents each term is
         self.text_terms: list[list[str | None]] = []  # Without the title, with None for stop words
         self.year_terms: dict[str, list[str | None]] = defaultdict(list)  # The same for each year
         # About the whole collection
         self.size = 0
         self.average_length = 0.0
-        self.collection_counts: dict[str, int] = {}  # Like document_counts
-        # Computed when they are needed
-        self.length_factors: list[float] = []
+        # For each term, what it adds to the BM25 score of the documents that contain it
         self.term_scores: dict[str, dict[int, float]] = {}
         self.folded_authors: dict[str, str] = {}
 
-    def add(self, document: Document, wanted: frozenset[str] | None) -> None:
-        """Add a document, with postings for the wanted terms only, or for all if that is None."""
-        number = len(self.documents)
-        text_terms = extract_all_terms(document.text.split(" "))
+    def add(self, document: Document, text_terms: list[str | None]) -> None:
+        """Add a document. The text_terms are the result of extract_all_terms for its text."""
         frequencies = Counter(text_terms)
         length = len(text_terms) - frequencies.pop(None, 0)
         title_terms = extract_terms(document.title)
         for term in title_terms:
             frequencies[term] += TITLE_WEIGHT
-        for term in frequencies if wanted is None else wanted.intersection(frequencies):
-            self.postings[term][number] = frequencies[term]
+        self.frequencies.append(frequencies)
         self.document_counts.update(frequencies.keys())
         self.documents.append(document)
         self.days.append(document.date.toordinal() if document.date else 0)
@@ -170,38 +165,34 @@ class Index:
         self.text_terms.append(text_terms)
         self.lengths.append(length + TITLE_WEIGHT * len(title_terms))
 
-    def describe_collection(self, team: Team, wanted: frozenset[str] | None) -> None:
-        """Set the fields about the collection, which the scores depend on."""
+    def compute_scores(self, team: Team, wanted: frozenset[str] | None) -> None:
+        """Set the fields about the collection, and the scores of the wanted terms or of all."""
         counts = self.document_counts
-        if wanted is not None:
-            counts = {term: counts[term] for term in self.postings}
+        if wanted is None:
+            wanted = frozenset(counts)
 
         def merge(parts):
-            size = sum(part[0] for part in parts)
-            length = sum(part[1] for part in parts)
+            size = sum([part[0] for part in parts])
+            length = sum([part[1] for part in parts])
             return size, length / size if size else 0.0, add_counts([part[2] for part in parts])
 
-        self.size, self.average_length, self.collection_counts = team.combine(
-            (len(self.documents), sum(self.lengths), dict(counts)), merge
+        own_counts = {term: counts[term] for term in wanted.intersection(counts)}
+        self.size, self.average_length, collection_counts = team.combine(
+            (len(self.documents), sum(self.lengths), own_counts), merge
         )
-        if self.documents:
-            average = self.average_length or 1.0  # It is 0 if there are only stop words.
-            self.length_factors = [
-                K1 * (1 - B + B * length / average) for length in self.lengths
-            ]
-
-    def score_term(self, term: str) -> dict[int, float]:
-        """Return what a term adds to the BM25 score of each document that contains it."""
-        scores = self.term_scores.get(term)
-        if scores is None:
-            found = self.collection_counts.get(term, 0)
-            rarity = math.log(1 + (self.size - found + 0.5) / (found + 0.5))
-            factors = self.length_factors
-            scores = self.term_scores[term] = {
-                number: rarity * frequency * (K1 + 1) / (frequency + factors[number])
-                for number, frequency in self.postings.get(term, {}).items()
-            }
-        return scores
+        rarities = {
+            term: math.log(1 + (self.size - found + 0.5) / (found + 0.5))
+            for term, found in collection_counts.items()
+        }
+        scores = self.term_scores = {term: {} for term in collection_counts}
+        average = self.average_length or 1.0  # It is 0 if there are only stop words.
+        for number, frequencies in enumerate(self.frequencies):
+            length_factor = K1 * (1 - B + B * self.lengths[number] / average)
+            for term in wanted.intersection(frequencies):
+                frequency = frequencies[term]
+                scores[term][number] = (
+                    rarities[term] * frequency * (K1 + 1) / (frequency + length_factor)
+                )
 
     def fold_author(self, number: int) -> str:
         author = self.documents[number].author
@@ -271,9 +262,14 @@ class TokenTerms(dict):
         self.irregular: set[str] = set()
 
     def __missing__(self, token: str) -> str | tuple[str | None, ...] | None:
-        word = token if token.isalnum() else token.strip(".,!?")
+        word = token.strip(".,!?")
         if word.isalnum():
-            term = to_term(word)
+            # Many tokens differ only in case and punctuation, which doesn't change the term.
+            word = word.casefold()
+            if word in WORD_TERMS:
+                term = WORD_TERMS[word]
+            else:
+                term = WORD_TERMS[word] = to_term(word)
         else:
             terms = tuple([to_term(token[start:end]) for start, end in find_words(token)])
             if len(terms) == 1:
@@ -286,6 +282,7 @@ class TokenTerms(dict):
 
 
 TOKEN_TERMS = TokenTerms()
+WORD_TERMS: dict[str, str | None] = {}  # The results of to_term for words in lower case
 
 
 def has_irregular(tokens: list[str]) -> bool:
@@ -319,13 +316,21 @@ def parse_date(value: object) -> date | None:
         return None
 
 
-def parse_document(record: dict) -> Document | None:
+def parse_document(record: dict, tokens: list[str] | None = None) -> Document | None:
+    """Return the document in a record, or None if it is malformed.
+
+    The words of its text are added to tokens, if that is given, to save splitting it again.
+    """
+    text = record.get("text")
+    text_tokens = unicodedata.normalize("NFC", text).split() if isinstance(text, str) else []
+    if tokens is not None:
+        tokens += text_tokens
     document = Document(
         id=clean(record.get("id")),
         title=clean(record.get("title")),
         author=clean(record.get("author")),
         date=parse_date(record.get("date")),
-        text=clean(record.get("text")),
+        text=" ".join(text_tokens),
     )
     return document if document.id and document.text else None
 
@@ -431,19 +436,29 @@ def build_index(
 ) -> tuple[Index, Counter[str]]:
     """Index the documents of a folder and count the records that were left out.
 
-    In a team, both are about the part of this process. See Index.add for the wanted terms.
+    In a team, both are about the part of this process. Only the wanted terms can be searched then, or all if that is None.
     """
     team = team or Team()
-    parsed = [parse_document(record) for record in read_part(list_documents(folder), team)]
-    documents = [document for document in parsed if document is not None]
+    documents = []
+    text_terms = []
+    malformed = 0
+    for record in read_part(list_documents(folder), team):
+        tokens: list[str] = []
+        document = parse_document(record, tokens)
+        if document is None:
+            malformed += 1
+        else:
+            documents.append(document)
+            # Done here, so that the tokens don't stay in memory.
+            text_terms.append(extract_all_terms(tokens))
     duplicates = team.combine([document.id for document in documents], find_duplicates)
     repeated = frozenset(duplicates[team.number])
     index = Index()
-    for number, document in enumerate(documents):
+    for number, (document, terms) in enumerate(zip(documents, text_terms, strict=True)):
         if number not in repeated:
-            index.add(document, wanted)
-    index.describe_collection(team, wanted)
-    left_out = Counter(malformed=len(parsed) - len(documents), duplicate=len(repeated))
+            index.add(document, terms)
+    index.compute_scores(team, wanted)
+    left_out = Counter(malformed=malformed, duplicate=len(repeated))
     return index, left_out
 
 
@@ -451,7 +466,7 @@ def match_documents(index: Index, query: Query) -> dict[int, float]:
     """Return the BM25 scores of the documents that have one of the terms and pass the filters."""
     scores: dict[int, float] = {}
     for term in query.terms:
-        added = index.score_term(term)
+        added = index.term_scores.get(term, {})
         if scores:
             both = scores.keys() & added.keys()
             sums = map(add, map(scores.__getitem__, both), map(added.__getitem__, both))
@@ -469,6 +484,14 @@ def match_documents(index: Index, query: Query) -> dict[int, float]:
     return scores
 
 
+def find_nth_highest(values, n: int):
+    """Return the nth highest of at least n values that aren't negative."""
+    # Sorting only the values near the highest one is usually enough, and faster.
+    near = max(values) * 0.6
+    high = [value for value in values if value >= near]
+    return sorted(high if len(high) >= n else values, reverse=True)[n - 1]
+
+
 def search(
     index: Index, query: Query, limit: int | None = None, scores: dict[int, float] | None = None
 ) -> list[tuple[Document, float]]:
@@ -481,7 +504,7 @@ def search(
     matches = scores.items()
     if limit is not None and len(scores) > limit:
         # Leave out what can't be among the best, also when rounding makes scores equal.
-        least = sorted(scores.values(), reverse=True)[limit - 1] - 2e-6
+        least = find_nth_highest(scores.values(), limit) - 2e-6
         matches = [match for match in matches if match[1] >= least]
     documents, days = index.documents, index.days
     ranked = sorted(
@@ -588,8 +611,8 @@ class TopCounts:
     def highest(self) -> dict[str, dict[str, int]]:
         highest = {}
         for name, table in self.tables.items():
-            counts = sorted(table.values(), reverse=True)[: self.limits[name]]
-            least = counts[-1] if counts else 0
+            limit = self.limits[name]
+            least = find_nth_highest(table.values(), limit) if len(table) >= limit else 0
             highest[name] = {key: count for key, count in table.items() if count >= least}
         return highest
 
