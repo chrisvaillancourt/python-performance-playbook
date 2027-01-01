@@ -5,3 +5,6 @@ Times are the median of the whole program on data/, started with `uv run`. The o
 - Rewrote the program in one step: 4 forked processes parse the events and rank the warehouses by distance, results come back with marshal; nearest-first search that stops early and rounds only near ties; waiting orders indexed by product; light classes instead of dataclasses; no slow imports; no garbage collection; exit without cleanup. 1.98 s -> 0.53 s, kept.
 - Ranked warehouses with precomputed radians and cosines and flat tuples (fewer objects to send), cached timedeltas: less work for each place. 0.53 s -> 0.50 s, kept.
 - Tried the JIT (PYTHON_JIT=1): replay 217 ms -> 217 ms, no gain, not kept.
+- Replay counts in integer microseconds instead of datetimes, and ranks far warehouses only on demand: 0.50 s -> 0.50 s, kept because the median and the delays get cheaper.
+- Free units in one list per product over all warehouses, interned product names: 0.50 s -> 0.47 s, kept.
+- Free-threaded 3.15t with 4 threads instead of processes (no marshal): 0.47 s -> 0.49 s, replay 30 % slower and parsing scales badly, not kept.
