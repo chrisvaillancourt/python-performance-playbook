@@ -11,3 +11,7 @@ Times are medians of 30 runs of the whole program on data/, started with Python 
 - The terms of all different chunks are found in bulk after reading the texts, with `lower` and `rstrip` on all of them. 112 ms -> 112 ms, but the stage became shorter on its own. Kept.
 - The cutoff for the best five comes from the scores of the rarest term instead of from sorting all scores. 112 ms -> 111 ms. Kept. (Working it out for every term beforehand: 115 ms, not kept.)
 - `posix` instead of `os`, which needn't be imported then, and terms sent as one string. 111 ms -> 110 ms. Kept.
+- Leaving out documents that contain only terms with low scores (as in MaxScore). 111 ms -> 120 ms, as most queries have several terms of similar weight. Not kept.
+- Filters compare dates as numbers; the larger one of the first two terms is copied; the search for an excerpt ends at a window with all matches. 111 ms -> 110 ms. Kept.
+- Leaving the occurrences of a term in one list per chunk instead of joining them. 111 ms -> 113 ms. Not kept.
+- Options `-X no_debug_ranges` and `-OO`: no difference. Not kept.

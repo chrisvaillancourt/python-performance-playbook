@@ -181,6 +181,7 @@ class Index:
         self.occurrences: dict[str, list[int]] = {}
         self.text_counts: dict[str, int] = {}
         self.years: list[str] = []
+        self.days: list[int] = []  # The dates as ordinal numbers, which start at 1, or else 0.
         self.year_totals: dict[str, int] = {}
         self.numbers_by_author: dict[str, list[int]] = {}  # By exact spelling.
         self.authors_by_fold: dict[str, list[str]] = {}
@@ -199,6 +200,7 @@ class Index:
         self.documents.append(document)
         self.lengths.append(len(chunks))  # `complete` corrects this.
         self.years.append(str(document.date.year) if document.date else "no date")
+        self.days.append(document.date.toordinal() if document.date else 0)
         if document.author in self.numbers_by_author:
             self.numbers_by_author[document.author].append(number)
         else:
@@ -520,9 +522,13 @@ def score_documents(index: Index, terms: list[str]) -> dict[int, float]:
         index.prepare(missing)
     if not terms:
         return {}
-    scores = index.term_scores[terms[0]].copy()
-    for term in terms[1:]:
-        for number, score in index.term_scores[term].items():
+    parts = [index.term_scores[term] for term in terms]
+    # Copying is faster than adding, so the larger one of the first two is copied. Any other change
+    # of the order could change the last digit of a sum.
+    parts[:2] = sorted(parts[:2], key=len, reverse=True)
+    scores = parts[0].copy()
+    for part in parts[1:]:
+        for number, score in part.items():
             if number in scores:
                 scores[number] += score
             else:
@@ -539,12 +545,13 @@ def apply_filters(index: Index, query: Query, scores: dict[int, float]) -> dict[
             if number in scores
         }
     if query.earliest or query.latest:
-        earliest, latest = query.earliest or date.min, query.latest or date.max
-        documents = index.documents
+        earliest = (query.earliest or date.min).toordinal()
+        latest = (query.latest or date.max).toordinal()
+        days = index.days
         scores = {
             number: score
             for number, score in scores.items()
-            if (day := documents[number].date) and earliest <= day <= latest
+            if earliest <= days[number] <= latest
         }
     return scores
 
@@ -591,6 +598,8 @@ def find_best_window(terms: list[str | None], wanted: set[str]) -> int:
         quality = (len(set(found)), len(found))
         if quality > best_quality:
             best_start, best_quality = start, quality
+            if len(found) == len(positions):
+                break  # No other window can have more.
     return best_start
 
 
