@@ -1,10 +1,10 @@
 # Don't expect much from a dispatch dict with a few branches
 
-Replacing an `if`/`elif` chain with a dict of functions is common advice. With six names, it was @@ratio: six names, each with its own code, the dict of functions@@ than code written into the branches, because every name now costs a function call. With thirty names it was @@ratio: thirty names, each with its own code@@, and @@the same with the JIT@@ with the JIT.
+Replacing an `if`/`elif` chain with a dict of functions is common advice. With six names, it was 1.13× slower than code written into the branches, and 1.55× slower with the JIT, because every name now costs a function call. With thirty names it was 2.17× faster, but only 1.11× with the JIT.
 
-A dict that only looks up a value is the better case: @@ratio: six names, mixed, TABLE[name]@@ for an even mix of six names and @@ratio: thirty names, TABLE[name]@@ for thirty. If the first branch matched every time, it was @@ratio: six names, always the first, TABLE[name]@@.
+A dict that only looks up a value is the better case. It was 1.34× faster for an even mix of six names and 3.68× for thirty. With the JIT, six names were level and thirty 2.71× faster. If the first branch matched every time, the dict was a little slower, 1.28× with the JIT.
 
-`match` doesn't help. On strings and numbers it runs the same tests in the same order as `if`/`elif`, and took @@ratio: six names, mixed, match@@ here.
+`match` doesn't help. On strings and numbers it runs the same tests in the same order as `if`/`elif`. It took 1.14× as long here, and was level with the JIT.
 
 ```python
 # Values: look them up. TABLE.get(name, default) is a little slower than TABLE[name]
@@ -22,7 +22,7 @@ HANDLERS = {"create": create, "read": read, "update": update}
 HANDLERS[command](request)
 ```
 
-Each branch that fails costs about @@time: six names, if / elif, (always the last − always the first) / 5 / 1,000@@. The dict costs the same for any number of names. Names that come from a file or a request are new strings, and the dict has to hash each of them first. That changed its result for six names to @@ratio: six names, cut out of a line, TABLE[name]@@.
+Each branch that fails costs about 5 ns. The dict costs the same for any number of names. Names that come from a file or a request are new strings, and the dict has to hash each of them first. That made the dict and the branches about level for six names.
 
 ## Use it when
 

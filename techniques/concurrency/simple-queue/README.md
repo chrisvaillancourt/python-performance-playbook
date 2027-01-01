@@ -1,6 +1,6 @@
 # Use `SimpleQueue` to pass items between threads
 
-`queue.Queue` is written in Python and takes a lock and notifies a condition for every item. `queue.SimpleQueue` is written in C. It moved 10,000 items between two threads @@ratio: 10,000 items, "queue.SimpleQueue"@@ faster, in a test where the next item was nearly always there. When each thread waited for the other after every item, it was @@ratio or "within noise": questions and answers, "queue.SimpleQueue"@@, because waking a thread takes longer than either queue.
+`queue.Queue` is written in Python and takes a lock and notifies a condition for every item. `queue.SimpleQueue` is written in C. It moved 10,000 items between two threads 8.38× faster, in a test where the next item was nearly always there. When each thread waited for the other after every item, waking the threads took most of the time. Then `SimpleQueue` was 1.31× faster on the default build, and 2.37× slower on the free-threaded one.
 
 ```python
 from queue import SimpleQueue
@@ -10,7 +10,7 @@ jobs.put(job)
 job = jobs.get()  # waits; get(timeout=5) and get_nowait() work too
 ```
 
-Batches help too, and they keep `maxsize`. With 100 items in each `put`, `queue.Queue` was @@ratio: 10,000 items, "queue.Queue, 100 items in each put"@@ faster than with single items.
+Batches help even more, and they keep `maxsize`. With 100 items in each `put`, `queue.Queue` was 10.37× faster than with single items, and 24.32× on the free-threaded build.
 
 ## Use it when
 
@@ -19,7 +19,7 @@ Batches help too, and they keep `maxsize`. With 100 items in each `put`, `queue.
 ## Don't use it when
 
 - You need `maxsize`, `join()`, `task_done()` or `shutdown()`. `SimpleQueue` has none of them. Without a limit, a producer that is faster than its consumer fills the memory. Put batches into a `queue.Queue` instead.
-- Items are few or slow to process, or the consumer usually waits for the next one. The difference is about @@time per item, default: 10,000 items, ("queue.Queue" − "queue.SimpleQueue") / 10,000@@, or @@the same, FT@@ on the free-threaded build.
+- Items are few or slow to process, or the consumer usually waits for the next one. The difference is about half a microsecond for each item, or two on the free-threaded build.
 - Only one thread is involved. Use [a `deque`](../../collections/queues/README.md).
 - Both ends are coroutines. That is what `asyncio.Queue` is for.
 

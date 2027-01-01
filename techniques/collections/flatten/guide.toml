@@ -12,6 +12,6 @@ order = 110
 cells = [
     "Flatten a list of lists",
     "[`[*xs for xs in lists]`](README.md) (3.15)",
-    "@@ratio: 1,000 lists of 3 / [*xs for xs in lists]@@ for lists of 3, @@ratio: 100 lists of 100 / [*xs for xs in lists]@@ for lists of 100",
+    "1.88× for lists of 3 (FT: level), 6.06× for lists of 100",
     "You change the items on the way, or only loop over them once: nest two loops",
 ]

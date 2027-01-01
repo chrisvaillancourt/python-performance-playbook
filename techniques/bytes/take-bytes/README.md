@@ -1,6 +1,6 @@
 # Take bytes out of a `bytearray` without copying
 
-`bytearray.take_bytes()`, new in 3.15, returns a buffer's contents as `bytes` and leaves the buffer empty. It replaces `bytes(buffer)` followed by `buffer.clear()`, which copies everything first. For a 1 MiB buffer, filling it and handing it off was @@ratio: take_bytes against bytes(buffer), 1 MiB@@ on a cloud VM, and 1.70× faster on an Apple M3 Max, both on the default build. For 64 KiB it was @@ratio: take_bytes against bytes(buffer), 64 KiB@@, and for 4 KiB @@ratio: take_bytes against bytes(buffer), 4 KiB@@.
+`bytearray.take_bytes()`, new in 3.15, returns a buffer's contents as `bytes` and leaves the buffer empty. It replaces `bytes(buffer)` followed by `buffer.clear()`, which copies everything first. For a 1 MiB buffer, filling it and handing it off was 9.42× faster on a cloud VM, and 1.70× faster on an Apple M3 Max, both on the default build. For 64 KiB it was 1.86× faster, and for 4 KiB 1.10×.
 
 ```python
 # Before
@@ -22,8 +22,8 @@ line = buffer.take_bytes(buffer.find(b"\n") + 1)
 ## Don't use it when
 
 - You still need the buffer's contents afterward. `take_bytes()` removes what it returns.
-- You only collect chunks and join them. For 1 MiB, a list and `b"".join(chunks)` was the fastest variant on every build, and it works on older versions of Python.
-- The code must run on 3.14, which doesn't have the method. If you can fill an `io.BytesIO` instead, its `getvalue()` doesn't copy there either.
+- You only collect chunks and join them. A list and `b"".join(chunks)` was the fastest variant for every size and on every build, and it works on older versions of Python.
+- The code must run on 3.14, which doesn't have the method. If you can fill an `io.BytesIO` instead, its `getvalue()` doesn't copy there either. On 3.15 it was as fast as `take_bytes()`.
 
 ## Results
 

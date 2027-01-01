@@ -1,6 +1,6 @@
 # Use threads for CPU work on the free-threaded build
 
-On the free-threaded build, four threads finished a pure Python job @@ratio, FT: calculate, "4 threads"@@ faster than one, and two threads @@ratio, FT: calculate, "2 threads"@@. Against one thread on the default build, which is faster, four threads still won by @@calculate: default time of "1 thread" / FT time of "4 threads"@@. On the default build threads didn't help at all, because only one of them can run Python at a time.
+On the free-threaded build, four threads finished a pure Python job 2 to 2.4× faster than one, and two threads about 1.5×. That depends on how busy the shared machine is: an earlier run reached 3.38× with four. Against one thread on the default build, which is a little faster, four threads won by about 2×. On the default build they didn't help with this job, because only one of them can run Python at a time.
 
 ```sh
 uv run -p 3.15t app.py                                      # free-threaded build
@@ -14,7 +14,7 @@ with ThreadPoolExecutor(os.process_cpu_count()) as pool:  # no pickling, no copi
 
 Pass the number of threads. The default is four more than there are CPUs, and never more than 32.
 
-The garbage collector [stops all threads](https://peps.python.org/pep-0703/#stop-the-world) while it looks for garbage. Building dicts and lists was @@ratio, FT: build, "4 threads"@@ faster with four threads, and @@build, FT: "1 thread, gc.disable()" / "4 threads, gc.disable()"@@ with the collector [paused](../../interpreter/pause-gc/README.md).
+The garbage collector [stops all threads](https://peps.python.org/pep-0703/#stop-the-world) while it looks for garbage, so threads help less with code that creates many containers. Building dicts and lists was only 1.23× faster with four threads. [Pausing the collector](../../interpreter/pause-gc/README.md) did more: one thread became 2.92× faster, and four threads 5.5 to 6.5×.
 
 One thread on this build is slower than on the default build. See [choosing a build](../../interpreter/choose-a-build/README.md) for how much. The threads must also leave each other's data alone. See [shared state](../shared-state/README.md).
 

@@ -12,6 +12,6 @@ order = 20
 cells = [
     "Call a tiny function millions of times",
     "[Pass a batch, or write it out](README.md)",
-    "@@ratio: pass the whole batch@@ and @@ratio: same code in the loop, default@@",
+    "1.69× for a batch, 1.52× written out",
     "The function does real work",
 ]

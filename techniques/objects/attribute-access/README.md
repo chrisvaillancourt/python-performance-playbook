@@ -1,8 +1,8 @@
 # Use plain attributes on hot paths, not properties
 
-A property is a function call each time. Reading through `@property` took @@ratio: read, @property, default@@ as long as reading a plain attribute on the default build and @@ratio: read, @property, JIT@@ as long with the JIT. Writing through a property setter took @@ratio: write, @property@@ as long. `__getattr__` was the most expensive way to read (@@ratio: read, __getattr__@@).
+A property is a function call each time. Reading through `@property` took 1.79× as long as reading a plain attribute on the default build and 2.37× as long with the JIT. Writing through a property setter took 4.63× as long. `__getattr__` was the most expensive way to read (4.57×).
 
-`functools.cached_property` saves the computation, not the access. Later reads still took @@ratio: read, @cached_property, computed before@@ as long as a plain attribute. It stores the value in the `__dict__` of the object, and the interpreter's fast path for attributes ends once that dict exists. `vars(obj)` and `obj.__dict__` create it too: after that, every attribute of the object took @@ratio: read, plain attribute, after vars(obj)@@ as long to read.
+`functools.cached_property` saves the computation, not the access. Later reads still took 1.69× as long as a plain attribute. It stores the value in the `__dict__` of the object, and the interpreter's fast path for attributes ends once that dict exists. `vars(obj)` and `obj.__dict__` create it too: after that, a plain attribute of the object took 1.59× as long to read.
 
 `__slots__` didn't make reading faster on the default build. Use it for [memory](../construction/README.md), not for access speed.
 
@@ -24,7 +24,7 @@ You can start with a plain attribute and turn it into a property later without c
 ## Don't use it when
 
 - The property checks or computes something that callers rely on. Read it once before the loop and keep the value in a local name.
-- The access isn't in a hot loop. The difference is about @@time: read, (@property − plain attribute) / 1,000@@ for each read.
+- The access isn't in a hot loop. The difference is about 8 ns for each read.
 
 ## Results
 

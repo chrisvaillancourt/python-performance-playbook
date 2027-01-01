@@ -12,7 +12,7 @@ order = 20
 cells = [
     "Read a float, string or large integer that was made at run time from a shared list, dict, object or global",
     "[Copy it to a local variable before the loop](README.md), or give each thread its own",
-    "FT: four threads were @@ratio: add a global float, 4 threads@@ slower than one, and @@ratio: add a global float, copied to a local first@@ faster with a local copy",
+    "FT: four threads were about 5.4× slower than one, and 2.2 to 2.4× faster with a local copy",
     "It is a constant in the source code, or an integer up to 1,024",
 ]
 
@@ -22,7 +22,7 @@ order = 30
 cells = [
     "Let threads look up strings in one dict or set",
     "[Intern its keys with `sys.intern`](README.md), or use a local `frozenset`",
-    "FT: @@ratio: look up a name in a dict, 4 threads@@ slower than one thread, and @@ratio: look up a name in a dict, keys interned@@ faster with interned keys",
+    "FT: 3.0 to 3.3× slower than one thread, and 2.6 to 2.9× faster with interned keys",
     "The values are floats or strings made at run time: then let each thread build the dict itself, for example parse the file again. A copy, even `deepcopy`, still shares them. Interned strings are never freed on FT",
 ]
 
@@ -32,6 +32,6 @@ order = 40
 cells = [
     "Keep handlers in a shared dict",
     "[`if name == ...`, or a tuple of functions](README.md)",
-    "FT: @@ratio: call a handler, 4 threads, HANDLERS[name](x)@@ slower than one thread with a dict, @@ratio: call a handler, a tuple of functions@@ faster with the tuple",
+    "FT: 3.5 to 3.8× slower than one thread with a dict, about 3.6× faster with the tuple",
     "There are many names: then number them and use the tuple, which works only for functions at the top level of a module",
 ]

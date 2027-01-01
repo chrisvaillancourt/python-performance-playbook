@@ -2,11 +2,11 @@
 
 The standard library has fast versions of common calculations:
 
-- `math.sumprod(xs, ys)` (3.12) was @@ratio: dot product, math.sumprod@@ faster than a loop for two lists of 1,000 floats, and @@ratio: prices × quantities, math.sumprod@@ for floats times integers. It also rounds more accurately. `sum(map(operator.mul, xs, ys))` was @@ratio: dot product, sum(map(operator.mul, xs, ys))@@ faster than the loop.
-- `x.bit_count()` (3.10) was @@ratio: count set bits, x.bit_count()@@ faster than `bin(x).count("1")`.
-- `pow(a, b, m)` keeps the numbers small, where `a**b % m` computes the huge power first. So the result depends on the exponent: @@ratio: power, exponent 50, pow(a, b, m)@@ at 50, @@ratio: power, exponent 6,789, pow(a, b, m)@@ at 6,789.
+- `math.sumprod(xs, ys)` (3.12) was 2.9 to 3.3× faster than a loop for two lists of 1,000 floats, and 2.9 to 3.4× for floats times integers. It also rounds more accurately. `sum(map(operator.mul, xs, ys))` was 1.6 to 1.7× faster than the loop.
+- `x.bit_count()` (3.10) was 4.6 to 4.9× faster than `bin(x).count("1")`.
+- `pow(a, b, m)` keeps the numbers small, where `a**b % m` computes the huge power first. So the gain depends on the exponent: 1.2 to 1.4× at 50, and about 450× at 6,789.
 
-`math.dist(a, b)` is short, but hardly a speedup against `math.sqrt(dx * dx + dy * dy + dz * dz)`: @@ratio: distance, points are tuples, math.dist@@ if the points are tuples already, and @@ratio: distance, points are objects, math.dist@@ if you have to make the tuples first.
+`math.dist(a, b)` is short, but hardly a speedup against `math.sqrt(dx * dx + dy * dy + dz * dz)`: 1.2 to 1.3× if the points are tuples already, and no clear difference if you have to make the tuples first.
 
 ```python
 from math import sumprod
@@ -21,7 +21,7 @@ remainder = pow(base, exponent, modulus)
 
 ## Don't use it when
 
-- You only square: `pow(a, 2, m)` was @@ratio: square with a modulus, pow(a, 2, m)@@ than `a * a % m`.
+- You only square: `pow(a, 2, m)` was 1.2 to 1.5× slower than `a * a % m`.
 - The numbers are neither `int` nor `float`, such as `Decimal`. `sumprod` then falls back to a slower path.
 - You have many arrays of thousands of numbers. Use [NumPy](../numpy/README.md).
 

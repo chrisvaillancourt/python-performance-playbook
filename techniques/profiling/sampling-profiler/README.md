@@ -1,8 +1,8 @@
 # Profile with `profiling.sampling`
 
-Python 3.15 comes with a sampling profiler that looks at the program from outside, 1,000 times a second by default. The program ran at close to its normal speed under it (@@time: a CPU for the profiler, sampling, 1 kHz@@ against @@time: a CPU for the profiler, no profiler@@ without a profiler). `profiling.tracing`, the new name of `cProfile`, made it @@ratio: a CPU for the profiler, profiling.tracing@@ slower.
+Python 3.15 comes with a sampling profiler that looks at the program from outside, 1,000 times a second by default. The program ran at its normal speed under it (129 ms, and 130 ms without a profiler). `profiling.tracing`, the new name of `cProfile`, made it 2.46× slower.
 
-Tracing also distorts the picture, because it adds a cost to every call. In the program of this benchmark, tracing gave the function with the hot loop @@shares.py: tracing@@ of the time, where sampling gave it @@shares.py: sampling, 10 kHz@@.
+Tracing also distorts the picture, because it adds a cost to every call. In the program of this benchmark, tracing gave the function with the hot loop 11% of the time, where sampling gave it about 23%.
 
 ```sh
 python -m profiling.sampling run -a app.py                   # table in the terminal
@@ -24,7 +24,7 @@ python -m profiling.sampling dump -a 12345                   # where is it right
 ## Don't use it when
 
 - You need exact call counts. That is what `profiling.tracing` does.
-- The program runs for a fraction of a second. There are too few samples. Run it in a loop, or raise the rate with `-r 10khz`. Keep the default rate if the program and the profiler share one CPU, as in a small container: there, 10 kHz made the program @@ratio: one CPU for both, sampling, 10 kHz@@ slower.
+- The program runs for a fraction of a second. There are too few samples. Run it in a loop, or raise the rate with `-r 10khz`. Keep the default rate if the program and the profiler share one CPU, as in a small container: there, the program took twice as long with 10 kHz.
 - You can't get permission. Reading another process needs root or `CAP_SYS_PTRACE` on most Linux systems, and root on macOS.
 
 ## Results

@@ -1,8 +1,8 @@
 # Don't copy globals into locals
 
-Copying a module global into a local variable before a loop no longer makes a difference worth having: @@ratio: scale = SCALE against x * SCALE@@ for a number and @@ratio: _len = len against len(x)@@ for a call to `len`.
+Copying a module global into a local variable before a loop no longer makes a difference worth having. For a number, the two were within noise. A local copy of `len` made a loop that does nothing else 1.13× faster, which is 2 ns for each call, and made no clear difference with the JIT.
 
-A function that is reached through its module, such as `math.sqrt`, is one more lookup on each pass. There the local copy was @@ratio: sqrt = math.sqrt against math.sqrt(x)@@. You get most of that without a copy in each function: `from math import sqrt` at the top of the module was @@ratio: from math import sqrt against math.sqrt(x)@@.
+A function that is reached through its module, such as `math.sqrt`, is one more lookup on each pass. There the local copy was 1.14× faster. You get the same without a copy in each function: `from math import sqrt` at the top of the module was 1.13× faster.
 
 ```python
 from math import sqrt
@@ -26,7 +26,7 @@ A global read used to be a dictionary lookup. The interpreter now remembers wher
 
 ## Don't use it when
 
-- Several threads read the global on the free-threaded build, and it is a float, a string or a large integer that was made at run time. Then the copy matters a lot: four threads were @@sharing-objects, ratio: add a global float, 4 threads@@ slower than one without it, and @@sharing-objects, ratio: add a global float, copied to a local first@@ faster with it. See [sharing objects](../../concurrency/sharing-objects/README.md).
+- Several threads read the global on the free-threaded build, and it is a float, a string or a large integer that was made at run time. Then the copy matters a lot: four threads were more than 5× slower than one without it, and more than 2× faster with it. See [sharing objects](../../concurrency/sharing-objects/README.md).
 - The local copy is there for correctness, for example because another thread may rebind the global halfway through.
 - The value comes from calling something, such as a property or `len(items)`. Moving a call out of a loop still saves the call.
 

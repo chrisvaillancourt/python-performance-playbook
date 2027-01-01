@@ -12,6 +12,6 @@ order = 100
 cells = [
     "Decode fixed-size records",
     "[`Struct.iter_unpack`](README.md)",
-    "@@ratio: iter_unpack against struct.unpack on slices, 5,000 records to tuples@@ against `struct.unpack` for each record",
-    "You only calculate with the values: `np.frombuffer` was @@ratio: NumPy against the iter_unpack loop, 100 records@@ for 100 records and @@ratio: NumPy against the iter_unpack loop, 5,000 records@@ for 5,000",
+    "1.6 to 2.0× against `struct.unpack` for each record",
+    "You only calculate with the values: `np.frombuffer` was about 4× faster for 100 records and about 60× for 5,000",
 ]

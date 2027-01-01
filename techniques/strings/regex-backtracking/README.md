@@ -1,8 +1,8 @@
 # Use possessive quantifiers where a pattern can blow up
 
-A pattern such as `(\w+\s?)+:` can split the same letters into groups in a huge number of ways. When the text doesn't match, the engine tries all of them. On only 18 letters the failed match took @@time: nested pattern, fails after 18 characters@@, and each extra letter doubles it. With possessive quantifiers it took @@time: possessive pattern, fails after 18 characters@@.
+A pattern such as `(\w+\s?)+:` can split the same letters into groups in a huge number of ways. When the text doesn't match, the engine tries all of them. On only 18 letters the failed match took 9.4 ms, and each extra letter doubles it. With possessive quantifiers it took less than 0.2 µs.
 
-That fixes a single attempt. But `search`, `findall` and `sub` start a new attempt at every character, so long texts stay slow: without a match, `search` took @@time: safe.search, 1,000 characters@@ for 1,000 characters and @@time: safe.search, 10,000 characters@@ for 10,000. Test text from users with `fullmatch` or `match`, or search it with the package `google-re2`, which never backtracks and took @@time: re2 search, 10,000 characters@@.
+That fixes a single attempt. But `search`, `findall` and `sub` start a new attempt at every character, so long texts stay slow: without a match, `search` took about 2 ms for 1,000 characters and about 0.2 s for 10,000. Test text from users with `fullmatch` or `match`, or search it with the package `google-re2`, which never backtracks and took 15 µs.
 
 ```python
 slow = re.compile(r"(?:\w+\s?)+:")
@@ -26,7 +26,7 @@ Possessive quantifiers came with Python 3.11.
 
 - The rest of the pattern needs a character that the quantifier takes. `\w++s` never matches `"cats"`, because `\w++` keeps the `s`.
 - You can write the pattern without nesting. Check that it accepts the same texts.
-- `google-re2`: the pattern has lookarounds or backreferences, or you use the free-threaded build, for which it has no wheel. Its `\w`, `\d` and `\s` match only ASCII. For all letters write `[\p{L}\p{N}_]`.
+- `google-re2`: the pattern has lookarounds or backreferences, or you use the free-threaded build, for which it has no wheel. On short texts it is slower: a match in 14 characters took 2.4 µs, and 0.25 µs with `re`. Its `\w`, `\d` and `\s` match only ASCII. For all letters write `[\p{L}\p{N}_]`.
 
 ## Results
 

@@ -1,10 +1,10 @@
 # Don't make an object for each row if you only need totals
 
-Adding up waiting times by user for 100,000 records was @@ratio: total by user, 100,000 records, added up while reading@@ faster in the loop that reads them than by first making an object for each record, grouping the objects, and then going through the groups. For 1,000 records it was @@ratio: total by user, 1,000 records, added up while reading@@.
+Adding up waiting times by user for 100,000 records was 5 to 10× faster on the default build in the loop that reads them than by first making an object for each record, grouping the objects, and then going through the groups. For 1,000 records it was 3.32× faster.
 
-The objects cost more the more of them there are. With 1,000 records, grouping them and adding up took @@time for one record: the steps, 1,000 records, group them and add up@@ for each record, and with 100,000 records @@time for one record: the steps, 100,000 records, group them and add up@@, with the same Python code. Making the objects went from @@time for one record: the steps, 1,000 records, make the objects@@ to @@time for one record: the steps, 100,000 records, make the objects@@. The garbage collector adds to that, because it looks through the objects again and again: without it, the slow version took @@time: total by user, 100,000 records, gc.disable()@@ in place of @@time: total by user, 100,000 records, an object for each@@.
+The objects cost more the more of them there are. With 1,000 records, grouping them and adding up took 52 ns for each record, and with 100,000 records 124 ns, with the same Python code. Making the objects took 64 and 75 ns. The garbage collector adds to that, because it looks through the objects again and again. Without it, the slow version took 26 ms in place of 40 ms on the default build. On the free-threaded build it made no clear difference.
 
-The likely reason is where the objects lie in memory. A loop over a million records took @@ratio: 1,000,000 records, shuffled@@ as long when the same records were visited in random order. For 100,000 records it was @@ratio: 100,000 records, shuffled@@. For 1,000 records, which fit into the processor's cache, the order made @@compare: 1,000 records, shuffled, or "next to no difference" if within noise@@.
+The likely reason is where the objects lie in memory. A loop over a million records took 3 to 7× as long when the same records were visited in random order. For 100,000 records it was 2.13×. For 1,000 records, which fit into the processor's cache, the order made next to no difference.
 
 ```python
 # An object for each request, spread over the memory, then visited again and again
@@ -56,6 +56,8 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | the steps, 100,000 records | `group them and add up` | 12.4 ms ±2%, 1.66× slower | 11.4 ms ±2%, 1.61× slower | 14.1 ms ±3%, 1.38× slower |
 | 1,000,000 records | `records in the order they were made` | 13 ms ±2%, baseline | 9.51 ms ±3%, baseline | 17.3 ms ±4%, baseline |
 | 1,000,000 records | `the same records, shuffled` | 40 ms ±16%, 3.08× slower | 28.7 ms ±5%, 3.02× slower | 58.1 ms ±22%, 3.37× slower |
+
+The table shows the lower end of the two ranges in the text. Earlier runs gave 7× to 9.6× for adding up while reading, and 6.91× for a million records in random order. Their timings varied more, so the machine was probably busier. How long the program waits for memory depends on what else uses it.
 
 The rows are ready-made tuples here. In a real program that parses text first, the gain is smaller: in the [case study](../../../case-studies/daily-report/README.md), the same step made the whole report 1.15× faster. "The steps" run without the garbage collector.
 

@@ -12,6 +12,6 @@ order = 200
 cells = [
     "Turn a dict into a cache key",
     "[`frozendict(d)`](README.md) (3.15)",
-    "@@ratio: look up a cached result / frozendict(d)@@, and @@ratio: look up a cached result / a frozendict you kept, the same object@@ if you keep it and use the same object again",
+    "2.0 to 2.4×, and about 20× if you keep it and use the same object again",
     "Values can't be hashed",
 ]

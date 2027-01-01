@@ -1,8 +1,8 @@
 # Stop hoisting `append` out of loops
 
-Copying a method to a local name before a loop (`append = items.append`) used to save an attribute lookup on every pass. For `list.append` it now makes the loop slower: @@ratio: append hoisted against out.append(x)@@ on the default build and @@ratio: append hoisted against out.append(x), JIT@@ with the JIT.
+Copying a method to a local name before a loop (`append = items.append`) used to save an attribute lookup on every pass. For `list.append` it now makes the loop slower: 1.22× on the default build and 1.42× with the JIT.
 
-For other methods it makes little difference. Hoisting made `set.add` @@ratio: add hoisted against seen.add(x)@@, `dict.get` @@ratio: get hoisted against lengths.get(x, 0)@@ and a method written in Python @@ratio: apply hoisted against scale.apply(x)@@.
+For other methods it makes little difference. On the default build, hoisting `dict.get` or a method written in Python changed the time by 5%, one for the better and one for the worse, and `set.add` stayed within noise. With the JIT, no method got faster.
 
 ```python
 # Leave it like this

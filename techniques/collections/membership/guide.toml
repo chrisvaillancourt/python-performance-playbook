@@ -12,7 +12,7 @@ order = 10
 cells = [
     "Test `x in items` more than once",
     "Build [a set](README.md) once",
-    "@@ratio: 10 strings / set@@ at 10 strings, @@ratio: 100 strings / set@@ at 100",
+    "4.38× at 10 strings, about 35× at 100",
     "You test one time only, or the items are a few enum members",
 ]
 
@@ -21,5 +21,5 @@ table = "Advice to drop"
 order = 90
 cells = [
     "A list beats a set for a handful of items",
-    "[Not for strings](README.md): with two, the set won or was level. For enum members it is true: the set was @@ratio: 2 enum members / set@@ slower",
+    "[Not for strings](README.md): with two, the set won or was level. For enum members it is true: the set was 1.9 to 2.6× slower",
 ]

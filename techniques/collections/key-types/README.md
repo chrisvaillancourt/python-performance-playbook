@@ -1,10 +1,10 @@
 # Use tuples as dict keys in hot code
 
-Making a key of two parts and looking it up took @@time for one: make a key, look it up, tuple@@ with a tuple. With a frozen dataclass it was @@ratio: make a key, look it up, dataclass@@ slower, and with a `NamedTuple` @@ratio: make a key, look it up, NamedTuple@@. The dataclass runs Python code to create the key, to hash it and to compare it. A `NamedTuple` only takes longer to create, and then behaves like a tuple.
+Making a key of two parts and looking it up took 63 ns with a tuple. With a frozen dataclass it was 4.76× slower, and with a `NamedTuple` 2.67×. The dataclass runs Python code to create the key, to hash it and to compare it. A `NamedTuple` only takes longer to create, and then behaves like a tuple.
 
-With the time to split the parts from a line, the dataclass was @@ratio: split a line, dataclass@@ slower. If the keys exist already and are used again and again, a `NamedTuple` is as fast as a tuple, and the frozen dataclass is still @@ratio: look up with a key that exists, dataclass@@ slower.
+With the time to split the parts from a line, the dataclass was 2.82× slower and the `NamedTuple` 1.81×. If the keys exist already and are used again and again, a `NamedTuple` is as fast as a tuple, and the frozen dataclass is still 2.96× slower.
 
-Two nested dicts were the fastest, @@ratio: make a key, look it up, nested dicts@@ faster than a tuple, because no key has to be made. With splitting, that was @@ratio: split a line, nested dicts@@. The code gets more complicated for it.
+Two nested dicts were the fastest, 1.47× faster than a tuple, because no key has to be made. With the splitting, only 1.11× was left, which is rarely worth the more complicated code.
 
 ```python
 prices[country, sku]  # a tuple

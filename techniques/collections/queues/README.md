@@ -1,6 +1,6 @@
 # Use a `deque` when you take items from the front
 
-`list.pop(0)` moves every remaining item. With 10,000 items waiting, a `deque` was @@ratio: 10,000 items waiting / deque, popleft()@@ faster. With 1,000 it was @@ratio: 1,000 items waiting / deque, popleft()@@ faster, and with ten it made no real difference.
+`list.pop(0)` moves every remaining item. With 10,000 items waiting, a `deque` was 50 to 64× faster. With 1,000 it was about 2.5× faster, and with ten it made no real difference.
 
 ```python
 from collections import deque
@@ -22,7 +22,7 @@ recent = deque(maxlen=100)  # keeps only the last 100 items
 
 ## Don't use it when
 
-- You visit each item once and can keep them all, as in most breadth-first searches. A `for` loop also reaches items that are appended on the way, and was @@ratio: breadth-first search of 10,000 nodes / for node in nodes, which grows@@ faster than the `deque`.
+- You visit each item once and can keep them all, as in most breadth-first searches. A `for` loop also reaches items that are appended on the way, and was 1.3 to 1.9× faster than the `deque`.
 - You only add and remove at the end. A list does that just as well.
 - You read by index in the middle. `deque[i]` walks from the nearest end, and a deque can't be sliced.
 - Threads wait for items to arrive. Use [`queue.SimpleQueue`](../../concurrency/simple-queue/README.md), which can block.

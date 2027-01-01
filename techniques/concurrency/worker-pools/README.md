@@ -1,8 +1,8 @@
 # Pick a pool by build and by task size
 
-On the default build, use `ProcessPoolExecutor` or `InterpreterPoolExecutor` for CPU work. With four workers and 16 tasks of about 5 ms, processes were @@ratio: 16 tasks, "ProcessPoolExecutor"@@ faster than a loop and interpreters @@ratio: 16 tasks, "InterpreterPoolExecutor"@@. On the free-threaded build use `ThreadPoolExecutor`, which was @@ratio, FT: 16 tasks, "ThreadPoolExecutor"@@ faster than the slower loop of that build. In time, that is @@time, FT: 16 tasks, "ThreadPoolExecutor"@@ against @@time, default: 16 tasks, "InterpreterPoolExecutor"@@ with interpreters on the default build.
+On the default build, use `ProcessPoolExecutor` or `InterpreterPoolExecutor` for CPU work. With four workers and 16 tasks of about 5 ms, both were about 2× faster than a loop. This run was noisy, and an earlier one reached more than 3×. On the free-threaded build use `ThreadPoolExecutor`. It was about as fast: 49.4 ms, against 43.6 ms with interpreters and 41.7 ms with processes on the default build.
 
-The size of a task decides whether a pool pays off. At 0.25 ms, handing out each task separately still gained @@ratio: 160 tasks, "ProcessPoolExecutor"@@ with processes and @@ratio: 160 tasks, "InterpreterPoolExecutor"@@ with interpreters. At 20 µs, processes were @@ratio: 1,000 tasks, "ProcessPoolExecutor"@@ slower than the loop and interpreters @@ratio: 1,000 tasks, "InterpreterPoolExecutor"@@. In groups of 62, the same tiny tasks ran @@ratio: 1,000 tasks, "ProcessPoolExecutor, chunksize="@@ faster than the loop with processes and @@ratio: 1,000 tasks, "InterpreterPoolExecutor, batched"@@ with interpreters.
+The size of a task decides whether a pool pays off. At 20 µs, handing out each task separately made processes 6.66× slower than the loop and interpreters 3.53×. In groups of 62, the same tasks ran more than 2× faster than the loop with both. Even at 0.25 ms groups were better: with single tasks, interpreters were 1.62× faster than the loop and processes showed no clear gain. In groups of ten, both were more than 2× faster.
 
 ```python
 def score_all(rows):
@@ -26,7 +26,7 @@ Since Python 3.14, processes on Linux start with `forkserver`, not `fork`. A scr
 ## Use it when
 
 - The work is pure Python and CPU-bound.
-- Tasks take at least a quarter of a millisecond, or can be grouped until they do.
+- Tasks take a few milliseconds, or can be grouped until they do.
 
 ## Don't use it when
 

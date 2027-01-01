@@ -1,8 +1,8 @@
 # Group with `defaultdict`, count with `Counter`
 
-For grouping, `defaultdict(list)` was @@ratio: group, 40 records for each key / defaultdict(list)@@ faster than `dict.setdefault`, which builds an empty list for every record and throws most of them away. That was with 40 records for each key. With two it gained nothing. Sorting first and using `itertools.groupby` was @@ratio: group, 40 records for each key / sorted() and itertools.groupby@@ slower than `setdefault`.
+For grouping, `defaultdict(list)` was 1.47× faster than `dict.setdefault`, which builds an empty list for every record and throws most of them away. That was with 40 records for each key. With two it gained nothing. Sorting first and using `itertools.groupby` was 3.49× slower than `setdefault`.
 
-For counting, `Counter(names)` was @@ratio: count 10,000 names / Counter(names)@@ faster than counting by hand, because its loop runs in C. Give it the data without a generator expression: `Counter(row[0] for row in rows)` was no faster than the loop, and `Counter(map(itemgetter(0), rows))` @@ratio: count a field of 10,000 records / Counter(map(itemgetter(0), rows))@@ faster. `defaultdict(int)` gained nothing over `counts.get(name, 0) + 1`.
+For counting, `Counter(names)` was 1.48× faster than counting by hand, because its loop runs in C. Give it the data without a generator expression: `Counter(row[0] for row in rows)` was no faster than the loop, and `Counter(map(itemgetter(0), rows))` was 1.28× faster. `defaultdict(int)` gained nothing over `counts.get(name, 0) + 1`.
 
 ```python
 groups = defaultdict(list)
@@ -21,7 +21,7 @@ top = counts.most_common(10)
 
 ## Don't use it when
 
-- You count only a few items at a time. For ten names, `Counter` was @@ratio: count 10 names / Counter(names)@@ slower than a dict.
+- You count only a few items at a time. For ten names, `Counter` was 1.66× slower than a dict.
 - You add to a `Counter` one key at a time in a Python loop, as in `counts[name] += 1`. Only `Counter(iterable)` and `counts.update(iterable)` use the fast loop.
 - The records already arrive in order of the key. Then `groupby` needs no sort, and it holds only one group in memory.
 - You hand a `defaultdict` to other code that looks up missing keys. `d[key]` creates the entry. Use `d.get(key)`, or pass on `dict(d)`.

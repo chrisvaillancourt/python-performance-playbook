@@ -1,8 +1,8 @@
-# Let set operators do the loop
+# Use operators on sets, and a comprehension to compare dicts
 
-`a & b` was @@ratio: members in both sets / a & b@@ faster than a set comprehension. `isdisjoint` was @@ratio: any overlap, when there is none / not b.isdisjoint(a)@@ faster than a loop.
+`a & b` was 1.5 to 1.8× faster than a set comprehension, and `isdisjoint` 1.6 to 2× faster than a loop.
 
-The views of a dict support the same operators, but `old.keys() - new.keys()` goes through all of `new`. With 10,000 keys on both sides it was @@ratio: missing keys, half of 10,000 / old.keys() - new.keys()@@ faster than a comprehension if half of them were missing, and level if only 1% were. With 10 keys against 100,000 it was @@ratio: missing keys, 5 of 10, new has 100,000 / old.keys() - new.keys()@@ slower.
+The views of a dict support the same operators, but `old.keys() - new.keys()` goes through all of `new`. With 10,000 keys on both sides it had no clear advantage over a comprehension. With 10 keys against 100,000 it was more than 4,000× slower. `old.keys() & new.keys()` doesn't have this problem, because it goes through the smaller side.
 
 ```python
 common = allowed & requested
@@ -12,11 +12,11 @@ removed = {k for k in old if k not in new}  # goes through `old` only
 changed = {k: v for k, v in new.items() if k not in old or old[k] != v}
 ```
 
-`dict(new.items() - old.items())` is shorter than the last line, but was @@ratio: changed items, 1% of 10,000 / dict(new.items() - old.items())@@ slower, and fails if a value can't be hashed.
+`dict(new.items() - old.items())` is shorter than the last line, but was 1.6 to 1.9× slower, and fails if a value can't be hashed.
 
 ## Use it when
 
-- You compare two sets, such as permissions or tags, or the keys of two dicts of about the same size.
+- You compare two sets, such as permissions or tags.
 
 ## Don't use it when
 

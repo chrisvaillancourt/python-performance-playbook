@@ -1,8 +1,8 @@
 # Take small function calls out of the hottest loops
 
-Calling a small Python function for each item of a loop is expensive. Writing the same expression in the loop was @@ratio: same code in the loop, default@@ faster on the default build and @@ratio: same code in the loop, JIT@@ faster with the JIT, which can compile through the call but doesn't remove its whole cost. Passing the whole batch to a function was @@ratio: pass the whole batch@@ faster and keeps the function.
+Calling a small Python function for each item of a loop is expensive. Writing the same expression in the loop was 1.52× faster on the default build and 1.76× faster with the JIT, which can compile through the call but doesn't remove its whole cost. Passing the whole batch to a function was 1.69× faster and keeps the function.
 
-How you pass arguments matters too. Compared with positional arguments, keywords took @@ratio: keywords@@ as long and a lambda around the call @@ratio: lambda@@. A wrapper with `*args, **kwargs` took @@ratio: wrapper, positional@@ as long, and @@ratio: wrapper, keywords@@ if it is called with keywords. `functools.partial` took @@ratio: partial(clamp, low=0, high=500)@@ with keywords, and @@ratio: partial(clamp, Placeholder, 0, 500)@@ with positions.
+How you pass arguments matters too. Compared with positional arguments, keywords took 1.32× as long and a lambda around the call 1.42×. A wrapper with `*args, **kwargs` took 2.54× as long, and 4.79× if it is called with keywords. `functools.partial` took 2.30× with keywords, and 1.58× with positions.
 
 ```python
 # First choice: pass the whole batch, so there is one call instead of thousands
@@ -29,7 +29,7 @@ A function that takes a batch keeps the logic in one place, and it also helps wh
 ## Don't use it when
 
 - The function does more than a few operations. The call is then a small share of the time.
-- The loop runs hundreds of times, not millions. A call costs about @@time: (call a function − same code in the loop) / 1,000@@.
+- The loop runs hundreds of times, not millions. A call costs about 11 ns.
 
 ## Results
 

@@ -1,12 +1,12 @@
 # Expect less from replacing `append` loops
 
-A comprehension is still faster than an `append` loop, but the gap has shrunk. It was @@ratio: comprehension against append loop, a list of x * 2@@ when each item needed one multiplication and @@ratio: comprehension against append loop, a list of str(x)@@ when each item needed a call to `str()`. `map()` with a lambda was @@ratio: map(lambda) against append loop, a list of x * 2@@ than the loop.
+A comprehension is still faster than an `append` loop, but the gap has shrunk. It was 1.16× faster when each item needed one multiplication, and 1.03 to 1.11× when each item needed a call to `str()`. `map()` with a lambda was 1.63× slower than the loop.
 
-Sets gain more and dicts nothing worth having: a set comprehension was @@ratio: comprehension against add loop, a set@@ than calling `add`, and a dict comprehension @@ratio: comprehension against out[x] = ... loop, a dict@@ than `out[x] = ...`.
+Sets gain more: a set comprehension was 1.3 to 1.4× faster than calling `add`. A dict comprehension was about as fast as `out[x] = ...`, except with the JIT, where it was 1.31× faster.
 
 ```python
 doubled = [x * 2 for x in xs]  # an expression: use a comprehension
-texts = list(map(str, xs))  # one existing built-in: map() is as good or better
+texts = list(map(str, xs))  # one existing built-in: map() is fine too
 doubled = list(map(lambda x: x * 2, xs))  # don't
 ```
 
@@ -15,8 +15,8 @@ The more work each item needs, the less the kind of loop matters.
 ## Use it when
 
 - The loop only builds a list, set or dict. The comprehension is shorter, and for lists and sets faster as well.
-- On the free-threaded build, where the gain for a list is larger: @@ratio: comprehension against append loop, a list of x * 2, free-threaded@@ in the first case. There, each `append` call locks the list, and a comprehension doesn't need to.
-- `map()` fits when the function already exists and is written in C, such as `str`, `int` or `str.strip`.
+- On the free-threaded build, where a set comprehension was 1.51× faster. There, each call of `add` or `append` locks the set or list, and a comprehension doesn't need to.
+- `map()` fits when the function already exists and is written in C, such as `str`, `int` or `str.strip`. `map(str, xs)` was 1.1 to 1.2× faster than the loop, but not with the JIT.
 
 ## Don't use it when
 

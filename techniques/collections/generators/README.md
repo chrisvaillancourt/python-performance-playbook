@@ -1,12 +1,12 @@
 # Use generators to save memory, and time only with millions of values
 
-A generator expression saves memory: @@memory: sum of 100,000 / sum(...)@@ instead of @@memory: sum of 100,000 / sum([...])@@ for a `sum` over 100,000 values. Whether it saves time depends on the number of values:
+A generator expression saves memory: 568 B instead of 3.81 MiB for a `sum` over 100,000 values. Whether it saves time depends on the number of values:
 
-- For ten, it was @@ratio: sum of 10 / sum(...)@@ slower than a list.
-- For 100,000, the two took about the same time, and which one won depended on the build.
-- For five million, it was @@ratio: sum of 5,000,000 / sum(...)@@ faster.
+- For ten, it was 1.38× slower than a list.
+- For 100,000, the two took about the same time.
+- For five million, it was 1.39× faster.
 
-`str.join` was @@ratio: str.join of 100,000 / ",".join(...)@@ slower with a generator, and `list(... for ...)` @@ratio: make a list of 100,000 / list(...)@@ slower than a list comprehension.
+`str.join` was 1.15× slower with a generator, and `list(... for ...)` about 1.3× slower than a list comprehension.
 
 ```python
 total = sum(row.price * row.count for row in read_rows(path))  # the file never sits in memory

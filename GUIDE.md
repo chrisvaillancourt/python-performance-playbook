@@ -17,6 +17,7 @@ A good part of the old advice no longer holds. The interpreter specializes itsel
 ## How to read the numbers
 
 - "1.5×" means 1.5 times faster than what a competent developer would otherwise write, on the default build, on cloud VMs (Intel Xeon at 2.1 or 2.3 GHz, Linux). Your ratio will differ, but large ones rarely turn around.
+- Of 914 ratios that were [measured twice](records/2027-01-review-of-round-one/repeats.md), on different machines of the same kind, 68% agreed within 10% and 92% within 25%. So 1.1× is a maybe, and 2× is real. Gains from four threads or processes moved the most, between 2× and 3.4×, because the four virtual CPUs are shared with others.
 - "FT" marks a number from the free-threaded build, and "JIT" one with `PYTHON_JIT=1`. They are given where they change the advice.
 - How the time grows with the size matters more than any ratio here. The 3.15 documentation has a [table of the cost of every operation on built-in types](https://docs.python.org/3.15/builtins/time-complexity.html).
 - Every ratio in these tables also appears in the linked note, with its spread and the benchmark that produced it. A test checks this.
@@ -32,7 +33,7 @@ A good part of the old advice no longer holds. The interpreter specializes itsel
 6. **Leave the JIT off unless you have measured your program with it.** `PYTHON_JIT=1` helps a few small hot loops, and slows down programs with much hot code. Let the test run for ten seconds or more.
 7. **Use threads for CPU work only on the free-threaded build**, and give each thread its own data. Even reading shared floats, strings and handlers can make four threads slower than one. On the default build use processes or interpreters.
 8. **Defer imports** that a command doesn't always need, with `lazy import`.
-9. **Compile the last slow loop**, if one is left, it is small, and no package does the job. [Numba or Cython with types](#when-one-small-loop-is-still-too-slow) gave @@lowest: Cython, typed, prices@@ to @@highest: Numba against plain Python, tuned@@.
+9. **Compile the last slow loop**, if one is left, it is small, and no package does the job. [Numba or Cython with types](#when-one-small-loop-is-still-too-slow) gave 12 to 50×.
 10. **Measure again, and keep the change only if it matters.** Within noise means no gain.
 
 For agents: don't apply a tip outside a hot path that a profile or the user has pointed out. Read the "Don't use it when" section of the note before you change code. When you report a gain, report what you measured in the user's program, not a ratio from this page.
@@ -75,8 +76,8 @@ The tables below are long, and most of their rows won't matter for your program.
 |---|---|---|
 | Waits for the network or disk | Default build, `asyncio` or threads | The interpreter's speed hardly matters |
 | Runs Python in one thread for minutes | Default build. Try `PYTHON_JIT=1`, and keep it only if your own measurement shows a gain | In [fifteen jobs with real libraries](techniques/interpreter/jit-real-programs/README.md), the JIT made five faster, by 1.03× to 1.27×, and six slower, most of them by 1.10× to 1.26×. It wins on a few small loops and loses on [much hot code](techniques/interpreter/jit-slowdowns/README.md). See [the JIT, in more detail](#when-the-jit-helps) |
-| Splits CPU work into parts that need the same large data, or data that can't be pickled | Free-threaded build (`3.15t`) with threads | @@free-threaded-scaling, calculate: default time of "1 thread" / FT time of "4 threads"@@ with 4 threads against one on the default build, when they [share nothing](techniques/concurrency/free-threaded-scaling/README.md). [Know what they can share](techniques/concurrency/sharing-objects/README.md). One thread takes [1.08 to 1.43 times as long](techniques/interpreter/choose-a-build/README.md) as on the default build |
-| Splits CPU work into independent tasks | Default build, `ProcessPoolExecutor` or `InterpreterPoolExecutor` | @@worker-pools, default: 16 tasks, "ProcessPoolExecutor"@@ and @@worker-pools, default: 16 tasks, "InterpreterPoolExecutor"@@ with 4 workers and [tasks of 5 ms](techniques/concurrency/worker-pools/README.md), about as fast as threads on the free-threaded build. Group tasks under 0.25 ms. Return totals or arrays, not thousands of objects, and let the main process work meanwhile. Interpreters can't return an instance of a class from the main script |
+| Splits CPU work into parts that need the same large data, or data that can't be pickled | Free-threaded build (`3.15t`) with threads | About 2× with 4 threads against one on the default build, when they [share nothing](techniques/concurrency/free-threaded-scaling/README.md). [Know what they can share](techniques/concurrency/sharing-objects/README.md). One thread takes [1.08 to 1.43 times as long](techniques/interpreter/choose-a-build/README.md) as on the default build |
+| Splits CPU work into independent tasks | Default build, `ProcessPoolExecutor` or `InterpreterPoolExecutor` | About 2× with 4 workers and [tasks of 5 ms](techniques/concurrency/worker-pools/README.md), about as fast as threads on the free-threaded build. Group tasks that take less than a few milliseconds. Return totals or arrays, not thousands of objects, and let the main process work meanwhile. Interpreters can't return an instance of a class from the main script |
 | Calculates with large arrays | NumPy, on either build | See [NumPy](techniques/numbers/numpy/README.md) |
 | Starts, does little and exits | Default build without the JIT | [Lazy imports](techniques/startup/lazy-imports/README.md) matter most |
 
@@ -255,7 +256,7 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 
 ### When one small loop is still too slow
 
-First look for a package that does it, a better algorithm, or a function of the standard library or NumPy. Then rewrite the loop in [plain Python without hidden calls](techniques/functions/compile-one-loop/README.md), which gained @@ratio: plain Python, tuned@@ for an edit distance. Then compile that loop, with C types. The [note](techniques/functions/compile-one-loop/README.md) compares the tools.
+First look for a package that does it, a better algorithm, or a function of the standard library or NumPy. Then rewrite the loop in [plain Python without hidden calls](techniques/functions/compile-one-loop/README.md), which gained 1.73× for an edit distance. Then compile that loop, with C types. The [note](techniques/functions/compile-one-loop/README.md) compares the tools.
 
 <!-- table: When one small loop is still too slow -->
 
@@ -393,12 +394,12 @@ These calls got faster without any change to your code. The first column is what
 
 | Call | 3.15 against 3.14 |
 |---|---|
-| `base64` with base 32 and base 85 | [More than 100× and 40×](techniques/bytes/text-encodings/README.md) for 64 KiB |
-| `bytes.hex`, `binascii.hexlify` | [5.93×](techniques/interpreter/stdlib-since-3.14/README.md) for 64 KiB, nothing for a short digest |
-| `date.today()` | [4.62×](techniques/interpreter/stdlib-since-3.14/README.md) |
-| `csv.Sniffer().sniff()` | [3.70×](techniques/interpreter/stdlib-since-3.14/README.md) |
-| `base64.b64encode`, `b64decode` | [2.63× and 1.94×](techniques/bytes/text-encodings/README.md) |
-| `json.dumps` of ASCII strings without quotes or line breaks | [@@stdlib-since-3.14: json.dumps(list of strings)@@](techniques/interpreter/stdlib-since-3.14/README.md), and @@ratio or "nothing": json.dumps(strings with a quote)@@ with a quote in each |
+| `base64` with base 32 and base 85 | [More than 100× and 35×](techniques/bytes/text-encodings/README.md) for 64 KiB |
+| `bytes.hex`, `binascii.hexlify` | [6 to 9×](techniques/interpreter/stdlib-since-3.14/README.md) for 64 KiB, nothing for a short digest |
+| `date.today()` | [About 5×](techniques/interpreter/stdlib-since-3.14/README.md) |
+| `csv.Sniffer().sniff()` | [3.2 to 3.7×](techniques/interpreter/stdlib-since-3.14/README.md) |
+| `base64.b64encode`, `b64decode` | [2.4 to 2.7× and 1.6 to 2.0×](techniques/bytes/text-encodings/README.md) for 64 KiB |
+| `json.dumps` of ASCII strings without quotes or line breaks | [About 1.8×](techniques/interpreter/stdlib-since-3.14/README.md), and nothing clear with a quote in each |
 | `Popen.wait(timeout=...)` | [No more delay](techniques/concurrency/subprocess-wait/README.md) after the process ends |
 | Plain Python code | [Little change](techniques/interpreter/choose-a-build/README.md) without the JIT |
 

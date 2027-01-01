@@ -12,7 +12,7 @@ order = 70
 cells = [
     "Read a `@property` in a hot loop",
     "[A plain attribute](README.md), set in `__init__`",
-    "A property took @@ratio: read, @property, default@@ as long, @@ratio: read, @property, JIT@@ with the JIT. So did a `cached_property` after its first read: @@ratio: read, @cached_property, computed before@@",
+    "A property took 1.79× as long, 2.37× with the JIT. A `cached_property` was hardly better: 1.69× after its first read",
     "The value can change. If it is expensive and rarely needed, `cached_property` saves the computation",
 ]
 

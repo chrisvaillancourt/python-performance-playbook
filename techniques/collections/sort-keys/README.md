@@ -1,8 +1,8 @@
 # Sort with a simple `key`, and keep the values one type
 
-A `key` function runs once for each item. A comparison function wrapped in `functools.cmp_to_key` runs once for each comparison, and was @@ratio: 10,000 records / key=cmp_to_key@@ slower for 10,000 records. `itemgetter` was @@ratio: 10,000 records / key=itemgetter@@ faster than a lambda that does the same.
+A `key` function runs once for each item. A comparison function wrapped in `functools.cmp_to_key` runs once for each comparison, and was 5.79× slower for 10,000 records. `itemgetter` was 1.12× faster than a lambda that does the same.
 
-The type of the keys matters too, because `sort` has fast comparisons that work only when all of them have the same type. For a list of integers mixed with floats, `key=float` was @@ratio: 10,000 integers and floats / sorted(xs, key=float)@@ faster than no key, and it keeps the values as they are. Converting the values themselves with `sorted(map(float, xs))` gave @@ratio: 10,000 integers and floats / sorted(map(float, xs))@@.
+The type of the keys matters too, because `sort` has fast comparisons that work only when all of them have the same type. For a list of integers mixed with floats, `key=float` was 1.91× faster than no key, and it keeps the values as they are. Converting the values themselves with `sorted(map(float, xs))` gave 2.10×.
 
 ```python
 from operator import attrgetter, itemgetter
@@ -25,7 +25,7 @@ To sort by one field ascending and another descending, sort twice, by the least 
 - You only need the first few. Use [`heapq.nlargest`](../top-k/README.md).
 - `key=float`: there are integers above `2**53`. `float` rounds them, so close ones may end up in the wrong order.
 
-Don't avoid sorting data that is already sorted. It takes one pass and was @@ratio: 10,000 integers / already in order@@ faster than sorting random numbers.
+Don't avoid sorting data that is already sorted. It takes one pass and was about 20× faster than sorting random numbers.
 
 ## Results
 

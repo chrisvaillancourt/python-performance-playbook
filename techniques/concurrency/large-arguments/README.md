@@ -1,36 +1,37 @@
 # Don't pickle large data to reach a worker
 
-Sending `bytes` to a process pickles them and pushes them through a pipe. For 16 MiB that took @@time: 16 MiB, one byte, "process, bytes"@@. Through shared memory it took @@time: 16 MiB, one byte, "process, new SharedMemory"@@, or @@time: 16 MiB, one byte, "process, SharedMemory used again"@@ when the segment was there already. A `memoryview` reached an interpreter in the same process in @@time: 16 MiB, one byte, "interpreter, memoryview"@@, because it isn't copied at all.
+Sending `bytes` to a process pickles them and pushes them through a pipe. For 16 MiB that took 13.6 ms. Through a new segment of shared memory it took 6.64 ms, and 1.5 ms when the segment was there already. A `memoryview` reached an interpreter in the same process in 0.07 ms, because it isn't copied at all.
 
-That is only the time to hand the data over. With a worker that read all 16 MiB for a checksum, shared memory made the whole step @@ratio: reads it all, "process, new SharedMemory"@@ faster, and a `memoryview` @@ratio: reads it all, "interpreter, memoryview"@@.
+That is only the time to hand the data over. With a worker that read all 16 MiB for a checksum, a new segment made no clear difference on the default build. A `memoryview` made the whole step 5.20× faster.
 
-For small data, pickling wins. At 100 KB a new segment was @@ratio: 100 KB, "process, new SharedMemory"@@ slower, and at 1 MiB @@ratio or "no faster": 1 MiB, "process, new SharedMemory"@@.
+So prefer an interpreter, or a thread on the free-threaded build. If it has to be a process, make one segment and use it again. That was faster than pickling at every size, 1.22× at 100 KB and 3.42× at 1 MiB. A new segment for 100 KB was 1.31× slower.
 
 ```python
 thread_pool.submit(parse, data)  # just pass the object
 interpreter_pool.submit(parse, memoryview(data))  # shares the buffer
 
-# Processes: pass the name and the size of shared memory
-memory = SharedMemory(create=True, size=len(data))
+# Processes: pass the name of the segment and the size of the data
+memory = SharedMemory(create=True, size=LARGEST)
 try:
-    memory.buf[: len(data)] = data
-    result = process_pool.submit(parse_shared, memory.name, len(data)).result()
+    for data in blocks:
+        memory.buf[: len(data)] = data
+        result = process_pool.submit(parse_shared, memory.name, len(data)).result()
 finally:
     memory.close()
     memory.unlink()  # otherwise it stays in memory until the program ends
 ```
 
-The worker opens it with `SharedMemory(name)` and reads `buf[:size]`, because a segment can be larger than you asked for. A process that `multiprocessing` didn't start also needs `track=False` (3.13), or the segment is deleted when it ends.
+You need one segment for each task that runs at the same time. The worker opens it with `SharedMemory(name)` and reads `buf[:size]`. A process that `multiprocessing` didn't start also needs `track=False` (3.13), or the segment is deleted when it ends.
 
 ## Use it when
 
-- Arguments or results support the buffer protocol, like bytes and arrays. For processes, they are also larger than about @@size from which "process, new SharedMemory" wins@@.
+- Arguments or results support the buffer protocol, like bytes and arrays, and are larger than about 100 KB. A new segment for each task needs about 1 MiB to pay off.
 
 ## Don't use it when
 
 - The worker can read the data itself.
 - The data is made of Python objects. It has to be pickled, or shared between threads.
-- Someone writes to a buffer while others read it. That needs a lock, or a segment for each task.
+- Someone writes to a buffer while others read it. That needs a lock.
 - `/dev/shm` is small, as in many containers. Writing past its limit kills the process with a bus error.
 
 ## Results

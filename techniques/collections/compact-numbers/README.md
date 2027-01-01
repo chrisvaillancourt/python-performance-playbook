@@ -1,8 +1,8 @@
 # Store millions of numbers in an `array`
 
-A list of floats holds a pointer to a separate object for each number. `array("d")` packs the values into 8 bytes each: @@memory: build, floats / array("d")@@ instead of @@memory: build, floats / list@@ for 100,000 floats.
+A list of floats holds a pointer to a separate object for each number. `array("d")` packs the values into 8 bytes each: 798 KiB instead of 3.05 MiB for 100,000 floats. Building it took 1.86× as long.
 
-Once a list has been sorted or shuffled, its objects lie in [random order in memory](../memory-order/README.md), and the array is faster to read: `sum()` of a million sorted floats was @@ratio: sum() of 1,000,000, sorted before / array("d")@@ faster and a loop @@ratio: loop over 1,000,000, sorted before / array("d")@@. For 100,000 floats in the order they were made, the list won, because Python makes a float object for each value it reads from an array: `sum()` was @@ratio: sum() of 100,000 / array("d")@@ slower and a loop @@ratio: loop over 100,000 / array("d")@@.
+Once a list has been sorted or shuffled, its objects lie in [random order in memory](../memory-order/README.md), and the array is faster to read: `sum()` of a million sorted floats was 2.33× faster and a loop 1.13×. (On the free-threaded build, only `sum()` was.) For floats in the order they were made, the list was as fast or faster, because Python makes a float object for each value it reads from an array. With 100,000 of them, `sum()` was 1.19× slower over the array and a loop 1.24×.
 
 ```python
 from array import array
@@ -24,7 +24,7 @@ Python 3.15 adds the type codes `"e"` (16-bit float), `"Zf"` and `"Zd"` (complex
 
 - You do arithmetic on the values. [NumPy](../../numbers/numpy/README.md) stores them the same way and computes without making objects.
 - There are only thousands of numbers. The list is faster then.
-- The numbers are integers up to 1,024. Python has one object for each of those, so a list is as small as `"q"`. Only a smaller type code helps: 100,000 integers below 100 took @@memory: build, integers up to 99 / list@@ in a list and @@memory: build, integers up to 99 / array("h")@@ as `"h"` (16 bits).
+- The numbers are integers up to 1,024. Python has one object for each of those, so a list is as small as `"q"`. Only a smaller type code helps: 100,000 integers below 100 took 782 KiB in a list and 200 KiB as `"h"` (16 bits).
 
 ## Results
 

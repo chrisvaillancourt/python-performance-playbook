@@ -1,8 +1,8 @@
 # `Decimal` is fast enough for most money
 
-`Decimal` has been written in C since Python 3.3, and costs little. Reading a price from text, multiplying it by a quantity and adding it to a total took @@time for one: read, multiply, add, write the total, Decimal@@. Integer cents were @@ratio: read, multiply, add, write the total, integer cents@@ faster at that, which saves @@seconds: the difference for a million prices@@ for a million prices.
+`Decimal` has been written in C since Python 3.3, and costs little. Reading a price from text, multiplying it by a quantity and adding it to a total took 0.22 µs. Integer cents were 2.34× faster at that, which saves 0.13 s for a million prices.
 
-The gain is in the arithmetic, where a loop over cents was @@ratio: multiply and add, integer cents@@ faster. If the prices are in a list of cents already, `math.sumprod` adds them up in C, @@ratio: multiply and add, math.sumprod(cents, quantities)@@ faster than the loop with `Decimal`. Given `Decimal` numbers, it gained only @@ratio: multiply and add, math.sumprod(Decimals, quantities)@@. Reading a price took @@time for one: read a price, Decimal(text)@@ with `Decimal(text)` and @@time for one: read a price, round(float(text) * 100)@@ with `round(float(text) * 100)`. Writing a price was @@ratio: write a price, integer cents@@ slower with cents, because it takes several steps in Python. So a program that writes every price it reads gains nothing.
+The gain is in the arithmetic, where a loop over cents was 4.82× faster. If the prices are in a list of cents already, `math.sumprod` adds them up in C, 14.67× faster than the loop with `Decimal`. Given `Decimal` numbers, it gained only 1.18×. Reading a price took about 80 ns, no matter whether with `Decimal(text)` or with `round(float(text) * 100)`. Writing a price was 2.30× slower with cents, because it takes several steps in Python. So a program that writes every price it reads gains nothing.
 
 ```python
 def format_cents(cents):
@@ -46,7 +46,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | prices in JSON | `json.loads(text, parse_float=Decimal)` | 200 µs ±1%, baseline | 200 µs ±1%, baseline | 227 µs ±1%, baseline |
 | prices in JSON | `json.loads(text), then round to cents` | 183 µs ±2%, 1.09× faster | 189 µs ±13%, within noise | 209 µs ±1%, 1.09× faster |
 
-Each variant handles 1,000 prices. Parsing prices in JSON took @@time: json.loads(text, parse_float=Decimal)@@ with `parse_float=Decimal` and @@time: json.loads(text), then round to cents@@ with rounding to cents. It leaves a whole number such as `5` as an `int`.
+Each variant handles 1,000 prices. Parsing 1,000 prices in JSON took 200 µs with `parse_float=Decimal`, and 183 µs with rounding to cents. `parse_float` leaves a whole number such as `5` as an `int`.
 
 ## Sources
 

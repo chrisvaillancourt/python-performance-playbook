@@ -1,10 +1,10 @@
 # Search and extend sorted lists with `bisect`
 
-In a sorted list of 10,000 numbers, `bisect_left` found positions @@ratio: find 10 positions / bisect_left(numbers, value)@@ faster than a Python loop. `list.index` was @@ratio: find 10 positions / numbers.index(value)@@ faster than the loop, but it still reads up to the match.
+In a sorted list of 10,000 numbers, `bisect_left` found positions about 1,000× faster than a Python loop. `list.index` was about 3× faster than the loop, but it still reads up to the match.
 
-To keep a list sorted while adding to it, `insort` was @@ratio: add 100 numbers / insort()@@ faster than sorting after every `append`. If you can add everything first, sort once: @@ratio: add 100 numbers / extend(), then sort() once@@ faster.
+To keep a list sorted while adding to it, `insort` was about 30× faster than sorting after every `append`. If you can add everything first, sort once: almost 50× faster.
 
-`insort` finds the place quickly, but the insertion moves everything after it. `SortedList` from the package `sortedcontainers` keeps many short lists instead. Adding and removing was @@ratio: add 100, then remove them, 10,000 items / SortedList.add(), remove()@@ faster with 10,000 items, and @@ratio: add 100, then remove them, 1,000,000 items / SortedList.add(), remove()@@ faster with a million. Only the search takes longer than with `bisect_left`.
+`insort` finds the place quickly, but the insertion moves everything after it. `SortedList` from the package `sortedcontainers` keeps many short lists instead. Adding and removing was about 1.4× faster with 10,000 items, and about 150× faster with a million. But a search takes three to four times as long as with `bisect_left`.
 
 ```python
 from bisect import bisect_left, insort

@@ -12,6 +12,6 @@ order = 70
 cells = [
     'Nest quantifiers, as in `(\w+\s?)+`',
     "[Possessive `++`, with `fullmatch` or `match`](README.md)",
-    "Exponential time becomes linear for one attempt. `search` makes many, and still took @@time: safe.search, 10,000 characters@@ for 10,000 characters",
+    "Exponential time becomes linear for one attempt. `search` makes many, and still took about 0.2 s for 10,000 characters",
     "You must search long texts from users: use the package `google-re2`",
 ]

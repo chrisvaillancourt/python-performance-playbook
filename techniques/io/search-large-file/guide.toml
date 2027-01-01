@@ -12,6 +12,6 @@ order = 30
 cells = [
     "Search a large file line by line for a fixed text",
     "[Search the bytes](README.md) with `mmap` and `find`, or in pieces of 1 MiB",
-    "@@ratio: one text, near the end, mmap.find@@, and @@ratio: ten log words, mmap.find for each@@ for ten words. One regular expression for all of them is much faster if they start the same, and much slower if they start with letters that are common in the file",
+    "3.73×, and 2.1 to 2.3× for ten words. One expression for all of them was fastest with the package `google-re2`. With `re` it is much slower if the words start with letters that are common in the file",
     "You need to look at every line. Don't use `mmap` if the file can get truncated",
 ]

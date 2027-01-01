@@ -10,7 +10,7 @@ sort -t '|' -k 2 -n imports.txt | tail        # the most expensive, with what th
 
 The second column is cumulative. Look for a large number there whose module your command doesn't need, and make it a [`lazy import`](../lazy-imports/README.md).
 
-You often save far less, because what another module needs too is loaded anyway. `unittest.mock`, imported first, showed @@shared_imports.py: unittest.mock, ms shown@@, but the start of a program that also needs `asyncio` was only @@shared_imports.py: unittest.mock, ms saved@@ faster without it. So time the command with and without the import. `-X importtime=2` (3.14) also lists modules that were loaded already, which shows who else needs them.
+You often save far less, because what another module needs too is loaded anyway. `unittest.mock`, imported first, showed about 50 ms, but the start of a program that also needs `asyncio` was only about 10 ms faster without it. So time the command with and without the import. `-X importtime=2` (3.14) also lists modules that were loaded already, which shows who else needs them.
 
 ## Use it when
 

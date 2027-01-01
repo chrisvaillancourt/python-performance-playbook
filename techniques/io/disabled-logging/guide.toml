@@ -12,6 +12,6 @@ order = 170
 cells = [
     "Log with an f-string",
     '[`logger.debug("saved %s", x)`](README.md)',
-    "When the level is off, @@ratio: a small dict, value as argument@@ for a small dict, @@ratio: a short string, value as argument@@ for a short string",
+    "When the level is off, 12.81× for a small dict, 1.21× for a short string",
     "The message is always logged",
 ]

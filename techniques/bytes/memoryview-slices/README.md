@@ -1,8 +1,8 @@
 # Slice a `memoryview` when a loop copies the rest of a buffer again and again
 
-A slice of `bytes` is a copy. A slice of a `memoryview` only points into the original. This matters most when a loop shortens a buffer from the front: taking 64 KiB at a time from 6.25 MiB took @@time: bytes, shorten 6.25 MiB@@ with `bytes` and @@time: memoryview, shorten 6.25 MiB@@ with a view.
+A slice of `bytes` is a copy. A slice of a `memoryview` only points into the original. This matters most when a loop shortens a buffer from the front: taking 64 KiB at a time from 6.25 MiB took 22.5 ms with `bytes` and 4.4 µs with a view.
 
-For cutting pieces, the gain depends on what follows. The cut alone was @@ratio: memoryview against bytes, cut 64 KiB pieces@@ for 64 KiB pieces. Together with writing them to a file it was @@ratio: memoryview against bytes, cut and write 64 KiB pieces@@, and with hashing them @@ratio: memoryview against bytes, cut and hash 64 KiB pieces@@. For 16-byte pieces the view was @@ratio: memoryview against bytes, cut 16 B pieces@@, because creating it costs more than copying a few bytes.
+For cutting pieces, the gain depends on what follows. The cut alone was 39× faster with a view for 64 KiB pieces. Together with writing them to a file it was 1.56× faster, and with hashing them only 1.06×. For 16-byte pieces the view was 1.29× slower, because creating it costs more than copying a few bytes.
 
 ```python
 sock.sendall(data)  # sends everything, and doesn't copy the rest

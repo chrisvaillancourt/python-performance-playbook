@@ -12,7 +12,7 @@ order = 110
 cells = [
     "Encode or decode many megabytes as base64",
     "[`pybase64`](README.md), a package. For a `str`, its `b64encode_as_string`",
-    "@@ratio: pybase64.b64encode against base64.b64encode, default@@ and @@ratio: pybase64.b64decode against base64.b64decode, default@@ for 64 KiB",
+    "About 10× and 14× for 64 KiB",
     "The data is small",
 ]
 

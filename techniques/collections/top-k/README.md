@@ -1,8 +1,8 @@
 # Use `heapq.nlargest` for a few out of thousands, and sort otherwise
 
-`heapq.nlargest(10, numbers)` was @@ratio: largest 10 of 10,000 / heapq.nlargest(k, xs)@@ faster than sorting all 10,000 numbers, and @@ratio: largest 10 of 10,000 orders / heapq.nlargest(k, orders, key=...)@@ faster for records with a `key`. The gain shrinks with the size: it was @@ratio: largest 10 of 1,000 / heapq.nlargest(k, xs)@@ for 10 of 1,000 numbers, and for 10 of 100 `nlargest` was @@ratio: largest 10 of 100 / heapq.nlargest(k, xs)@@ slower.
+`heapq.nlargest(10, numbers)` was 8.30× faster than sorting all 10,000 numbers, and 3.95× faster for records with a `key`. The gain shrinks with the size: it was 2.74× for 10 of 1,000 numbers, and for 10 of 100 `nlargest` was 2.49× slower.
 
-It also shrinks with the share. For the largest 1,000 of 10,000 the two were close, and for the largest 5,000 `nlargest` was @@ratio: largest 5,000 of 10,000 / heapq.nlargest(k, xs)@@ slower. So use `sorted()` if you have only hundreds of items, or want more than about a tenth of them.
+It also shrinks with the share. For the largest 1,000 of 10,000 the two were close, and for the largest 5,000 `nlargest` was 2.5 to 2.8× slower. So use `sorted()` if you have only hundreds of items, or want more than about a tenth of them.
 
 ```python
 import heapq
@@ -14,7 +14,7 @@ heapq.heappush_max(heap, priority)  # 3.14 and later: a heap with the largest on
 priority = heapq.heappop_max(heap)
 ```
 
-Python 3.14 added max-heap functions. They replace the trick of pushing negated numbers and were @@ratio: push and pop 2,000, largest first / heappush_max(heap, x)@@ faster. They also work for values that can't be negated, such as strings and tuples.
+Python 3.14 added max-heap functions. They replace the trick of pushing negated numbers and were 1.12× faster. They also work for values that can't be negated, such as strings and tuples.
 
 ## Use it when
 

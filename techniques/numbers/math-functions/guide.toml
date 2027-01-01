@@ -12,7 +12,7 @@ order = 40
 cells = [
     "Write a dot product",
     "[`math.sumprod`](README.md) (3.12)",
-    "@@ratio: dot product, math.sumprod@@, and @@ratio: prices × quantities, math.sumprod@@ for floats times integers",
+    "2.9 to 3.3×, and 2.9 to 3.4× for floats times integers",
     "The numbers are `Decimal` or `Fraction`",
 ]
 
@@ -22,6 +22,6 @@ order = 50
 cells = [
     "Count bits, take a power with a modulus",
     "[`x.bit_count()`, `pow(a, b, m)`](README.md)",
-    "Bits @@ratio: count set bits, x.bit_count()@@. Power @@ratio: power, exponent 50, pow(a, b, m)@@ for an exponent of 50, @@ratio: power, exponent 6,789, pow(a, b, m)@@ for 6,789",
+    "Bits 4.6 to 4.9×. Power 1.2 to 1.4× for an exponent of 50, about 450× for 6,789",
     "You only square: `a * a % m` is faster",
 ]

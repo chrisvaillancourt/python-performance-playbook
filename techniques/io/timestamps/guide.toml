@@ -12,7 +12,7 @@ order = 150
 cells = [
     "Parse dates with `strptime`",
     "[`datetime.fromisoformat`](README.md). If the format isn't ISO 8601, rearrange the text first",
-    "@@ratio: parse 2026-12-30T12:00:00, fromisoformat@@, and @@ratio: parse 30/Dec/2026:12:00:00, rearrange@@ for `30/Dec/2026:12:00:00`",
+    "About 40×, and 13× for `30/Dec/2026:12:00:00`",
     "The width of the parts varies",
 ]
 
@@ -22,7 +22,7 @@ order = 160
 cells = [
     "Format the time of every record to group them",
     "[Count by date and hour](README.md), and format each group once",
-    "@@ratio: count by hour, count (date, hour)@@, and @@ratio: count by hour, count text[:13]@@ by slicing ISO text",
+    "About 9×, and 16× by slicing ISO text",
     "",
 ]
 

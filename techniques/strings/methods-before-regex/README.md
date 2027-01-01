@@ -1,8 +1,8 @@
 # Use string methods before regular expressions
 
-On log lines of up to 90 characters, `in` was @@ratio: in against pattern.search, contains, 1,000 lines@@ than a compiled pattern, `startswith` @@ratio: startswith against prefixmatch@@, and cutting out one field with `partition` @@ratio: partition against pattern.search, extract a field@@. In one long text there is less to gain: looking for two words in 73 KB took `in` @@time: in, one text, CRITICAL@@ and @@time: in, one text, status=503@@, and a pattern @@time: pattern, one text, CRITICAL@@ and @@time: pattern, one text, status=503@@.
+On log lines of about 70 characters, `in` was 2.52× faster than a compiled pattern, `startswith` 3.99×, and cutting out one field with `partition` 1.26×. In one long text it depends on the word: in 73 KB, `in` was 1.51× slower than a pattern for `CRITICAL` and 1.23× faster for `status=503`.
 
-When you do need a pattern, two things help. Compile it once: `re.search(text, line)` was @@ratio: re.search against pattern.search@@ than a compiled pattern even though `re` caches it. And run it over the whole text instead of line by line: `findall` was @@ratio: findall against pattern.search@@.
+When you do need a pattern, two things help. Compile it once: `re.search(text, line)` was 1.94× slower than a compiled pattern even though `re` caches it. And run it over the whole text instead of line by line: `findall` was 1.70× faster.
 
 ```python
 failed = [line for line in lines if "status=500" in line]
@@ -18,7 +18,7 @@ Python 3.15 adds `pattern.prefixmatch()`, a clearer name for `match()`.
 
 ## Use it when
 
-- The text you look for is fixed, or the format has simple separators.
+- You test many short strings for a fixed text, or the format has simple separators.
 
 ## Don't use it when
 

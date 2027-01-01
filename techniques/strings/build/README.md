@@ -1,14 +1,14 @@
 # Build strings with `join`, and use `+=` only on a plain local variable
 
-For 1,000 pieces that the loop makes itself, `"".join([...])` was @@ratio: join with a comprehension against text += f"...", make 1,000 pieces@@ than `text += piece`, and appending to a list first was @@ratio: parts.append against text += f"...", make 1,000 pieces@@. When the pieces are in a list already, joining them was @@ratio: "".join(pieces) against text += piece, 1,000 ready pieces@@.
+For 1,000 pieces that the loop makes itself, `"".join([...])` was 1.26× faster than `text += piece`, and appending to a list first was 1.20× faster. When the pieces are in a list already, joining them was 9.69× faster.
 
-So `+=` is not the disaster it is said to be, but only in one case: a plain local variable and the form `text += piece`. There, CPython extends the string in place as long as nothing else refers to it. Everything else copies the whole text at every step. With 10,000 pieces that made these slower than the plain local variable:
+So `+=` is not the disaster it is said to be, but only in one case: a plain local variable and the form `text += piece`. There, CPython extends the string in place as long as nothing else refers to it. Everything else copies the whole text at every step. With 10,000 pieces, these were slower than the plain local variable:
 
-- `self.text += piece`: @@ratio: self.text += against text +=, make 10,000 pieces@@. Globals and `nonlocal` names have the same problem.
-- A local variable that an inner function also uses: @@ratio: text used by an inner function against text +=, make 10,000 pieces@@.
-- `text = text + a + b`: @@ratio: text = text + a + b against text +=, make 10,000 pieces@@. Write `text += a + b`.
+- `self.text += piece`: 11.7× slower. Globals and `nonlocal` names have the same problem.
+- A local variable that an inner function also uses: 11.6× slower.
+- `text = text + a + b`: 22.5× slower. Write `text += a + b`.
 
-With 1,000 pieces the first was only @@ratio: self.text += against text +=, make 1,000 pieces@@, so a test with little data doesn't show it.
+With 1,000 pieces the first was only 1.68× slower, so a test with little data doesn't show it.
 
 ```python
 text = "".join([render(row) for row in rows])

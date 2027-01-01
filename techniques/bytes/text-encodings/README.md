@@ -1,10 +1,10 @@
 # Use `pybase64` for a lot of base64, and the standard library for the rest
 
-Python 3.15 made its `base64` module faster, but a package is still far ahead for base 64 itself. For 64 KiB, `pybase64` encoded @@ratio: pybase64.b64encode against base64.b64encode, default@@ and decoded @@ratio: pybase64.b64decode against base64.b64decode, default@@ than the standard library of 3.15. It uses the vector instructions of the processor. For 32 bytes it was @@ratio: pybase64.b64encode against base64.b64encode, 32 bytes, default@@, but that is less than 0.1 µs.
+Python 3.15 made its `base64` module faster, but a package is still far ahead for base 64 itself. For 64 KiB, `pybase64` encoded about 10× and decoded about 14× faster than the standard library of 3.15. It uses the vector instructions of the processor. For 32 bytes it was 3.2× faster, but that is less than 0.1 µs.
 
-If you need a `str`, as for JSON, ask for it with `b64encode_as_string`. That was @@ratio: pybase64.b64encode_as_string against base64.b64encode(data).decode(), default@@ than `base64.b64encode(data).decode()`. A separate `.decode()` copies the whole result and gives much of the gain away: `pybase64.b64encode(data).decode()` was only @@ratio: pybase64.b64encode(data).decode() against base64.b64encode(data).decode(), default@@.
+If you need a `str`, as for JSON, ask for it with `b64encode_as_string`. That was about 13× faster than `base64.b64encode(data).decode()`. A separate `.decode()` copies the whole result and gives much of the gain away: `pybase64.b64encode(data).decode()` was only about 4× faster.
 
-Compared with 3.14, `b64encode` was @@ratio: base64.b64encode, default against 3.14@@ in 3.15, `b64decode` @@ratio: base64.b64decode, default against 3.14@@ and `bytes.hex` @@ratio: bytes.hex, default against 3.14@@. Base 32 was more than @@ratio, rounded: base 32, default against 3.14@@ faster and base 85 more than @@ratio, rounded: base 85, default against 3.14@@.
+Compared with 3.14, `b64encode` was 2.4 to 2.7× faster in 3.15 for 64 KiB, `b64decode` 1.6 to 2.0× and `bytes.hex` 5.5 to 6.4×. Base 32 was more than 100× faster and base 85 more than 35×. For 32 bytes, `b64encode` was no faster.
 
 ```python
 text = pybase64.b64encode_as_string(data)  # a package

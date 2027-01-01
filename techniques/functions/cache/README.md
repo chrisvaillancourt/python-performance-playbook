@@ -1,8 +1,8 @@
 # Cache functions that do more than a few steps of work
 
-A hit in `functools.cache` costs about as much as calling a trivial Python function. Caching a ten-step loop made repeated calls @@ratio: ten-step loop, all hits, @cache@@ faster. Caching `x * x + 1` gained nothing (@@time: x * x + 1, no cache@@ without the cache, @@time: x * x + 1, @cache@@ with it), and when every argument was new, the cache only added cost (@@ratio: all misses, @cache@@ slower).
+A hit in `functools.cache` costs about as much as calling a trivial Python function. Caching a ten-step loop made repeated calls 4.94× faster. Caching `x * x + 1` gained nothing on any build, and with the JIT it was 1.20× slower. When every argument was new, the cache only added cost: the calls took 1.2 to 1.5× as long in most runs.
 
-These hits had one integer as the argument. With two arguments a hit took @@ratio: a hit, two arguments@@ as long, and with a keyword @@ratio: a hit, one argument and a keyword@@.
+These hits had one integer as the argument. With two arguments a hit took 1.4 to 1.5× as long, and with a keyword 2.41×.
 
 ```python
 from functools import cache, lru_cache
@@ -16,7 +16,7 @@ def rate(currency): ...
 def geocode(address): ...
 ```
 
-`@cache` never forgets, so with unlimited arguments it is a memory leak. `lru_cache` cost about the same for hits here. `function.cache_info()` reports hits and misses.
+`@cache` never forgets, so with unlimited arguments it is a memory leak. `lru_cache` cost about the same for hits on the default build. `function.cache_info()` reports hits and misses.
 
 ## Use it when
 
@@ -26,7 +26,7 @@ def geocode(address): ...
 ## Don't use it when
 
 - Arguments rarely repeat.
-- Threads share it on the free-threaded build, and a call takes less than a few microseconds. Every hit updates one counter. In four threads, one cache for all was @@free-threaded, four threads, one @cache for all threads, against no cache@@, and one for each thread @@the same, a @cache for each thread@@. For that, write `rate = cache(load_rate)` in the function that the thread runs.
+- Threads share it on the free-threaded build, and a call takes less than a few microseconds. Every hit changes a counter that they share. With four threads and the ten-step loop, one cache for all was 3.4 to 3.9× slower than no cache, and one for each thread 3.33× faster. For that, write `rate = cache(load_rate)` in the function that the thread runs.
 - Arguments aren't hashable. Converting a dict to a key on each call costs more than a cheap function. See [`frozendict`](../../collections/frozendict/README.md) for the least expensive key.
 - The result depends on the type. After `scale(2, 3)`, a cached `scale(2.0, 3)` returns `6`, not `6.0`, unless you use `lru_cache(typed=True)`.
 - The result is mutable and callers change it. They all share one object.

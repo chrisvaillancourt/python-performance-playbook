@@ -1,17 +1,18 @@
 # Use `itertools.batched` and `pairwise` for chunks and neighbors
 
-`batched` takes any iterable, so a generator or a file doesn't have to become a list first. With batches of 1,000 rows from a generator it was @@ratio: batches of 1,000 from a generator / batched(rows, n)@@ faster than making a list and slicing it. If you already have a list, slice it: there `batched` was @@ratio: batches of 1,000 from a list / batched(xs, n)@@ slower, because it asks an iterator for each item. With batches of 10 the two were about level.
+`batched` takes any iterable, so a generator or a file doesn't have to become a list first. With batches of 1,000 rows from a generator it was 1.1 to 1.5× faster than making a list and slicing it. If you already have a list, slice it: there `batched` was 2.1 to 2.6× slower, because it asks an iterator for each item. With batches of 10 the two were about level.
 
-`pairwise(xs)` was @@ratio: neighboring pairs / pairwise(xs)@@ faster than looking up `xs[i]` and `xs[i + 1]`. `map` with a function from `operator` gave @@ratio: neighboring pairs / map(operator.sub, xs[1:], xs)@@.
+`pairwise(xs)` is easier to read than `xs[i]` and `xs[i + 1]`. It was 1.29× faster in the run below, but a second and noisier run showed no gain. `map` with a function from `operator` was 1.25 to 1.4× faster in both.
 
 ```python
+import operator
 from itertools import batched, pairwise
 
 for batch in batched(read_rows(), 1000):  # tuples of up to 1,000 rows
     insert(batch)
 
 gaps = [after - before for before, after in pairwise(times)]
-gaps = list(map(operator.sub, times[1:], times))  # the same
+gaps = list(map(operator.sub, times[1:], times))  # the same, and faster
 ```
 
 `batched` needs Python 3.12 and `pairwise` 3.10. Since 3.13, `batched(..., strict=True)` raises an error if the last batch is short.

@@ -1,8 +1,8 @@
 # Choose the cheapest record type that fits
 
-For many small records, a slotted dataclass is the best general choice without a package. 1,000 of them with two fields used @@memory: two fields, @dataclass(slots=True)@@ instead of the @@memory: two fields, class@@ of an ordinary class, and creating them was @@ratio: two fields, @dataclass(slots=True)@@ faster.
+For many small records, a slotted dataclass is the best general choice without a package. 1,000 of them with two fields used 55.6 KiB instead of the 94.7 KiB of an ordinary class. Creating them took about the same time or a little less.
 
-A frozen dataclass is expensive to create, because its `__init__` has to go around its own protection against assignment. It took @@ratio: 1,000 records, @dataclass(slots=True, frozen=True)@@ as long as a class for 1,000 records, and @@ratio: 300,000 records, frozen@@ for 300,000, where garbage collection takes most of the time. For many immutable records, write `class Point(msgspec.Struct, frozen=True)` with the package `msgspec`: @@ratio: 1,000 records, msgspec.Struct against the class@@ faster than a class, and @@ratio: 300,000 records, msgspec.Struct against the class@@ for 300,000.
+A frozen dataclass is expensive to create, because its `__init__` has to go around its own protection against assignment. It took about 2.1× as long as a class for 1,000 records, and about 1.3× as long for 300,000, where garbage collection adds to the time of both. For many immutable records, write `class Point(msgspec.Struct, frozen=True)` with the package `msgspec`. That was 1.4 to 1.6× faster than a class, and 2.7 to 3.0× faster for 300,000. The garbage collector skips structs that hold only simple values.
 
 ```python
 @dataclass(slots=True)
@@ -11,9 +11,9 @@ class Point:
     y: int
 ```
 
-A plain tuple was @@ratio: two fields, tuple@@ faster than a class, when you can live without field names. `NamedTuple` gives the names back, but took @@ratio: two fields, NamedTuple@@ as long as a class.
+A plain tuple was 3.2 to 4.5× faster than a class, when you can live without field names. `NamedTuple` gives the names back, but took 1.6 to 1.7× as long as a class.
 
-Slots save about 40 to 50 bytes for each record, so the share gets smaller with more fields: @@memory: ten fields, @dataclass(slots=True)@@ instead of @@memory: ten fields, @dataclass@@ with ten.
+Slots save about 40 to 50 bytes for each record, so the share gets smaller with more fields: 118 KiB instead of 165 KiB with ten.
 
 ## Use it when
 

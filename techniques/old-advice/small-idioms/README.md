@@ -1,8 +1,8 @@
 # Know which small idioms still matter
 
-Four pairs of spellings that performance tips often mention, measured on 3.15. Three still hold: `{}` was @@ratio: {} against dict()@@ than `dict()`, `is None` @@ratio: x is None against x == None@@ than `== None`, and `x * x` @@ratio: x * x against x**2, integers@@ than `x**2` for integers and @@ratio: x * x against x**2, floats@@ for floats.
+Four pairs of spellings that performance tips often mention, measured on 3.15. Three still hold: `{}` was 1.4 to 1.5× faster than `dict()`, `is None` 1.48× faster than `== None`, and `x * x` 1.4 to 1.6× faster than `x**2` for integers and about 2.5× for floats.
 
-The fourth doesn't: `enumerate(xs)` was @@ratio: enumerate against range(len(xs)), index and item@@ than `range(len(xs))` when the loop used the item once, and @@ratio: enumerate against range(len(xs)), the item twice@@ when it used it twice.
+The fourth doesn't: `enumerate(xs)` was not faster than `range(len(xs))`. When the loop used the item once it was up to 1.13× slower, and 1.35× with the JIT. When the loop used it twice, the two were level.
 
 ```python
 options = {}  # not dict()
@@ -11,7 +11,7 @@ missing = value is None  # not == None
 numbered = [f"{i}: {x}" for i, x in enumerate(items)]  # for reading, not for speed
 ```
 
-Each of the first three saves between @@smallest saving per item, in ns@@ and @@largest saving per item, in ns@@ nanoseconds. They are good habits, not optimizations to go looking for. A hot loop has to run millions of times before any of them shows up in a profile.
+Each of the first three saves between 6 and 23 nanoseconds. They are good habits, not optimizations to go looking for. A hot loop has to run millions of times before any of them shows up in a profile.
 
 ## Use it when
 
@@ -20,7 +20,7 @@ Each of the first three saves between @@smallest saving per item, in ns@@ and @@
 
 ## Don't use it when
 
-- You would change `enumerate` back to `range(len(...))`. There is next to nothing to gain, and the code reads worse.
+- You would change `enumerate` back to `range(len(...))`. You would gain 3 to 5 ns for each item, and the code reads worse.
 - You would touch working code only for this. With floats, `x * x` and `x**2` can also differ in the last digit.
 
 ## Results

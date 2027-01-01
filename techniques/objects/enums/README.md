@@ -2,9 +2,9 @@
 
 Comparing enum members with `is` costs no more than comparing two strings. Three other operations run Python code inside the `enum` module, and show up when they happen for every record:
 
-- **Combining and testing flags.** `(Access.READ | Access.WRITE) & Access.WRITE` took @@time for one: combine two flags and test one, Flag@@, @@ratio: Flag@@ as long as with integers. With `IntFlag` it was @@ratio: IntFlag@@. If the combination exists already, `Access.WRITE in READ_WRITE` took @@time for one: Access.WRITE in READ_WRITE@@, @@its ratio@@ as long as with integers, and `&` took @@time for one: READ_WRITE & Access.WRITE@@. For more than one flag the two mean different things: `(A | B) in flags` is true if both are set, `flags & (A | B)` if any of them is.
-- **Turning a value into a member.** `Status(text)` took @@time for one: text to member, Status(text)@@. A dict from values to members was @@ratio: text to member, BY_VALUE[text]@@ faster, and @@ratio: split a line, BY_VALUE[text]@@ with the time to split the texts from a line.
-- **Reading `status.value`** took @@time for one: member to text, status.value@@, so `status.value == "paid"` was @@ratio: status.value == 'paid'@@ slower than comparing the text itself. Compare members in place of values.
+- **Combining and testing flags.** `(Access.READ | Access.WRITE) & Access.WRITE` took about 0.6 µs, 26 to 31× as long as with integers. With `IntFlag` it was 36 to 40×. If the combination exists already, `Access.WRITE in READ_WRITE` took 57 ns, about 4.7× as long as with integers, and `&` took about 0.3 µs. For more than one flag the two mean different things: `(A | B) in flags` is true if both are set, `flags & (A | B)` if any of them is.
+- **Turning a value into a member.** `Status(text)` took about 0.13 µs. A dict from values to members was 5 to 6× faster, and about 3.4× with the time to split the texts from a line.
+- **Reading `status.value`** took 72 ns, so `status.value == "paid"` was about 4.5× slower than comparing the text itself. Compare members in place of values.
 
 ```python
 if status is Status.PAID:

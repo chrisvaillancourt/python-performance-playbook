@@ -1,14 +1,14 @@
 # Search a large file with `mmap`, or in large chunks
 
-Finding one line near the end of a log of 174 MiB took @@time: one text, near the end, for line in file@@ with a loop over the lines. Searching the bytes with `mmap` was @@ratio: one text, near the end, mmap.find@@ faster, because Python no longer makes an object for each line. Reading the file in pieces of 1 MiB and searching those was @@ratio: one text, near the end, read 1 MiB at a time@@ faster. `grep` took @@time: one text, near the end, grep@@, its start included.
+Finding one line near the end of a log of 174 MiB took 308 ms with a loop over the lines. Searching the bytes with `mmap` was 3.73× faster, because Python no longer makes an object for each line. Reading the file in pieces of 1 MiB and searching those was 2.75× faster. `grep` took 77 ms, its start included.
 
-If you look for several texts, call `find` for each. For ten words, that was @@ratio: ten log words, mmap.find for each@@ faster than the loop, although it goes through the file several times. One regular expression for all of them can be much better or much worse, because `re` has to stop at every byte that one of the texts starts with:
+If you look for several texts, call `find` for each. For ten words, that was 2.1 to 2.3× faster than the loop, although it goes through the file several times. One regular expression for all of them can be much better or much worse, because `re` has to stop at every byte that one of the texts starts with:
 
-- **All texts start with the same characters**, such as `id=`: the expression took @@time: ten texts that start the same, one pattern for all@@, against @@time: the same case, mmap.find for each@@ for ten times `find`.
-- **They start with characters that each line has few of**, such as the capital letters of `ERROR` in a log: @@time: ten log words, one pattern for all@@ against @@time: the same case, mmap.find for each@@.
-- **They start with common letters**: @@time: ten texts that start with common letters, one pattern for all@@ against @@time: the same case, mmap.find for each@@.
+- **All texts start with the same characters**, such as `id=`: the expression took 166 ms, and ten times `find` 454 ms.
+- **They start with characters that each line has few of**, such as the capital letters of `ERROR` in a log: there was no clear difference.
+- **They start with common letters**: the expression took 1.9 s, and ten times `find` 429 ms.
 
-The package `google-re2` took @@time: lowest of the three google-re2 rows@@ to @@time: highest of the three@@ for these three cases.
+With the package `google-re2`, one expression for all texts was the fastest way in each of these three cases. It took 104 to 254 ms. Use it if you often search for several texts.
 
 ```python
 pattern = re.compile(b"|".join([re.escape(text) for text in texts]))
@@ -58,7 +58,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 
 The file has two million lines.
 
-"Not in the cache" means that Linux was told to forget the file before each search, and [page_cache.py](page_cache.py) shows that it did. The disk of this machine then delivered 2 GB/s, so little changed. On a slow disk, waiting for the data takes most of the time, and the way to search matters less.
+"Not in the cache" means that Linux was told to forget the file before each search, and [page_cache.py](page_cache.py) shows that it did. The disk of this machine then delivered 2 GB/s, so the loop took little longer, and `mmap.find` was still 2.74× faster. On a slow disk, waiting for the data takes most of the time, and the way to search matters less.
 
 ## Sources
 

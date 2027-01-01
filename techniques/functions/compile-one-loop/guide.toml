@@ -12,7 +12,7 @@ order = 5
 cells = [
     "Compares texts, or does something else that many programs need",
     "Nothing. [Look for a package](README.md)",
-    "rapidfuzz computed an edit distance @@ratio: rapidfuzz against plain Python, tuned@@ faster than plain Python, and @@ratio: rapidfuzz against the fastest compiled loop@@ faster than the best loop compiled here",
+    "rapidfuzz computed an edit distance about 560× faster than plain Python, and about 10× faster than the best loop compiled here",
     "",
 ]
 
@@ -22,7 +22,7 @@ order = 10
 cells = [
     "Works on numbers in arrays",
     "[Numba](README.md)",
-    "@@ratio: Numba, prices@@, where NumPy gave @@ratio: NumPy, prices@@",
+    "About 25×, where NumPy gave 3.54×",
     "You need the free-threaded build, or NumPy 2.6",
 ]
 
@@ -32,7 +32,7 @@ order = 20
 cells = [
     "Works on text, or goes into a package",
     "[Cython with C types](README.md)",
-    "@@ratio: Cython, typed against plain Python, tuned@@ for text, @@ratio: Cython, typed, prices@@ for numbers",
+    "About 44× for text, about 12× for numbers",
     "Users must build it and have no compiler",
 ]
 
@@ -42,7 +42,7 @@ order = 30
 cells = [
     "Exists in C already",
     "[cffi](README.md)",
-    "@@ratio: C with cffi against plain Python, tuned@@ for text",
+    "About 50× for text",
     "",
 ]
 
@@ -52,7 +52,7 @@ order = 40
 cells = [
     "Is typed Python, or can be typed with small changes",
     "[mypyc](README.md)",
-    "@@ratio: mypyc, unchanged, prices@@ for numbers, and @@ratio: mypyc, typed against plain Python, tuned@@ for text with its native integers",
+    "6.51× for numbers, and about 4× for text with its native integers",
     "",
 ]
 
@@ -62,6 +62,6 @@ order = 50
 cells = [
     "Is a tiny function that Python calls in a loop",
     "[Compile the loop around it](README.md)",
-    "The call alone made it @@ratio: C with cffi, tiny function@@ slower with cffi, @@ratio: C with ctypes, tiny function@@ with ctypes",
+    "The call alone made it about 3× slower with cffi, about 14× with ctypes",
     "",
 ]

@@ -1,14 +1,14 @@
-# Format with f-strings, and join two strings with `+`
+# Format with f-strings
 
-F-strings are the best default, but not by as much as often claimed. For joining five strings an f-string was @@ratio: f-string against +, five strings@@ than `+`, and for three @@ratio: f-string against +, three strings@@. For two strings it was @@ratio: f-string against +, two strings@@.
+F-strings are the best default, but not by as much as often claimed. For joining five strings an f-string was 1.89× faster than `+`, and for three 1.39×. For two strings it was 1.15× slower, so `a + b` is fine.
 
-For text with an integer and a rounded float it was @@ratio: f-string against %, text and numbers@@ than `%` formatting. `str.format`, which has to parse the format on every call, was @@ratio: str.format against %, text and numbers@@.
+For text with an integer and a rounded float it was level with `%` formatting. `str.format`, which has to parse the format on every call, was 1.08× slower.
 
-With `{n:d}` in place of `{n}` the f-string was @@ratio: f-string with :d against %, text and numbers@@ than `%`. An integer without a code takes a short cut that `:d` misses. Both give the same text for an `int`, but `:d` is also a check: it raises an error for `3.0`, and it writes `True` as `1`.
+With `{n:d}` in place of `{n}` the f-string was 1.2 to 1.3× slower than `%`. An integer without a code takes a short cut that `:d` misses. Both give the same text for an `int`, but `:d` is also a check: it raises an error for `3.0`, and it writes `True` as `1`.
 
 ```python
 path = f"/{user}/{name}.txt"
-key = prefix + name  # only two strings
+key = prefix + name  # fine for two strings
 line = f"{name}: {count} {ratio:.2f}"  # {count:d} if a float must not slip through
 ```
 

@@ -92,7 +92,7 @@ def make_variants(work: Work, count: int, size: int) -> dict[str, Callable[[], i
 
 CASES = {
     "20,000 items, no work, batches of 200": make_variants(nothing, 20_000, 200),
-    "2,000 items, about 10 µs of work, batches of 20": make_variants(calculate, 2_000, 20),
+    "2,000 items, about 5 µs of work, batches of 20": make_variants(calculate, 2_000, 20),
 }
 
 if __name__ == "__main__":

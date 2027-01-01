@@ -1,6 +1,6 @@
 # Flatten lists with `[*xs for xs in lists]`
 
-Python 3.15 allows unpacking inside a comprehension. It is the shortest way to join a list of lists, and also the fastest: @@ratio: 1,000 lists of 3 / [*xs for xs in lists]@@ faster than the nested comprehension for 1,000 lists of 3 items, and @@ratio: 100 lists of 100 / [*xs for xs in lists]@@ faster for 100 lists of 100 items. For lists with a single item it gained next to nothing.
+Python 3.15 allows unpacking inside a comprehension. It is the shortest way to join a list of lists, and on the default build also the fastest: 1.88× faster than the nested comprehension for 1,000 lists of 3 items, and 6.06× faster for 100 lists of 100 items. For lists with a single item it gained next to nothing. On the free-threaded build it was 3.90× faster for the long lists, level for lists of 3, and 1.57× slower for lists with a single item.
 
 ```python
 flat = [*xs for xs in lists]  # list
@@ -8,7 +8,7 @@ seen = {*xs for xs in lists}  # set
 merged = {**d for d in dicts}  # dict, later values win
 ```
 
-Before 3.15, `out.extend(xs)` in a loop is the best choice. It was nearly as fast here (@@ratio: 1,000 lists of 3 / out.extend(xs) in a loop@@ and @@ratio: 100 lists of 100 / out.extend(xs) in a loop@@). Only for lists with a single item was it @@ratio: 10,000 lists of 1 / out.extend(xs) in a loop@@ slower than the nested comprehension. The usual recommendation, `list(chain.from_iterable(lists))`, gained nothing for short lists, @@ratio: 100 lists of 100 / list(chain.from_iterable(lists))@@ for long ones, and was slower than the nested comprehension on the free-threaded build.
+Before 3.15, `out.extend(xs)` in a loop is the best choice. It was 1.42× faster than the nested comprehension for lists of 3 and 5.86× for lists of 100, but 1.33× slower for lists with a single item. The usual recommendation, `list(chain.from_iterable(lists))`, gained next to nothing for lists of 3 and 1.57× for the long ones. On the free-threaded build it was always slower than the nested comprehension.
 
 ## Use it when
 
@@ -17,7 +17,7 @@ Before 3.15, `out.extend(xs)` in a loop is the best choice. It was nearly as fas
 ## Don't use it when
 
 - You filter or change the items. The nested form does that in the same pass: `[f(x) for xs in lists for x in xs if x]`.
-- You only loop over the items once. Nest two `for` loops. `chain.from_iterable(lists)`, which is often recommended for this, was @@ratio: only add up 1,000 lists of 3 / for x in chain.from_iterable(lists)@@ slower. Use it if another function needs one iterator.
+- You only loop over the items once. Nest two `for` loops. `chain.from_iterable(lists)`, which is often recommended for this, was 1.42× slower. Use it if another function needs one iterator.
 - The code must run on Python 3.14 or older, where this is a syntax error.
 
 Don't reach for `sum(lists, [])`. It copies the result again for each sublist, so its time grows with the square of the length.

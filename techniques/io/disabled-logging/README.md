@@ -1,6 +1,6 @@
 # Let the logger format its messages
 
-A disabled `logger.debug(f"saved {value}")` still builds the text and throws it away. Pass the value as an argument, and the logger formats only the messages it keeps. What you save is turning the value into text: the call was @@ratio: a small dict, value as argument@@ faster for a small dict, @@ratio: an integer, value as argument@@ for an integer and @@ratio: a short string, value as argument@@ for a short string.
+A disabled `logger.debug(f"saved {value}")` still builds the text and throws it away. Pass the value as an argument, and the logger formats only the messages it keeps. What you save is turning the value into text: the call was 12.81× faster for a small dict and 1.74× for an integer, but only 1.21× for a short string.
 
 ```python
 logger.debug("saved %s", record)
@@ -9,7 +9,7 @@ if logger.isEnabledFor(logging.DEBUG):  # when an argument is costly to compute
     logger.debug("saved %s", json.dumps(record))
 ```
 
-Arguments are still computed before the call. With a `json.dumps` in the arguments the disabled call was @@ratio: a small dict, json.dumps(value), slower@@ slower than the f-string. The guard takes that away. It was the fastest in every case: @@ratio: a small dict, guard@@ for the dict and @@ratio: a short string, guard@@ for the short string.
+Arguments are still computed before the call. With a `json.dumps` in the arguments the disabled call was 1.72× slower than the f-string. The guard takes that away. It was the fastest in every case: 23.89× for the dict and 2.23× for the short string.
 
 ## Use it when
 
@@ -18,7 +18,7 @@ Arguments are still computed before the call. With a `json.dumps` in the argumen
 ## Don't use it when
 
 - The message is always logged. Formatting then happens either way, and the choice is one of style.
-- The call sits in the innermost loop. Even a disabled call took about @@time of "a short string, value as argument" / 1,000, in ns@@ ns. Log a summary after the loop.
+- The call sits in the innermost loop. Even a disabled call took about 66 ns. Log a summary after the loop.
 
 ## Results
 

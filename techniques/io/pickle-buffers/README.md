@@ -1,13 +1,23 @@
-# Keep large buffers out of the pickle
+# Pickle large buffers straight to the file
 
-`pickle.dumps` copies a large buffer into its output, and `pickle.loads` copies it out again. If you have a file, hand it to pickle: `pickle.dump(record, file)` writes the buffer straight to it, and `pickle.load(file)` reads it straight into the new object. With 16 MiB that was @@ratio: through a file, dump and load@@ faster than `dumps`, `write`, `read` and `loads`, and @@ratio: through a socket, dump and load on makefile@@ with the `makefile()` of a socket.
-
-If you move the bytes yourself, take the buffers out with protocol 5 and send them separately. Through a socket that was @@ratio: through a socket, buffer_callback@@ faster. pickle itself then copies nothing (@@time: only pickle, buffer_callback@@ instead of @@time: only pickle, dumps and loads@@).
+`pickle.dumps` copies a large buffer into its output, and `pickle.loads` copies it out again. Give pickle the file instead. `pickle.dump(record, file)` writes the buffer straight to it, and `pickle.load(file)` reads it straight into the new object. With 16 MiB that was 1.2 to 1.8× faster than `dumps`, `write`, `read` and `loads`. Through a socket with `makefile()` it was 3 to 4× faster.
 
 ```python
-pickle.dump(record, file)  # to a file
+with open(path, "wb") as file:
+    pickle.dump(record, file)
 
-buffers = []  # or through a channel of your own
+writer = connection.makefile("wb")
+pickle.dump(record, writer)
+writer.flush()
+
+reader = connection.makefile("rb")  # keep it for the next record, because it reads ahead
+record = pickle.load(reader)
+```
+
+With protocol 5 you can also take the buffers out and send them separately. On the default build that was no faster than `dump` and `load`, through a file or through a socket. It is worth the trouble if the data should go to a place of your choice, such as shared memory or a buffer that you use again. pickle itself then copies nothing, and needed 1.6 µs instead of 4.3 ms.
+
+```python
+buffers = []
 data = pickle.dumps(
     {"name": "tile", "data": pickle.PickleBuffer(tile)},
     protocol=5,
@@ -28,7 +38,7 @@ NumPy arrays need no `PickleBuffer`, only `buffer_callback=`. A slice with gaps,
 ## Don't use it when
 
 - You use `multiprocessing` or `concurrent.futures`. They pickle for you and don't take the buffers out. See [large arguments](../../concurrency/large-arguments/README.md).
-- The buffer may change before it is sent. It is the same memory, not a snapshot.
+- You take the buffers out, and the data may change before it is sent. They are the same memory, not a snapshot.
 - The data comes from someone you don't trust. Unpickling can run any code.
 
 ## Results

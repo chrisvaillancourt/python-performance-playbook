@@ -1,6 +1,6 @@
 # Find memory with `tracemalloc`, but don't time anything under it
 
-`tracemalloc` records where each block of memory was allocated. It is expensive: building 20,000 records was @@ratio: tracemalloc.start()@@ slower with it on. With up to 25 frames for each allocation it was @@ratio: tracemalloc.start(25)@@ slower, and @@ratio: tracemalloc.start(25), 30 calls deep@@ below 30 nested calls.
+`tracemalloc` records where each block of memory was allocated. It is expensive: building 20,000 records was about 7× slower with it on. With up to 25 frames for each allocation it was about 23× slower, and about 60× if the code ran below 30 nested calls.
 
 ```python
 import tracemalloc

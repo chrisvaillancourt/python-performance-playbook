@@ -12,6 +12,6 @@ order = 10
 cells = [
     "Join three or more strings with `+`",
     "[An f-string](README.md)",
-    "@@ratio: f-string against +, five strings@@ for five strings, @@ratio: f-string against +, three strings@@ for three. With numbers it is level with `%`",
+    "1.89× for five strings, 1.39× for three. With numbers it is level with `%`",
     "There are only two strings, or it is a log message or SQL",
 ]

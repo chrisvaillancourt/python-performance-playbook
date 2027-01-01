@@ -11,7 +11,7 @@ table = "Advice to drop"
 order = 40
 cells = [
     "A comprehension is much faster than `append`",
-    "[@@ratio: comprehension against append loop, a list of x * 2@@](README.md) for a multiplication, @@ratio: comprehension against append loop, a list of str(x)@@ with a call. Still worth it for sets, @@ratio: comprehension against add loop, a set@@, and on FT: @@ratio: comprehension against append loop, a list of x * 2, free-threaded@@",
+    "[1.16×](README.md) for a multiplication, and less with a call to `str()`. Sets gain more: 1.3 to 1.4×, and 1.51× on FT",
 ]
 
 [[rows]]
@@ -19,5 +19,5 @@ table = "Advice to drop"
 order = 50
 cells = [
     "`map(lambda ...)` beats a comprehension",
-    "[The slowest choice](README.md) on every build",
+    "[It was even slower than the `append` loop](README.md): 1.63×. On FT it was about as slow as the loop",
 ]

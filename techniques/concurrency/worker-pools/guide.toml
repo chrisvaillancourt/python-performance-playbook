@@ -12,6 +12,6 @@ order = 50
 cells = [
     "Send tiny tasks to a pool",
     "[Groups of tasks](README.md): `map(..., chunksize=n)` for processes, `batched` for threads and interpreters",
-    "At 20 µs a task, processes were @@ratio: 1,000 tasks, \"ProcessPoolExecutor\"@@ slower than a loop one by one, and @@ratio: 1,000 tasks, \"ProcessPoolExecutor, chunksize=\"@@ faster in groups",
+    "At 20 µs a task, processes were 6.66× slower than a loop one by one, and more than 2× faster in groups",
     "Each task takes a few milliseconds",
 ]

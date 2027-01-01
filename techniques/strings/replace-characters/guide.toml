@@ -12,7 +12,7 @@ order = 60
 cells = [
     "Delete or swap several characters in ASCII text",
     "[`text.translate(table)`](README.md)",
-    "@@ratio: translate against five .replace() calls, delete five vowels@@ for five vowels",
+    "2.58× for five vowels",
     "The text may hold other characters, or a replacement is longer than one character: then chain `.replace()`",
 ]
 
@@ -22,7 +22,7 @@ order = 65
 cells = [
     "Escape HTML",
     "[`html.escape`](README.md), or the package `markupsafe`",
-    "`markupsafe` was @@ratio: markupsafe against html.escape, many matches@@ with many matches",
+    "`markupsafe` was about 1.9× faster with many matches",
     "The text goes into a script, a style or the address of a link. Escaping doesn't make it safe there",
 ]
 

@@ -12,6 +12,6 @@ order = 110
 cells = [
     "Let threads share one generator",
     "[Hand out batches](README.md): `pool.map(f, batched(rows, 200), buffersize=8)` (3.14), or `threading.serialize_iterator` (3.15) for your own threads",
-    "FT, with about @@time per item: 300 steps, default, \"one thread, no lock\" / 2,000@@ of work for each item: @@ratio, FT: 300 steps, \"executor.map over batches\"@@ and @@ratio, FT: 300 steps, \"serialize_iterator over batches\"@@ with four threads",
+    "FT, with about 5 µs of work for each item and four threads: 2.05× with `map` and 3.42× with your own threads",
     "The items are cheap to process: one thread was faster. Or they are in a list: split it",
 ]

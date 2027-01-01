@@ -11,5 +11,5 @@ table = "Advice to drop"
 order = 60
 cells = [
     "`enumerate` is faster than indexing",
-    "[@@ratio: enumerate against range(len(xs)), index and item@@](README.md) when the loop uses the item once, and @@ratio: enumerate against range(len(xs)), the item twice@@ when it uses it twice. Still clearer",
+    "[It isn't](README.md). It was up to 1.13× slower when the loop used the item once, and level when it used it twice. Still clearer",
 ]

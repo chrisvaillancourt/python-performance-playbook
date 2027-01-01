@@ -1,10 +1,10 @@
 # Compile the one loop that is still too slow
 
-Look for a package first. The example in this note is the edit distance of two texts, and for that problem the answer is [rapidfuzz](https://pypi.org/project/rapidfuzz/). It was @@ratio: rapidfuzz against plain Python, tuned@@ faster than the better of two Python versions here, and @@ratio: rapidfuzz against the fastest compiled loop@@ faster than the best loop that we compiled, because it uses a better algorithm. The rest is for loops that no package has.
+Look for a package first. The example in this note is the edit distance of two texts, and for that problem the answer is [rapidfuzz](https://pypi.org/project/rapidfuzz/). It was about 560× faster than the better of two Python versions here, and about 10× faster than the best loop that we compiled, because it uses a better algorithm. The rest is for loops that no package has.
 
-Then rewrite the loop in plain Python. Keeping one row in place of two and comparing in place of calling `min` made it @@ratio: plain Python, tuned@@ faster. Compiling the original with Cython gave @@ratio: Cython, unchanged@@.
+Then rewrite the loop in plain Python. Keeping one row in place of two and comparing in place of calling `min` made it 1.73× faster. Compiling the original with Cython gave about as much, 1.64×.
 
-Then compile it with C types. Against that better Python version, typed Cython was @@ratio: Cython, typed against tuned@@ faster, C @@ratio: C with cffi against tuned@@ and Numba @@ratio: Numba against tuned@@. A loop over 10,000 numbers ran @@ratio: Cython, typed, prices@@ faster in Cython and @@ratio: Numba, prices@@ in Numba. mypyc gave far less: @@ratio: mypyc, unchanged, prices@@ for the numbers without a change to the code, and @@ratio: mypyc, typed against tuned@@ for the text with its native integers.
+Then compile it with C types. Against that better Python version, typed Cython was about 44× faster, and C and Numba about 50×. A loop over 10,000 numbers ran about 12× faster in Cython and about 25× in Numba. mypyc gave less: 6.51× for the numbers without a change to the code, and about 4× for the text with its native integers.
 
 | Tool | What it needs | What you write | Free-threaded 3.15 |
 |---|---|---|---|
@@ -17,7 +17,7 @@ Then compile it with C types. Against that better Python version, typed Cython w
 **Which one?**
 
 - NumPy, if the loop can be written as operations on whole arrays.
-- Numba, for a loop over numbers in arrays, if your users can install it. It was the fastest of these tools here, with the least work. Numba 0.68 needs NumPy below 2.6.
+- Numba, for a loop over numbers in arrays, if your users can install it. It needed the least work here. It was twice as fast as Cython for the numbers, and about as fast as C for the text. Numba 0.68 needs NumPy below 2.6.
 - Cython, for text, for free-threaded Python, or if you ship a package anyway.
 - mypyc, if the slow code is typed Python in many functions and classes. That is what it is made for (mypy itself is compiled with it), and it isn't measured here.
 - cffi, if the C code exists already. Prefer it to ctypes for functions that you call often.
@@ -31,12 +31,12 @@ An extension that doesn't declare support for free threading turns the GIL back 
 ## Use it when
 
 - A profile still points at one small loop, and neither a better algorithm, the standard library, NumPy nor another package solves it.
-- The loop does a lot of work in each call. Calling into compiled code has a price of its own. A function that only compares three numbers got @@ratio: C with cffi, tiny function@@ slower with cffi and @@ratio: C with ctypes, tiny function@@ slower with ctypes. Move the loop into the compiled code, not the function that the loop calls.
+- The loop does a lot of work in each call. Calling into compiled code has a price of its own. A function that only compares three numbers got about 3× slower with cffi and about 14× slower with ctypes. Move the loop into the compiled code, not the function that the loop calls.
 
 ## Don't use it when
 
 - The time is spread over many functions. Then there is no one loop to compile.
-- The data has to be converted for each call. Turning a list into an array took more time than the loop: the typed Cython version fell from @@ratio: Cython, typed, prices@@ to @@ratio: Cython, typed, from a list@@ faster.
+- The data has to be converted for each call. Turning a list into an array took more time than the loop: the typed Cython version was then only 1.32× faster than plain Python, not 12×.
 - You can't build wheels for every platform you support, and your users have no compiler.
 - The input can be empty or wrong and nothing checks it. C, Numba, and Cython with `boundscheck=False` read whatever lies in memory where Python raises `IndexError`, and their integers wrap around without an error. For an empty array, the Numba loop here returns 0.0 where plain Python raises. Test with `numba.njit(boundscheck=True)`, and with Cython's check on.
 

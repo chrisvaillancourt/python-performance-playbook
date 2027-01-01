@@ -1,10 +1,10 @@
 # Use `statistics.fmean`, not `mean`
 
-`statistics.mean` took @@time: mean of 1,000, statistics.mean@@ for 1,000 floats, because it adds them up as exact fractions. `statistics.fmean` was @@ratio: mean of 1,000, fmean@@ faster and gave the same result up to nine decimals. For ten floats it was @@ratio: mean of 10, fmean@@. `sum(xs) / len(xs)` was @@compare: mean of 1,000 and of 10, sum against fmean@@ faster still. Since Python 3.12, `sum` corrects the rounding errors of floats too.
+`statistics.mean` took about 0.3 ms for 1,000 floats, because it adds them up as exact fractions. `statistics.fmean` was about 40× faster and gave the same result up to nine decimals. For ten floats it was 28.48×. `sum(xs) / len(xs)` was faster still, about 2× for 1,000 floats and 1.2× for ten. Since Python 3.12, `sum` corrects the rounding errors of floats too.
 
-`statistics.stdev` is slow for the same reason. The formula has a fast spelling: the deviation is the distance between the numbers and their mean, and `math.dist` computes that in C. It was @@ratio: standard deviation of 1,000, math.dist@@ faster, where a comprehension with `math.fsum` gained @@ratio: the same case, math.fsum@@.
+`statistics.stdev` is slow for the same reason. The formula has a fast spelling: the deviation is the distance between the numbers and their mean, and `math.dist` computes that in C. It was 29.32× faster for 1,000 floats and 37.01× for ten. A comprehension with `math.fsum` was 5.59× and 21.97× faster.
 
-`statistics.quantiles` is fine. It sorts the numbers, and that takes most of its time. Sorting them once and computing only the three percentiles you need was @@ratio: p50, p95 and p99, sort once, or "within noise"@@.
+`statistics.quantiles` is fine. It sorts the numbers, and that takes most of its time. Sorting them once and computing only the three percentiles you need was no more than 1.22× faster.
 
 ```python
 mean = statistics.fmean(times)  # not statistics.mean
@@ -49,5 +49,5 @@ The variants give the same results up to nine decimals. To get the same percenti
 ## Sources
 
 - [`statistics`](https://docs.python.org/3.15/library/statistics.html)
-- [`sum`](https://docs.python.org/3.15/library/functions.html#sum), on its better accuracy since 3.12
+- [`sum`](https://docs.python.org/3.15/builtins/functions.html#sum), on its better accuracy since 3.12
 - [`math.dist`](https://docs.python.org/3.15/library/math.html#math.dist)

@@ -1,10 +1,10 @@
 # Copy by hand instead of with `deepcopy`
 
-`copy.deepcopy()` inspects every object it meets. When you know the shape of the data, a comprehension that copies exactly the mutable parts was @@ratio: 100 records, by hand@@ faster.
+`copy.deepcopy()` inspects every object it meets. When you know the shape of the data, a comprehension that copies exactly the mutable parts was 9.31× faster for 100 dicts, and about 24× for instances of a dataclass.
 
-When you don't, the package `copium` has a `deepcopy` in C that you call the same way. It was @@ratio: 100 records, copium.deepcopy@@ faster for records and @@ratio: 100 dataclass instances, copium.deepcopy@@ for instances of a class. It is young, at version 0.1, so run your tests with it.
+When you don't, the package `copium` has a `deepcopy` in C that you call the same way. It was 9.87× faster for the dicts and 4.91× for the instances, and 4.55× and 3.88× on the free-threaded build. It is young, at version 0.1, so run your tests with it.
 
-With the standard library alone, a pickle round trip was @@ratio: 100 records, pickle@@ faster for the records and @@ratio: one small settings dict, pickle@@ for a small settings dict. But it copies every string, and `deepcopy` doesn't. For records with 20 kB of text it was @@ratio: 100 records with 20 kB of text, pickle@@.
+With the standard library alone, a pickle round trip was 2.72× faster for the dicts and 1.71× for a small settings dict. But it copies every string, and `deepcopy` doesn't. For records with 20 kB of text it was about 7× slower.
 
 ```python
 copied = [{**record, "tags": record["tags"].copy()} for record in records]

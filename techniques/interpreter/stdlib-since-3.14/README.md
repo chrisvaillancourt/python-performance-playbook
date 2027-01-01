@@ -1,17 +1,16 @@
 # Upgrade from 3.14 for the standard library, not for the interpreter
 
-Python 3.15 runs plain Python code at nearly the speed of 3.14 (see [choosing a build](../choose-a-build/README.md)), but several standard library functions became much faster. Compared with 3.14 on the same machine:
+Python 3.15 runs plain Python code at nearly the speed of 3.14 (see [choosing a build](../choose-a-build/README.md)), but several standard library functions became much faster. Compared with 3.14 on the same machine, in two noisy runs:
 
-- `binascii.hexlify` and `bytes.hex` of 64 KiB: @@ratio: binascii.hexlify@@ and @@ratio: bytes.hex@@ faster
-- `date.today()`: @@ratio: date.today()@@
-- `csv.Sniffer().sniff()`: @@ratio: csv.Sniffer().sniff(text)@@
-- `json.dumps` of strings that need no escaping: @@ratio: json.dumps(list of strings)@@. With one quote in each string it was @@ratio or "no difference": json.dumps(strings with a quote)@@. Line breaks and, by default, letters like `é` need escaping too. A list of small dicts gained @@ratio: json.dumps(records)@@.
-- `bytes.translate` without deletions: @@ratio: bytes.translate(table)@@
-- calling a `functools.partial` with keyword arguments: @@ratio: partial(f, key=...)(key=...)@@
+- `binascii.hexlify` and `bytes.hex` of 64 KiB: 6 to 9× faster
+- `date.today()`: about 5×
+- `csv.Sniffer().sniff()`: 3.2 to 3.7×
+- `json.dumps` of strings that need no escaping: about 1.8×. With one quote in each string there was no clear difference, and none for a list of small dicts. Line breaks and, by default, letters like `é` need escaping too.
+- `bytes.translate` without deletions: 1.6 to 1.7×, but nothing clear on the free-threaded build
 
 [Base 64, base 32 and base 85](../../bytes/text-encodings/README.md) gained the most.
 
-Some announced gains didn't show up. The changelog says that sorting randomly ordered lists is often a bit faster and that going through the lines of a `BufferedReader` is about 49% faster. Neither was the case here. Digests of 32 bytes from `hash.hexdigest()` were level too.
+Some announced gains didn't show up. The changelog says that sorting randomly ordered lists is often a bit faster and that going through the lines of a `BufferedReader` is about 49% faster. Neither was the case here. Calls of a `functools.partial` with keyword arguments and digests of 32 bytes from `hash.hexdigest()` showed no clear difference either.
 
 ## Use it when
 

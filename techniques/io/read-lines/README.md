@@ -1,6 +1,6 @@
 # Loop over the file object to read lines
 
-`for line in file` is fast, and it holds one line at a time. The alternatives that load everything first were slower: `readlines()` took @@ratio: line by line, readlines, slower@@ as long and `read_text().splitlines()` @@ratio: line by line, read_text().splitlines(), slower@@. Opening the file in binary mode was @@ratio: line by line, binary file@@ faster, because the bytes don't have to be decoded and checked for line endings. The gain was @@ratio: one ü in each line, binary file@@ with one `ü` in each line, and @@ratio: lines end in \r\n, binary file@@ with Windows line endings. `mmap` was no shortcut: reading lines from it was slower than reading them from the binary file.
+`for line in file` is fast, and it holds one line at a time. The alternatives that load everything first were slower: `readlines()` took 1.18× as long and `read_text().splitlines()` 2.11×. Opening the file in binary mode was 1.75× faster, because the bytes don't have to be decoded and checked for line endings. The gain was 2.23× with one `ü` in each line, and 2.86× with Windows line endings. `mmap` was no shortcut: reading lines from it was slower than reading them from the binary file.
 
 ```python
 with open(path, encoding="utf-8") as file:
@@ -21,7 +21,7 @@ UTF-8 is the default encoding everywhere since Python 3.15, so `encoding="utf-8"
 ## Don't use it when
 
 - The file may come from Windows and your code looks at the end of a line. Binary mode leaves `\r\n` as it is, where text mode makes it `\n`. Call `line.rstrip(b"\r\n")` first.
-- You need the whole text anyway. `path.read_text()` is simplest, and `read_bytes()` was @@ratio: all at once, read_bytes@@ faster if bytes will do.
+- You need the whole text anyway. `path.read_text()` is simplest, and `read_bytes()` was 4.77× faster if bytes will do.
 - You search a large file at a few places. `mmap` is good at that: it loads only the parts you touch, and `data.find(b"...")` works on it.
 
 ## Results

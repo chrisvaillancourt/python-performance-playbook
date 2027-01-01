@@ -1,15 +1,15 @@
 # Ship compiled `.pyc` files, and don't expect faster code from `-OO` or `-I`
 
-Without compiled files, Python compiles every module at each start, and `import asyncio` took @@ratio: import asyncio, no .pyc files@@ as long. That happens when Python can't write them: on a read-only disk, without write access, or with `PYTHONDONTWRITEBYTECODE=1`. A new container compiles again too, if its image lacks them. The official Docker images of Python have none for the standard library, and uv makes none for packages unless `UV_COMPILE_BYTECODE=1` is set.
+Without compiled files, Python compiles every module at each start, and `import asyncio` took 5.21× as long. That happens when Python can't write them: on a read-only disk, without write access, or with `PYTHONDONTWRITEBYTECODE=1`. A new container compiles again too, if its image lacks them. The official Docker images of Python have none for the standard library, and uv makes none for packages unless `UV_COMPILE_BYTECODE=1` is set.
 
 ```dockerfile
 RUN python -m compileall -q /usr/local/lib/python3.15          # the last step of the build
 RUN python -m compileall -q -o 1 /usr/local/lib/python3.15     # only if you start with -O
 ```
 
-Options do little. `-OO` and `-I` made no difference to the start of an empty program. `-S` saved a little (@@time: empty program, python@@ without it, @@time: empty program, python -S@@ with it), but the program then can't import installed packages.
+Options do little. `-OO` and `-I` made no difference to the start of an empty program. `-S` saved 3 ms (9.51 ms without it, 6.53 ms with it), but the program then can't import installed packages.
 
-`-O` only removes `assert` statements and `if __debug__:` blocks, and `-OO` docstrings too. Both need compiled files of their own: with only the normal ones, `import asyncio` under `-OO` took @@ratio: import asyncio, python -OO, only normal .pyc files exist@@ as long.
+`-O` only removes `assert` statements and `if __debug__:` blocks, and `-OO` docstrings too. Both need compiled files of their own: with only the normal ones, `import asyncio` under `-OO` took 5.09× as long.
 
 ## Use it when
 

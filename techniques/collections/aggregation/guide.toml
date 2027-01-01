@@ -12,7 +12,7 @@ order = 150
 cells = [
     "Write `sum(x for x in xs)`",
     "[`sum(xs)`](README.md)",
-    "@@ratio: add them up / sum(xs)@@ against a loop",
+    "about 2.6× against a loop",
     "",
 ]
 
@@ -22,6 +22,6 @@ order = 160
 cells = [
     "Use `any(... for ...)` where nothing matches",
     "[A loop](README.md)",
-    "`any` was @@ratio: is any negative? (none is) / any(x < 0 for x in xs)@@ slower",
+    "`any` was 1.3 to 1.5× slower",
     "It isn't hot, or the match comes early",
 ]

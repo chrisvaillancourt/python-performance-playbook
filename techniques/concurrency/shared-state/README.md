@@ -1,12 +1,12 @@
 # Give each thread its own data, and combine at the end
 
-On the free-threaded build, threads that touch the same objects can be slower than one thread. Four threads that took a lock for each step needed @@ratio, FT: count, "4 threads, lock for each step"@@ as long as one thread, and four threads appending to one list @@ratio, FT: append, "4 threads, one list"@@.
+On the free-threaded build, threads that touch the same objects can be slower than one thread. Four threads that took a lock for each step needed 2.30× as long as one thread, and four threads appending to one list 1.48×.
 
-Counting in a local variable and adding the result once helps twice. One thread was @@ratio, FT: count, "1 thread, count locally and add once"@@ faster, because it took the lock only once. Four threads were @@count, FT: "1 thread, count locally and add once" / "4 threads, count locally and add once"@@ faster than that.
+Counting in a local variable and adding the result once helps twice. One thread was 4.87× faster, because it took the lock only once. Four threads were 2.35× faster than that.
 
-Even reading is not free. Reading attributes of the same ten objects from four threads took @@ratio, FT: read, "4 threads, the same objects"@@ as long as from one thread that had made them, because taking an object out of a list or an attribute changes its reference count. When each thread made its own copy, four threads were @@ratio, FT: read, "4 threads, each makes its copy"@@ faster than one.
+Even reading is not free. Reading attributes of the same ten objects from four threads took about 13× as long as from one thread that had made them, because taking an object out of a list or an attribute changes its reference count. When each thread made its own copy, four threads were 1.89× faster than one.
 
-Make the copy inside the thread that uses it. [Counting is cheaper](https://peps.python.org/pep-0703/#biased-reference-counting) for the thread that made an object. A single thread took @@ratio, FT: read, "1 thread, objects made by another"@@ as long to read objects from another thread as its own. Which objects are affected, and what to do when they can't be copied, is in [sharing objects](../sharing-objects/README.md).
+Make the copy inside the thread that uses it. [Counting is cheaper](https://peps.python.org/pep-0703/#biased-reference-counting) for the thread that made an object. A single thread took 2.61× as long to read objects from another thread as its own, and four threads with copies that the main thread had made were slower than one. Which objects are affected, and what to do when they can't be copied, is in [sharing objects](../sharing-objects/README.md).
 
 ```python
 def count_words(lines):

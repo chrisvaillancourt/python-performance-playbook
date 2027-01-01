@@ -1,6 +1,6 @@
 # Write hot context managers as classes
 
-`@contextmanager` creates a generator and a helper object for every `with` statement. A class with `__enter__` and `__exit__` was @@ratio: class with __enter__@@ faster for the same trivial context, and a plain `try`/`finally` @@ratio: try / finally@@.
+`@contextmanager` creates a generator and a helper object for every `with` statement. A class with `__enter__` and `__exit__` was 3.73× faster for the same trivial context, and a plain `try`/`finally` 8.11×.
 
 ```python
 class Track:
@@ -14,7 +14,7 @@ class Track:
         self.stats.active -= 1
 ```
 
-If the manager keeps no state for each use, create one instance and enter it many times. That was @@ratio: one instance of the class@@ faster than `@contextmanager`, because it saves the construction too.
+If the manager keeps no state for each use, create one instance and enter it many times. That was 4.79× faster than `@contextmanager`, because it saves the construction too.
 
 ## Use it when
 

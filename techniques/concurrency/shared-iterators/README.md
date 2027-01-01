@@ -1,10 +1,10 @@
 # Share an iterator between threads in batches
 
-A generator raises `ValueError` when two threads advance it at the same time. A lock solves that, but costs more than a cheap item. Four threads that added up 20,000 numbers one by one took @@ratio, default: no work, "serialize_iterator"@@ as long as a single thread, and @@ratio, FT: no work, "serialize_iterator"@@ on the free-threaded build. In batches of 200 it was @@ratio, default: no work, "serialize_iterator over batches"@@ and @@ratio, FT: the same@@.
+A generator raises `ValueError` when two threads advance it at the same time. A lock solves that, but costs more than a cheap item. Four threads that added up 20,000 numbers one by one took 3.60× as long as a single thread, and 9.71× on the free-threaded build. In batches of 200 it was 1.72× and 2.05×.
 
-With @@time per item: 300 steps, default, "one thread, no lock" / 2,000@@ of work for each item, batches made four threads @@ratio, FT: 300 steps, "serialize_iterator over batches"@@ faster than one on the free-threaded build. On the default build they gain nothing unless the work waits or releases the GIL.
+With about 5 µs of work for each item, batches made four threads 3.42× faster than one on the free-threaded build, and single items 2.28×. On the default build they gain nothing unless the work waits or releases the GIL.
 
-The simplest way is `map` with `buffersize=` (3.14), which was @@ratio, FT: 300 steps, "executor.map over batches"@@ faster than one thread there. The calling thread reads a few batches ahead, and gets the results and every error:
+The simplest way is `map` with `buffersize=` (3.14). The calling thread reads a few batches ahead, and gets the results and every error:
 
 ```python
 with ThreadPoolExecutor(4) as pool:
@@ -12,7 +12,7 @@ with ThreadPoolExecutor(4) as pool:
         ...
 ```
 
-If your threads fetch their work themselves, `threading.serialize_iterator()` (3.15) puts a lock around any iterator:
+`map` needs 20 to 30 µs more for each batch than threads of your own. With the small batches of this test it was 2.05× faster than one thread, so make each batch worth a millisecond or more. If your threads fetch their work themselves, `threading.serialize_iterator()` (3.15) puts a lock around any iterator:
 
 ```python
 batches = threading.serialize_iterator(batched(read_rows(path), 200))
@@ -44,11 +44,11 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | 20,000 items, no work, batches of 200 | `serialize_iterator` | 2.62 ms ±2%, 3.60× slower | 2.22 ms ±2%, 2.96× slower | 10.3 ms ±5%, 9.71× slower |
 | 20,000 items, no work, batches of 200 | `serialize_iterator over batches` | 1.25 ms ±1%, 1.72× slower | 1.16 ms ±3%, 1.55× slower | 2.18 ms ±1%, 2.05× slower |
 | 20,000 items, no work, batches of 200 | `executor.map over batches` | 4.18 ms ±1%, 5.74× slower | 3.95 ms ±2%, 5.28× slower | 3.95 ms ±12%, 3.71× slower |
-| 2,000 items, about 10 µs of work, batches of 20 | `one thread, no lock` | 9.29 ms ±2%, baseline | 7.62 ms ±2%, baseline | 10.3 ms ±1%, baseline |
-| 2,000 items, about 10 µs of work, batches of 20 | `iterator class with a lock` | 9.99 ms ±2%, 1.08× slower | 8.29 ms ±2%, 1.09× slower | 4.22 ms ±3%, 2.44× faster |
-| 2,000 items, about 10 µs of work, batches of 20 | `serialize_iterator` | 9.97 ms ±2%, 1.07× slower | 8.54 ms ±1%, 1.12× slower | 4.52 ms ±3%, 2.28× faster |
-| 2,000 items, about 10 µs of work, batches of 20 | `serialize_iterator over batches` | 9.93 ms ±1%, 1.07× slower | 8.57 ms ±1%, 1.12× slower | 3.01 ms ±1%, 3.42× faster |
-| 2,000 items, about 10 µs of work, batches of 20 | `executor.map over batches` | 13.2 ms ±2%, 1.42× slower | 12 ms ±1%, 1.58× slower | 5.01 ms ±2%, 2.05× faster |
+| 2,000 items, about 5 µs of work, batches of 20 | `one thread, no lock` | 9.29 ms ±2%, baseline | 7.62 ms ±2%, baseline | 10.3 ms ±1%, baseline |
+| 2,000 items, about 5 µs of work, batches of 20 | `iterator class with a lock` | 9.99 ms ±2%, 1.08× slower | 8.29 ms ±2%, 1.09× slower | 4.22 ms ±3%, 2.44× faster |
+| 2,000 items, about 5 µs of work, batches of 20 | `serialize_iterator` | 9.97 ms ±2%, 1.07× slower | 8.54 ms ±1%, 1.12× slower | 4.52 ms ±3%, 2.28× faster |
+| 2,000 items, about 5 µs of work, batches of 20 | `serialize_iterator over batches` | 9.93 ms ±1%, 1.07× slower | 8.57 ms ±1%, 1.12× slower | 3.01 ms ±1%, 3.42× faster |
+| 2,000 items, about 5 µs of work, batches of 20 | `executor.map over batches` | 13.2 ms ±2%, 1.42× slower | 12 ms ±1%, 1.58× slower | 5.01 ms ±2%, 2.05× faster |
 
 ## Sources
 

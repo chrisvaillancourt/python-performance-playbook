@@ -1,8 +1,8 @@
 # Use `translate` to delete or swap characters in ASCII text, and `.replace()` otherwise
 
-`str.translate` is fast only for ASCII text in which each character becomes at most one other. There, deleting five vowels was @@ratio: translate against five .replace() calls, delete five vowels@@ than with five `.replace()` calls. In a French text it was @@ratio: translate against five .replace() calls, delete five vowels, French@@.
+`str.translate` is fast only for ASCII text in which each character becomes at most one other. There, deleting five vowels was 2.58× faster than with five `.replace()` calls. In a French text it was 2.67× slower.
 
-Escaping doesn't fit, because `&` becomes `&amp;`. From the first such character on, `translate` takes its slow path. One `&` near the start of 1,500 characters made it @@ratio: translate against html.escape, one match near the start@@ than `html.escape`, which is a chain of five `.replace()` calls.
+Escaping doesn't fit, because `&` becomes `&amp;`. From the first such character on, `translate` takes its slow path. One `&` near the start of 1,500 characters made it 4.25× slower than `html.escape`, which is a chain of five `.replace()` calls.
 
 ```python
 page = f'<a title="{html.escape(title)}">'  # also escapes quotes, which an attribute needs
@@ -17,7 +17,7 @@ field = field.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
 
 - `translate`: you delete or swap several characters, and the texts are ASCII.
 - `html.escape`: you put text into HTML. In a chain of your own it is easy to forget the quotes.
-- `markupsafe.escape`: you escape a lot of HTML. This package, which Jinja uses, was @@ratio: markupsafe against html.escape, many matches@@ than `html.escape` with many matches and @@ratio: markupsafe against html.escape, no match@@ with none.
+- `markupsafe.escape`: you escape a lot of HTML. This package, which Jinja uses, was about 1.9× faster than `html.escape` with many matches and about 2.5× with none.
 - Chained `.replace()`: other escapes, and text in any language.
 
 ## Don't use it when
