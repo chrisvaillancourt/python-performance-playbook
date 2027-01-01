@@ -19,7 +19,6 @@ from collections import Counter, namedtuple
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from fcntl import F_SETPIPE_SZ, fcntl
-from functools import partial
 from heapq import heappop, heappush
 from itertools import chain, pairwise, repeat
 from math import asin, cos, inf, radians, sin, sqrt
@@ -65,10 +64,8 @@ StockChange = namedtuple("StockChange", "time kind warehouse sku quantity")
 # order: Order, warehouse: its id, arrival: datetime, delay: timedelta, negative if early
 Shipment = namedtuple("Shipment", "order warehouse arrival delay")
 
-# These take one tuple with all fields, and are faster than a call of the class.
-make_order = partial(tuple.__new__, Order)
-make_stock_change = partial(tuple.__new__, StockChange)
-make_shipment = partial(tuple.__new__, Shipment)
+# new_tuple(Order, fields) makes an Order from one tuple, and is faster than Order(...).
+new_tuple = tuple.__new__
 
 
 class WaitingOrder:
@@ -235,7 +232,7 @@ class Simulation:
         duration = arrival - ordered
         warehouse.durations.append(duration)
         self.shipments.append(
-            make_shipment((order, warehouse_id, arrival, duration - service.promise))
+            new_tuple(Shipment, (order, warehouse_id, arrival, duration - service.promise))
         )
 
     def reserve(self, order: Order) -> None:
@@ -411,10 +408,12 @@ def build_events(orders: tuple, changes: tuple, is_order: bytes) -> list[Event]:
         ids, times, customers, places, express, lines = orders
         times = map(datetime.fromisoformat, times)
         services = map(SERVICES.__getitem__, express)
-        new_orders = map(make_order, zip(ids, times, customers, places, services, lines))
+        rows = zip(ids, times, customers, places, services, lines)
+        new_orders = map(new_tuple, repeat(Order), rows)
     if changes:
         times, *others = changes
-        new_changes = map(make_stock_change, zip(map(datetime.fromisoformat, times), *others))
+        rows = zip(map(datetime.fromisoformat, times), *others)
+        new_changes = map(new_tuple, repeat(StockChange), rows)
     return list(map(next, map((new_changes, new_orders).__getitem__, is_order)))
 
 
@@ -550,11 +549,18 @@ def describe_orders(simulation: Simulation) -> list[str]:
 
 
 def median_minutes(durations: list[timedelta]) -> float:
-    """Return the median, without statistics.median, which takes long to import."""
-    durations = sorted(durations, key=timedelta.total_seconds)
-    middle = len(durations) // 2
-    upper = durations[middle] / MINUTE
-    return upper if len(durations) % 2 else (durations[middle - 1] / MINUTE + upper) / 2
+    """Return the median, without sorting all durations if there are many."""
+    left, right = (len(durations) - 1) // 2, len(durations) // 2  # the same if it is odd
+    if len(durations) > 1000:
+        # A sample shows between which values the median must be. Only these are sorted.
+        sample = sorted(durations[::40])
+        low, high = sample[len(sample) * 2 // 5], sample[len(sample) * 3 // 5]
+        smaller = len([True for duration in durations if duration < low])
+        middle = [duration for duration in durations if low <= duration <= high]
+        if smaller <= left and right < smaller + len(middle):
+            durations, left, right = middle, left - smaller, right - smaller
+    durations = sorted(durations)
+    return (durations[left] / MINUTE + durations[right] / MINUTE) / 2
 
 
 def describe_warehouses(simulation: Simulation) -> list[str]:

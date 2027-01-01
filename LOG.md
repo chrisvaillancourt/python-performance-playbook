@@ -9,3 +9,7 @@ Times are the best of several runs of the whole program on data/, with the start
 - No zip for the routes, plain tuples as movements, small first blocks so that the replay starts earlier: 0.461 -> 0.438 s, kept.
 - Exact rounded cost only if two warehouses are nearly the same, plain loop to count fillable units: 0.438 -> 0.425 s, kept.
 - Option -S (no site module): 0.425 -> 0.421 s, kept in RUN.txt. -I and PYTHON_PYMALLOC_HUGEPAGES=1: nothing more, not kept.
+- Start the parsers before the stock is read, more small blocks at the start: 0.442 -> 0.427 s (the machine got slower meanwhile), kept.
+- Two parsers instead of three: 0.455 -> 0.453 s and 0.451 -> 0.468 s, not kept.
+- PYTHON_JIT=1 again: 0.438 -> 0.440 s and 0.428 -> 0.432 s, not kept.
+- Median from a part of the durations instead of sorting all, no import of functools: 0.430 -> 0.425 s, kept.
