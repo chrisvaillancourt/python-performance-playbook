@@ -29,20 +29,20 @@ gaps = list(map(operator.sub, times[1:], times))  # the same
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 29 of 30 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 2 of 30 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| batches of 10 from a list | `xs[i : i + n]` | 71.3 µs ±28%, baseline | 63.5 µs ±29%, baseline | 71 µs ±21%, baseline |
-| batches of 10 from a list | `batched(xs, n)` | 76.7 µs ±29%, within noise | 65 µs ±34%, within noise | 68.3 µs ±25%, within noise |
-| batches of 1,000 from a list | `xs[i : i + n]` | 15.2 µs ±25%, baseline | 16.9 µs ±23%, baseline | 23.1 µs ±37%, baseline |
-| batches of 1,000 from a list | `batched(xs, n)` | 39.4 µs ±24%, 2.58× slower | 45.3 µs ±29%, 2.69× slower | 37.5 µs ±17%, within noise |
-| batches of 1,000 from a generator | `xs = list(rows), then xs[i : i + n]` | 209 µs ±25%, baseline | 205 µs ±28%, baseline | 263 µs ±25%, baseline |
-| batches of 1,000 from a generator | `batched(rows, n)` | 140 µs ±16%, within noise | 187 µs ±28%, within noise | 191 µs ±8%, within noise |
-| neighboring pairs | `xs[i + 1] - xs[i]` | 395 µs ±24%, baseline | 386 µs ±30%, baseline | 494 µs ±26%, baseline |
-| neighboring pairs | `zip(xs, xs[1:])` | 471 µs ±22%, within noise | 335 µs ±18%, within noise | 455 µs ±39%, within noise |
-| neighboring pairs | `pairwise(xs)` | 416 µs ±24%, within noise | 292 µs ±23%, within noise | 452 µs ±29%, within noise |
-| neighboring pairs | `map(operator.sub, xs[1:], xs)` | 315 µs ±18%, within noise | 276 µs ±29%, within noise | 320 µs ±24%, within noise |
+| batches of 10 from a list | `xs[i : i + n]` | 55.1 µs ±1%, baseline | 51.6 µs ±2%, baseline | 62.9 µs ±1%, baseline |
+| batches of 10 from a list | `batched(xs, n)` | 58.1 µs ±1%, 1.05× slower | 52.2 µs ±6%, within noise | 57.6 µs ±1%, 1.09× faster |
+| batches of 1,000 from a list | `xs[i : i + n]` | 14 µs ±1%, baseline | 13.8 µs ±1%, baseline | 18.2 µs ±2%, baseline |
+| batches of 1,000 from a list | `batched(xs, n)` | 29.5 µs ±2%, 2.10× slower | 31.7 µs ±26%, 2.29× slower | 33.4 µs ±2%, 1.84× slower |
+| batches of 1,000 from a generator | `xs = list(rows), then xs[i : i + n]` | 147 µs ±1%, baseline | 153 µs ±4%, baseline | 217 µs ±2%, baseline |
+| batches of 1,000 from a generator | `batched(rows, n)` | 130 µs ±1%, 1.13× faster | 144 µs ±2%, 1.06× faster | 179 µs ±2%, 1.21× faster |
+| neighboring pairs | `xs[i + 1] - xs[i]` | 337 µs ±2%, baseline | 281 µs ±2%, baseline | 435 µs ±1%, baseline |
+| neighboring pairs | `zip(xs, xs[1:])` | 313 µs ±2%, 1.07× faster | 284 µs ±2%, within noise | 360 µs ±1%, 1.21× faster |
+| neighboring pairs | `pairwise(xs)` | 260 µs ±1%, 1.29× faster | 246 µs ±9%, 1.15× faster | 345 µs ±2%, 1.26× faster |
+| neighboring pairs | `map(operator.sub, xs[1:], xs)` | 241 µs ±2%, 1.40× faster | 249 µs ±3%, 1.13× faster | 284 µs ±18%, 1.53× faster |
 
 ## Sources
 
