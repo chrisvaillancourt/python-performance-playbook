@@ -29,16 +29,18 @@ Don't avoid sorting data that is already sorted. It takes one pass and was @@rat
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 0 of 24 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| 10,000 records | `key=lambda` | 1.35 ms ±2%, baseline | 1.38 ms ±1%, baseline | 1.43 ms ±1%, baseline |
-| 10,000 records | `key=itemgetter` | 1.23 ms ±1%, 1.09× faster | 1.23 ms ±3%, 1.13× faster | 1.37 ms ±5%, within noise |
-| 10,000 records | `key=cmp_to_key` | 8 ms ±1%, 5.94× slower | 9.21 ms ±1%, 6.66× slower | 7.96 ms ±1%, 5.58× slower |
-| 10,000 numbers | `integers` | 971 µs ±2%, baseline | 1 ms ±1%, baseline | 1.03 ms ±0%, baseline |
-| 10,000 numbers | `integers and floats` | 2.38 ms ±6%, 2.45× slower | 2.41 ms ±0%, 2.40× slower | 2.44 ms ±0%, 2.38× slower |
-| 10,000 numbers | `already in order` | 51.2 µs ±2%, 18.99× faster | 52.6 µs ±3%, 19.10× faster | 55 µs ±1%, 18.66× faster |
+| 10,000 records | `key=lambda` | 1.33 ms ±2%, baseline | 1.35 ms ±2%, baseline | 1.4 ms ±2%, baseline |
+| 10,000 records | `key=itemgetter` | 1.19 ms ±1%, 1.12× faster | 1.21 ms ±4%, 1.11× faster | 1.29 ms ±1%, 1.09× faster |
+| 10,000 records | `key=cmp_to_key` | 7.7 ms ±1%, 5.79× slower | 9.11 ms ±2%, 6.75× slower | 7.7 ms ±1%, 5.49× slower |
+| 10,000 integers | `random order` | 977 µs ±2%, baseline | 999 µs ±1%, baseline | 1.03 ms ±6%, baseline |
+| 10,000 integers | `already in order` | 49.8 µs ±6%, 19.62× faster | 51.8 µs ±3%, 19.27× faster | 54.5 µs ±1%, 18.91× faster |
+| 10,000 integers and floats | `sorted(xs)` | 2.35 ms ±2%, baseline | 2.37 ms ±2%, baseline | 2.42 ms ±1%, baseline |
+| 10,000 integers and floats | `sorted(xs, key=float)` | 1.23 ms ±2%, 1.91× faster | 1.25 ms ±3%, 1.90× faster | 1.3 ms ±2%, 1.87× faster |
+| 10,000 integers and floats | `sorted(map(float, xs))` | 1.12 ms ±1%, 2.10× faster | 1.09 ms ±2%, 2.18× faster | 1.21 ms ±1%, 2.01× faster |
 
 ## Sources
 

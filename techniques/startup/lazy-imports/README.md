@@ -34,19 +34,22 @@ Run `-X importtime` first to see which imports are worth deferring.
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 0 of 12 timings vary by more than 10%.
 
 | Build | Variant | Mean ± std dev | Against baseline |
 |---|---|---|---|
-| default | `import, unused` | 58.8 ms ±1% | baseline |
-| default | `lazy import, unused` | 8.53 ms ±2% | 6.90× faster |
-| default | `lazy import, all used` | 61.9 ms ±9% | within noise |
-| default + JIT | `import, unused` | 59.9 ms ±1% | baseline |
-| default + JIT | `lazy import, unused` | 8.63 ms ±1% | 6.94× faster |
-| default + JIT | `lazy import, all used` | 58.9 ms ±3% | within noise |
-| free-threaded | `import, unused` | 67.6 ms ±2% | baseline |
-| free-threaded | `lazy import, unused` | 9.77 ms ±2% | 6.92× faster |
-| free-threaded | `lazy import, all used` | 68 ms ±2% | within noise |
+| default | `import, unused` | 75 ms ±8% | baseline |
+| default | `lazy import, unused` | 11.3 ms ±4% | 6.65× faster |
+| default | `import inside a function, unused` | 11.1 ms ±4% | 6.74× faster |
+| default | `lazy import, all used` | 74 ms ±5% | within noise |
+| default + JIT | `import, unused` | 74.4 ms ±6% | baseline |
+| default + JIT | `lazy import, unused` | 11.4 ms ±5% | 6.52× faster |
+| default + JIT | `import inside a function, unused` | 10.9 ms ±5% | 6.84× faster |
+| default + JIT | `lazy import, all used` | 68.6 ms ±5% | within noise |
+| free-threaded | `import, unused` | 79.4 ms ±3% | baseline |
+| free-threaded | `lazy import, unused` | 11.1 ms ±3% | 7.15× faster |
+| free-threaded | `import inside a function, unused` | 11.1 ms ±2% | 7.14× faster |
+| free-threaded | `lazy import, all used` | 78.7 ms ±2% | within noise |
 
 Each run starts a fresh interpreter, imports six standard library modules (listed in [bench.py](bench.py)), prints one line and exits. The times include starting the interpreter. An earlier run on an Apple M3 Max took 55.9 ms with unused imports and 11.1 ms with lazy ones.
 

@@ -35,19 +35,20 @@ If `read_rows` fails, only one of these threads gets the error, and the others e
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 1 of 30 timings varies by more than 10%.
 
-| Build | Variant | Mean ± std dev | Against baseline |
-|---|---|---|---|
-| default | `iterator class with a lock` | 1.8 ms ±1% | baseline |
-| default | `threading.serialize_iterator` | 1.84 ms ±3% | within noise |
-| default | `serialize_iterator, batches of 200` | 747 µs ±3% | 2.41× faster |
-| default + JIT | `iterator class with a lock` | 1.65 ms ±1% | baseline |
-| default + JIT | `threading.serialize_iterator` | 1.66 ms ±1% | within noise |
-| default + JIT | `serialize_iterator, batches of 200` | 761 µs ±1% | 2.17× faster |
-| free-threaded | `iterator class with a lock` | 8.31 ms ±5% | baseline |
-| free-threaded | `threading.serialize_iterator` | 9.64 ms ±5% | 1.16× slower |
-| free-threaded | `serialize_iterator, batches of 200` | 1.79 ms ±1% | 4.65× faster |
+| Case | Variant | default | default + JIT | free-threaded |
+|---|---|---|---|---|
+| 20,000 items, no work, batches of 200 | `one thread, no lock` | 728 µs ±1%, baseline | 748 µs ±9%, baseline | 1.06 ms ±2%, baseline |
+| 20,000 items, no work, batches of 200 | `iterator class with a lock` | 2.61 ms ±1%, 3.58× slower | 2.23 ms ±2%, 2.98× slower | 8.95 ms ±8%, 8.42× slower |
+| 20,000 items, no work, batches of 200 | `serialize_iterator` | 2.62 ms ±2%, 3.60× slower | 2.22 ms ±2%, 2.96× slower | 10.3 ms ±5%, 9.71× slower |
+| 20,000 items, no work, batches of 200 | `serialize_iterator over batches` | 1.25 ms ±1%, 1.72× slower | 1.16 ms ±3%, 1.55× slower | 2.18 ms ±1%, 2.05× slower |
+| 20,000 items, no work, batches of 200 | `executor.map over batches` | 4.18 ms ±1%, 5.74× slower | 3.95 ms ±2%, 5.28× slower | 3.95 ms ±12%, 3.71× slower |
+| 2,000 items, about 10 µs of work, batches of 20 | `one thread, no lock` | 9.29 ms ±2%, baseline | 7.62 ms ±2%, baseline | 10.3 ms ±1%, baseline |
+| 2,000 items, about 10 µs of work, batches of 20 | `iterator class with a lock` | 9.99 ms ±2%, 1.08× slower | 8.29 ms ±2%, 1.09× slower | 4.22 ms ±3%, 2.44× faster |
+| 2,000 items, about 10 µs of work, batches of 20 | `serialize_iterator` | 9.97 ms ±2%, 1.07× slower | 8.54 ms ±1%, 1.12× slower | 4.52 ms ±3%, 2.28× faster |
+| 2,000 items, about 10 µs of work, batches of 20 | `serialize_iterator over batches` | 9.93 ms ±1%, 1.07× slower | 8.57 ms ±1%, 1.12× slower | 3.01 ms ±1%, 3.42× faster |
+| 2,000 items, about 10 µs of work, batches of 20 | `executor.map over batches` | 13.2 ms ±2%, 1.42× slower | 12 ms ±1%, 1.58× slower | 5.01 ms ±2%, 2.05× faster |
 
 ## Sources
 

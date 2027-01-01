@@ -27,16 +27,24 @@ while view:
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 1 of 42 timings varies by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| 16 B pieces | `bytes` | 4.05 µs ±2%, baseline | 4.35 µs ±1%, baseline | 4.54 µs ±1%, baseline |
-| 16 B pieces | `memoryview` | 5.34 µs ±2%, 1.32× slower | 5.73 µs ±1%, 1.32× slower | 5.73 µs ±2%, 1.26× slower |
-| 4 KiB pieces | `bytes` | 10.3 µs ±1%, baseline | 11.1 µs ±0%, baseline | 9.97 µs ±1%, baseline |
-| 4 KiB pieces | `memoryview` | 6.44 µs ±1%, 1.60× faster | 6.81 µs ±1%, 1.63× faster | 6.96 µs ±1%, 1.43× faster |
-| 64 KiB pieces | `bytes` | 105 µs ±1%, baseline | 109 µs ±1%, baseline | 269 µs ±1%, baseline |
-| 64 KiB pieces | `memoryview` | 6.43 µs ±1%, 16.41× faster | 6.81 µs ±1%, 15.96× faster | 6.97 µs ±3%, 38.56× faster |
+| cut 16 B pieces | `bytes` | 4.12 µs ±8%, baseline | 4.21 µs ±3%, baseline | 4.39 µs ±1%, baseline |
+| cut 16 B pieces | `memoryview` | 5.32 µs ±2%, 1.29× slower | 5.6 µs ±1%, 1.33× slower | 5.65 µs ±1%, 1.29× slower |
+| cut 4 KiB pieces | `bytes` | 12.2 µs ±2%, baseline | 12.8 µs ±4%, baseline | 10.1 µs ±11%, baseline |
+| cut 4 KiB pieces | `memoryview` | 6.26 µs ±1%, 1.95× faster | 6.86 µs ±2%, 1.86× faster | 6.86 µs ±1%, 1.48× faster |
+| cut 64 KiB pieces | `bytes` | 249 µs ±2%, baseline | 249 µs ±4%, baseline | 270 µs ±1%, baseline |
+| cut 64 KiB pieces | `memoryview` | 6.36 µs ±1%, 39.16× faster | 6.79 µs ±1%, 36.63× faster | 6.96 µs ±1%, 38.87× faster |
+| cut and hash 4 KiB pieces | `bytes` | 260 µs ±1%, baseline | 259 µs ±2%, baseline | 257 µs ±2%, baseline |
+| cut and hash 4 KiB pieces | `memoryview` | 254 µs ±1%, within noise | 254 µs ±2%, within noise | 252 µs ±2%, within noise |
+| cut and hash 64 KiB pieces | `bytes` | 3.79 ms ±2%, baseline | 3.83 ms ±1%, baseline | 3.84 ms ±1%, baseline |
+| cut and hash 64 KiB pieces | `memoryview` | 3.58 ms ±1%, 1.06× faster | 3.64 ms ±1%, 1.05× faster | 3.63 ms ±1%, 1.06× faster |
+| cut and write 64 KiB pieces | `bytes` | 471 µs ±1%, baseline | 473 µs ±1%, baseline | 484 µs ±1%, baseline |
+| cut and write 64 KiB pieces | `memoryview` | 302 µs ±1%, 1.56× faster | 310 µs ±6%, 1.52× faster | 304 µs ±1%, 1.59× faster |
+| shorten 6.25 MiB by 64 KiB at a time | `bytes` | 22.5 ms ±1%, baseline | 22.8 ms ±4%, baseline | 23.2 ms ±1%, baseline |
+| shorten 6.25 MiB by 64 KiB at a time | `memoryview` | 4.39 µs ±1%, 5124.10× faster | 3.5 µs ±1%, 6497.33× faster | 4.45 µs ±2%, 5214.29× faster |
 
 Each run cuts 100 pieces.
 
