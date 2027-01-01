@@ -16,7 +16,6 @@ import sys
 from _json import make_scanner  # the scanner of `json`, without its slow import of `re`
 from bisect import bisect_left
 from collections import Counter, defaultdict
-from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from fcntl import F_SETPIPE_SZ, fcntl
 from heapq import heappop, heappush
@@ -31,10 +30,9 @@ MINUTE = 60 * SECOND
 HOUR = 60 * MINUTE
 CHANGE_KINDS = ("delivery", "return", "correction")
 ROWS_SHOWN = 10
-NEAREST = 3  # warehouses for which the distance is calculated in advance
 CLEARLY_KM = 0.002  # costs that differ by more than this also differ when they are rounded
 WORKERS = 3  # besides the process that simulates
-BYTES_PER_PART = 600_000
+BYTES_PER_PART = 300_000
 PIPE_BYTES = 1 << 20
 DISORDER = 30 * MINUTE  # how late a line is expected to be in the file; only a guess
 
@@ -44,7 +42,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 type Place = tuple[float, float]  # latitude and longitude in degrees
-type Ranking = tuple[tuple[float, int], ...]  # distance and position of warehouses, nearest first
+type Site = tuple[float, float, float]  # a place in the form that `distances_km` needs
+type Ranking = tuple[tuple[float, ...], tuple[int, ...]]  # see `rank_sites`
 type Event = Order | StockChange
 type Part = tuple[list[tuple], int]  # rows of events, and the number of malformed lines
 
@@ -75,7 +74,7 @@ SERVICES = (STANDARD, EXPRESS)  # the position is the value of `express` in an o
 # Events and shipments are tuples with names, as `tuple.__new__` makes them from a row without
 # running any Python code. The constructors take the values in a more convenient form.
 class Order(tuple):
-    """time, id, customer, place, express, lines (units by product), nearest warehouses or None"""
+    """time, id, customer, place, express, lines (units by product), ranking or None"""
 
     __slots__ = ()
 
@@ -89,7 +88,7 @@ class Order(tuple):
         )
 
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, Order) and self[:6] == other[:6]  # `nearest` is only a cache
+        return isinstance(other, Order) and self[:6] == other[:6]  # the ranking is only a cache
 
     __hash__ = None
     time, id, customer = (property(itemgetter(i)) for i in range(3))
@@ -136,6 +135,7 @@ class Warehouse:
         self.busy_until = -(10**18)  # long ago
         self.free = defaultdict(int, stock or {})  # the units that aren't reserved
         self.moved = dict.fromkeys((*CHANGE_KINDS, "shipment"), 0)  # units by kind
+        self.durations: list[int] = []  # from the order to its arrival
         self.waiting: dict[str, Reservation] = {}
         # for each product the waiting orders that still need it, the oldest first
         self.queues: defaultdict[str, dict[str, Reservation]] = defaultdict(dict)
@@ -154,37 +154,42 @@ class Warehouse:
         return units
 
 
+def prepare_place(place: Place) -> Site:
+    """Return the latitude and the longitude in radians, and the cosine of the latitude."""
+    phi = math.radians(place[0])
+    return phi, math.radians(place[1]), math.cos(phi)
+
+
+def distances_km(sites: list[Site], place: Place) -> list[float]:
+    """Return the lengths of the great circles between each of the sites and a place."""
+    sin, asin, sqrt = math.sin, math.asin, math.sqrt
+    phi2, lambda2, cos2 = prepare_place(place)
+    return [
+        2 * EARTH_RADIUS_KM * asin(sqrt(
+            sin((phi2 - phi1) / 2) ** 2 + cos1 * cos2 * sin((lambda2 - lambda1) / 2) ** 2
+        ))
+        for phi1, lambda1, cos1 in sites
+    ]  # fmt: skip
+
+
 def distance_km(start: Place, end: Place) -> float:
     """Return the length of the great circle between two places."""
-    radians, sin, cos = math.radians, math.sin, math.cos
-    phi1, phi2 = radians(start[0]), radians(end[0])
-    half_lambda = (radians(end[1]) - radians(start[1])) / 2
-    a = sin((phi2 - phi1) / 2) ** 2 + cos(phi1) * cos(phi2) * sin(half_lambda) ** 2
-    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(a))
+    return distances_km([prepare_place(start)], end)[0]
 
 
-def unit_vector(place: Place) -> tuple[float, float, float]:
-    phi, lambda_ = math.radians(place[0]), math.radians(place[1])
-    return math.cos(phi) * math.cos(lambda_), math.cos(phi) * math.sin(lambda_), math.sin(phi)
-
-
-def rank_warehouses(
-    place: Place, sites: list[Place], vectors: list[tuple[float, float, float]], count: int
-) -> Ranking:
-    """Return the `count` nearest sites. Scalar products are a quick way to find them."""
-    x, y, z = unit_vector(place)
-    nearness = [(x * a + y * b + z * c, i) for i, (a, b, c) in enumerate(vectors)]
-    nearness.sort(reverse=True)
-    return tuple([(distance_km(sites[i], place), i) for _, i in nearness[:count]])
+def rank_sites(sites: list[Site], place: Place) -> Ranking:
+    """Return the distances in ascending order, and the positions of the sites they belong to."""
+    distances = distances_km(sites, place)
+    positions = sorted(range(len(sites)), key=distances.__getitem__)
+    distances.sort()
+    return tuple(distances), tuple(positions)
 
 
 class Simulation:
     def __init__(self, warehouses: dict[str, Warehouse]) -> None:
         self.warehouses = warehouses
-        self.sites = list(warehouses.values())
-        self.places = [warehouse.place for warehouse in self.sites]
-        self.vectors = [unit_vector(place) for place in self.places]
-        self.rankings: dict[Place, Ranking] = {}
+        self.by_position = list(warehouses.values())
+        self.sites = [prepare_place(warehouse.place) for warehouse in self.by_position]
         self.handled = 0
         self.order_ids: set[str] = set()
         self.movements: list[StockChange] = []
@@ -208,50 +213,35 @@ class Simulation:
             if not self.ship_from_best(event, now):
                 self.reserve(event)
 
-    def rank_all(self, place: Place) -> Ranking:
-        ranking = self.rankings.get(place)
-        if ranking is None:
-            ranking = rank_warehouses(place, self.places, self.vectors, len(self.sites))
-            self.rankings[place] = ranking
-        return ranking
-
     def ship_from_best(self, order: Order, now: int) -> bool:
         """Ship the order if any warehouse has all of it, and return whether one had."""
         _, _, _, place, express, lines, ranking = order
         service = SERVICES[express]
         units_left = service.units_left
-        sites = self.sites
+        by_position = self.by_position
         items = lines.items()
-        if ranking is None:
-            ranking = self.rank_all(place)
-        while True:
-            best = None
-            best_cost = limit = math.inf
-            for distance, position in ranking:
-                if distance > limit:
-                    break  # This one costs more than the best, and so do all that follow.
-                warehouse = sites[position]
-                free = warehouse.free
-                for sku, quantity in items:
-                    if free[sku] - units_left < quantity:
-                        break
-                else:
-                    cost = distance
-                    backlog = warehouse.busy_until - now
-                    if backlog > 0:
-                        cost += backlog / MINUTE * service.km_per_backlog_minute
-                    # Rounding is slow, and seldom matters.
-                    if cost < best_cost - CLEARLY_KM or (
-                        cost <= limit
-                        and (round(cost, 3), warehouse.id) < (round(best_cost, 3), best.id)
-                    ):
-                        best, best_cost, best_distance = warehouse, cost, distance
-                        limit = cost + CLEARLY_KM
+        best = None
+        best_cost = limit = math.inf
+        for distance, position in zip(*(ranking or rank_sites(self.sites, place))):
+            if distance > limit:
+                break  # This one costs more than the best, and so do all that follow.
+            warehouse = by_position[position]
+            free = warehouse.free
+            for sku, quantity in items:
+                if free[sku] - units_left < quantity:
+                    break
             else:
-                if len(ranking) < len(sites):
-                    ranking = self.rank_all(place)  # A warehouse farther away may be better.
-                    continue
-            break
+                cost = distance
+                backlog = warehouse.busy_until - now
+                if backlog > 0:
+                    cost += backlog / MINUTE * service.km_per_backlog_minute
+                # Rounding is slow, and seldom matters.
+                if cost < best_cost - CLEARLY_KM or (
+                    cost <= limit
+                    and (round(cost, 3), warehouse.id) < (round(best_cost, 3), best.id)
+                ):
+                    best, best_cost, best_distance = warehouse, cost, distance
+                    limit = cost + CLEARLY_KM
         if best is None:
             return False
         free = best.free
@@ -277,26 +267,27 @@ class Simulation:
         done = start + warehouse.seconds_per_line * len(lines) * SECOND
         warehouse.busy_until = done
         arrival = done + round(distance / TRUCK_KM_PER_HOUR * 60) * MINUTE
+        warehouse.durations.append(arrival - ordered)
         delay = arrival - ordered - SERVICES[express].promise
         self.shipments.append(new_tuple(Shipment, (order, warehouse_id, arrival, delay)))
 
     def reserve(self, order: Order) -> None:
         """Let the order wait in the warehouse that has the most of it."""
-        now, order_id, _, place, express, lines, _ = order
+        now, order_id, _, place, express, lines, ranking = order
         service = SERVICES[express]
-        ranking = self.rank_all(place)
+        distances, positions = ranking or rank_sites(self.sites, place)
         fillable = []
-        for _, position in ranking:
-            free = self.sites[position].free
+        for position in positions:
+            free = self.by_position[position].free
             units = 0
             for sku, quantity in lines.items():
                 units += min(quantity, max(0, free[sku] - service.units_left))
             fillable.append(units)
         most = max(fillable)
         choices = []
-        for (distance, position), units in zip(ranking, fillable):
+        for distance, position, units in zip(distances, positions, fillable):
             if units == most:
-                warehouse = self.sites[position]
+                warehouse = self.by_position[position]
                 backlog = max(warehouse.busy_until - now, 0) / MINUTE
                 cost = round(distance + backlog * service.km_per_backlog_minute, 3)
                 choices.append((cost, warehouse.id))
@@ -378,16 +369,17 @@ class JsonRules:
     parse_constant = float  # NaN, Infinity and -Infinity
 
 
-def parse_events(text: str, warehouses: dict[str, Warehouse]) -> Part:
+def parse_events(
+    text: str, warehouses: dict[str, Warehouse], customers: dict[Place, tuple[Place, Ranking]]
+) -> Part:
     """Return the rows of `Order` and `StockChange`, and the number of malformed lines.
 
     The result has only built-in types, and equal products and places are the same objects, which
-    makes it small and quick to send to another process.
+    makes it small and quick to send to another process. `customers` keeps what is known about
+    places for the next part.
     """
     scan = make_scanner(JsonRules)
-    places = [warehouse.place for warehouse in warehouses.values()]
-    vectors = [unit_vector(place) for place in places]
-    customers: dict[Place, tuple[Place, Ranking | None]] = {}
+    sites = [prepare_place(warehouse.place) for warehouse in warehouses.values()]
     skus: dict[str, str] = {}
     rows: list[tuple] = []
     malformed = 0
@@ -419,14 +411,14 @@ def parse_events(text: str, warehouses: dict[str, Warehouse]) -> Part:
                 known = customers.get(place)
                 if known is None:
                     try:
-                        nearest = rank_warehouses(place, places, vectors, NEAREST)
+                        ranking = rank_sites(sites, place)
                     except ValueError:
-                        nearest = None  # not a place on earth, which matters only if it is used
-                    known = customers[place] = place, nearest
-                place, nearest = known
+                        ranking = None  # not a place on earth, which matters only if it is used
+                    known = customers[place] = place, ranking
+                place, ranking = known
                 customer = record.get("customer") or "(unknown)"
                 express = bool(record.get("express"))
-                rows.append((time, record["id"], customer, place, express, lines, nearest))
+                rows.append((time, record["id"], customer, place, express, lines, ranking))
             else:
                 warehouse, quantity = record["warehouse"], int(record["quantity"])
                 is_positive = quantity > 0 or kind == "correction"
@@ -465,21 +457,24 @@ def start_parsing(path: str, warehouses: dict[str, Warehouse]) -> Iterator[Part]
     count = size // BYTES_PER_PART + 1
     bounds = [size * i // count for i in range(count + 1)]
     if count == 1:
-        yield parse_events(read_lines(path, 0, size), warehouses)
+        yield parse_events(read_lines(path, 0, size), warehouses, {})
         return
     workers = []
     for first in range(min(WORKERS, count)):
         reader, writer = os.pipe()
-        with suppress(OSError):  # It works with a small pipe, too, but workers may have to wait.
+        try:
             fcntl(writer, F_SETPIPE_SZ, PIPE_BYTES)
+        except OSError:
+            pass  # It works with a small pipe, too, but the workers may have to wait.
         process = os.fork()
         if not process:
             status = 1
             try:
+                customers = {}
                 with open(writer, "wb") as pipe:
                     for i in range(first, count, WORKERS):
                         text = read_lines(path, bounds[i], bounds[i + 1])
-                        data = marshal.dumps(parse_events(text, warehouses))
+                        data = marshal.dumps(parse_events(text, warehouses, customers))
                         pipe.write(len(data).to_bytes(8))
                         pipe.write(data)
                         pipe.flush()
@@ -574,21 +569,20 @@ def describe_orders(simulation: Simulation) -> list[str]:
     return lines
 
 
-def median(values: list[float]) -> float:
-    values = sorted(values)
-    middle = len(values) // 2
-    return values[middle] if len(values) % 2 else (values[middle - 1] + values[middle]) / 2
+def median_minutes(durations: list[int]) -> float:
+    durations = sorted(durations)
+    middle = len(durations) // 2
+    upper = durations[middle] / MINUTE
+    return upper if len(durations) % 2 else (durations[middle - 1] / MINUTE + upper) / 2
 
 
 def describe_warehouses(simulation: Simulation) -> list[str]:
-    minutes: dict[str, list[float]] = {warehouse: [] for warehouse in simulation.warehouses}
-    for order, warehouse_id, arrival, _ in simulation.shipments:
-        minutes[warehouse_id].append((arrival - order[0]) / MINUTE)
     lines = ["Warehouses"]
     for warehouse_id, warehouse in sorted(simulation.warehouses.items()):
+        durations = warehouse.durations
         moved = ", ".join(f"{kind} {units:+}" for kind, units in warehouse.moved.items())
-        typical = f"{median(minutes[warehouse_id]):.0f} min" if minutes[warehouse_id] else "-"
-        lines.append(f"  {warehouse_id}: {len(minutes[warehouse_id])} orders, median {typical}")
+        typical = f"{median_minutes(durations):.0f} min" if durations else "-"
+        lines.append(f"  {warehouse_id}: {len(durations)} orders, median {typical}")
         lines.append(f"    {moved}, stock at the end {warehouse.stock.total()}")
     return lines
 

@@ -9,3 +9,4 @@ Times are medians of the whole program in ms, with `uv run` (about 20 of them), 
 | `PYTHON_JIT=1`; huge pages; `PYTHONMALLOC=mimalloc`; free-threaded 3.15t, to compare | 431 | 425; 429; 447; 495 | no |
 | Simulate while 3 processes still parse parts of the file; replay everything if a line came too late. Units moved are summed up during the simulation | 431 | 411 | yes |
 | `NEAREST` 4, 5, 8; 4 workers; parts of 300 and 1200 KB | 411 | 397, 406, 407; 409; 407, 407 | no, noise |
+| Workers send complete rankings (distances, shared positions) and keep the known customers; parts of 300 KB; durations collected while shipping instead of in the report; no `contextlib` | 386 | 336 | yes |
