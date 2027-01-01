@@ -12,3 +12,8 @@ Times are medians of the whole program on data/ (15 runs or more, one at a time)
 - JIT (PYTHON_JIT=1): 167 ms where the default had 166-170. Not kept.
 - PYTHON_PYMALLOC_HUGEPAGES=1: 160.4 against 161.9 ms in turns, and nothing together with -I -S. Not kept.
 - Options -I -S (no site module): 161.9 -> 159.4 ms. Kept in RUN.txt.
+- Merging the results of the parts without an extra tuple for each match: 158.9 -> 160.3 ms in turns (noise). Not kept.
+- Postings as lists of document numbers instead of dicts: 158.9 -> 161.1 ms. Not kept.
+- Replacing ". " and ", " by spaces before splitting, for fewer different tokens: measured alone, 13 ms for the replacing against 2 ms saved. Not built.
+- Queries with an author score only the documents of this author: 159.6 -> 156.6 ms in turns. Kept.
+- Skipping excerpt windows with fewer matches than the best has different terms: 156.6 -> 156.4 ms (noise). Not kept.

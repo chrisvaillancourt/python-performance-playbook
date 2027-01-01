@@ -118,7 +118,7 @@ class Index:
         self.lengths: list[int] = []
         self.postings: dict[str, dict[int, int]] = defaultdict(dict)
         self.year_counts: dict[str, Counter[str]] = defaultdict(Counter)
-        self.folded_authors: dict[str, str] = {}
+        self.author_numbers: dict[str, list[int]] = {}  # the documents by folded author
         self.term_scores: dict[str, dict[int, float]] = {}
         self.length_parts: list[float] = []
         self.size = 0
@@ -172,12 +172,15 @@ class Index:
             }
         return scores
 
-    def folded_author(self, number: int) -> str:
-        author = self.documents[number].author
-        folded = self.folded_authors.get(author)
-        if folded is None:
-            folded = self.folded_authors[author] = fold(author)
-        return folded
+    def numbers_of_author(self, author: str) -> list[int]:
+        """Return the documents of an author, given in folded form."""
+        if not self.author_numbers:
+            exact = defaultdict(list)
+            for number, document in enumerate(self.documents):
+                exact[document.author].append(number)
+            for name, numbers in exact.items():
+                self.author_numbers.setdefault(fold(name), []).extend(numbers)
+        return self.author_numbers.get(author, [])
 
 
 def fold(text: str) -> str:
@@ -385,8 +388,14 @@ def build_index(folder: str | os.PathLike[str]) -> tuple[Index, Counter[str]]:
 def score_matches(index: Index, query: Query) -> dict[int, float]:
     """Return the BM25 score of each document that has one of the terms and passes the filters."""
     scores: dict[int, float] = {}
+    by_author = index.numbers_of_author(query.author) if query.author else None
     for term in query.terms:
         term_scores = index.scores_of(term)
+        if by_author is not None:  # usually only a few documents
+            for number in by_author:
+                if number in term_scores:
+                    scores[number] = scores.get(number, 0.0) + term_scores[number]
+            continue
         # Copy the larger dict, which is fast, and loop only over the smaller one.
         if len(scores) < len(term_scores):
             scores, term_scores = term_scores, scores
@@ -399,9 +408,6 @@ def score_matches(index: Index, query: Query) -> dict[int, float]:
         scores = {n: score for n, score in scores.items() if days[n] >= query.earliest}
     if query.latest:
         scores = {n: score for n, score in scores.items() if 0 < days[n] <= query.latest}
-    if query.author:
-        author = query.author
-        scores = {n: score for n, score in scores.items() if index.folded_author(n) == author}
     return scores
 
 
