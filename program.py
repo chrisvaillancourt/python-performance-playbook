@@ -130,7 +130,8 @@ def distance_km(start: Place, end: Place) -> float:
     phi1, phi2 = radians(start[0]), radians(end[0])
     half_lambda = (radians(end[1]) - radians(start[1])) / 2
     a = sin((phi2 - phi1) / 2) ** 2 + cos(phi1) * cos(phi2) * sin(half_lambda) ** 2
-    return 2 * EARTH_RADIUS_KM * asin(sqrt(a))
+    # For opposite places, rounding can make it a little more than 1.
+    return 2 * EARTH_RADIUS_KM * asin(sqrt(a if a < 1 else 1.0))
 
 
 def find_route(place: Place, warehouses: dict[str, Warehouse]) -> Route:
@@ -378,10 +379,6 @@ def parse_lines(
                 time = parse_time(record["time"]).isoformat()
                 place = float(record["latitude"]), float(record["longitude"])
                 place = places.setdefault(place, place)
-                if place not in routes:
-                    kms, warehouse_ids = find_route(place, warehouses)
-                    route = kms, sequences.setdefault(warehouse_ids, warehouse_ids)
-                    routes[place] = new_routes[place] = route
                 customer = record.get("customer") or "(unknown)"
                 if type(customer) is str:
                     customer = customers.setdefault(customer, customer)
@@ -397,6 +394,11 @@ def parse_lines(
             times.append(time)
         except (KeyError, TypeError, ValueError):
             malformed += 1
+    for place in places:
+        if place not in routes:
+            kms, warehouse_ids = find_route(place, warehouses)
+            route = kms, sequences.setdefault(warehouse_ids, warehouse_ids)
+            routes[place] = new_routes[place] = route
     rows = [rows[i] for i in sorted(range(len(rows)), key=times.__getitem__)]
     orders = [row for row in rows if len(row) == len(Order._fields)]
     changes = [row for row in rows if len(row) == len(StockChange._fields)]

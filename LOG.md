@@ -15,3 +15,4 @@ Times are the best of several runs of the whole program on data/, with the start
 - Median from a part of the durations instead of sorting all, no import of functools: 0.430 -> 0.425 s, kept.
 - Share the sequences of warehouses between routes, so that marshal writes each once: 0.409 -> 0.397 s, 0.411 -> 0.410 s, kept.
 - Python 3.15t: 0.397 -> 0.442 s, not kept.
+- Compute the routes after the parsing of a block, so that an error there can't make an order malformed, and allow for rounding at opposite places: 0.401 -> 0.396 s, kept.
