@@ -7,6 +7,8 @@ own share of the documents and swap the numbers that depend on the whole collect
 `Team.gather`. Each process answers all queries for its share, and the first one prints the report.
 """
 
+from __future__ import annotations  # Compiles faster.
+
 import gc
 import marshal
 import posix  # The functions of os, without the time that its import takes.
@@ -16,7 +18,7 @@ from _collections import _count_elements as count_into  # The C loop of collecti
 from _collections import defaultdict, deque  # Importing collections takes longer.
 from _json import make_scanner  # The parser of the json module, which takes long to import.
 from datetime import date
-from itertools import compress, count, repeat
+from itertools import chain, compress, count, repeat
 from math import log
 
 lazy import re  # Rarely needed and slow to import.
@@ -44,7 +46,7 @@ TITLE_WEIGHT = 3
 RESULTS_PER_QUERY = 5
 EXCERPT_WORDS = 24
 LEAD_WORDS = 4
-LEADERS = 260  # So many of its most frequent terms does each process propose for the statistics.
+LEADERS = 330  # So many of its most frequent terms does each process propose for the statistics.
 
 
 class Team:
@@ -644,11 +646,13 @@ def answer_queries(index: Index, queries: list[Query]) -> list[str]:
     totals: list[int] = []
     for number, shares in enumerate(zip(*team.gather(keys), strict=True)):
         totals.append(sum([total for total, _ in shares]))
-        best = sorted([key for _, own in shares for key in own])[:RESULTS_PER_QUERY]
-        # The ids are unique, so equal keys are the same document.
         own_keys = shares[team.number][1]
+        if not own_keys:
+            continue
+        best = sorted(chain(*[keys for _, keys in shares]))[:RESULTS_PER_QUERY]
+        # The ids are unique, so equal keys are the same document.
         for (document, score), key in zip(found[number], own_keys, strict=True):
-            if key not in best:
+            if key > best[-1]:
                 break
             place = best.index(key) + 1
             lines[number, place] = describe_match(document, score, place, queries[number])

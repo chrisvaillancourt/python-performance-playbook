@@ -15,3 +15,8 @@ Times are medians of 30 runs of the whole program on data/, started with Python 
 - Filters compare dates as numbers; the larger one of the first two terms is copied; the search for an excerpt ends at a window with all matches. 111 ms -> 110 ms. Kept.
 - Leaving the occurrences of a term in one list per chunk instead of joining them. 111 ms -> 113 ms. Not kept.
 - Options `-X no_debug_ranges` and `-OO`: no difference. Not kept.
+- Merging the best matches skips queries without a match in the own share, and `from __future__ import annotations`, as 5 ms of the time are compiling program.py. 110 ms -> 110 ms (the import alone 109.8 -> 109.2 ms). Kept.
+- `PYTHON_PYMALLOC_HUGEPAGES=1`, `PYTHON_JIT=1`, `PYTHON_TLBC=0` again: within 1 ms. Not kept. Not keeping the split texts for the excerpts: 110 ms -> 112 ms. Not kept.
+- LEADERS: 230 -> 145 ms, because everything has to be counted for most years. 260 -> 111 ms here, but with other seeds of make_data.py some years fail the check. 330 -> 112 to 114 ms with a wide margin on six inputs. Kept 330.
+
+Final: 1671 ms -> 114 ms. The output was the same as the original's for data/, for 8 other collections of make_data.py and for 225 random messy ones.
