@@ -34,18 +34,23 @@ def geocode(address): ...
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 16 of 39 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| `x * x + 1`, all hits | `no cache` | 34.7 µs ±1%, baseline | 27.2 µs ±1%, baseline | 36.9 µs ±3%, baseline |
-| `x * x + 1`, all hits | `@cache` | 36.1 µs ±0%, 1.04× slower | 33.6 µs ±11%, 1.24× slower | 40 µs ±2%, 1.08× slower |
-| ten-step loop, all hits | `no cache` | 180 µs ±1%, baseline | 138 µs ±2%, baseline | 188 µs ±1%, baseline |
-| ten-step loop, all hits | `@cache` | 36.3 µs ±1%, 4.94× faster | 33.2 µs ±1%, 4.16× faster | 40 µs ±1%, 4.70× faster |
-| ten-step loop, all hits | `@lru_cache(maxsize=128)` | 37.8 µs ±1%, 4.75× faster | 33.7 µs ±1%, 4.10× faster | 48 µs ±1%, 3.92× faster |
-| ten-step loop, all misses | `no cache` | 205 µs ±1%, baseline | 158 µs ±9%, baseline | 232 µs ±1%, baseline |
-| ten-step loop, all misses | `@cache` | 248 µs ±1%, 1.21× slower | 203 µs ±0%, 1.29× slower | 283 µs ±1%, 1.22× slower |
-| ten-step loop, all misses | `@lru_cache(maxsize=128)` | 253 µs ±2%, 1.23× slower | 212 µs ±1%, 1.34× slower | 297 µs ±3%, 1.28× slower |
+| `x * x + 1`, all hits | `no cache` | 45 µs ±27%, baseline | 29.9 µs ±16%, baseline | 40.3 µs ±13%, baseline |
+| `x * x + 1`, all hits | `@cache` | 41.7 µs ±20%, within noise | 35.4 µs ±6%, within noise | 41.9 µs ±0%, within noise |
+| ten-step loop, all hits | `no cache` | 224 µs ±19%, baseline | 171 µs ±32%, baseline | 199 µs ±1%, baseline |
+| ten-step loop, all hits | `@cache` | 44.6 µs ±22%, 5.03× faster | 34.8 µs ±0%, 4.92× faster | 42.5 µs ±4%, 4.69× faster |
+| ten-step loop, all hits | `@lru_cache(maxsize=128)` | 48.6 µs ±25%, 4.61× faster | 35.9 µs ±0%, 4.78× faster | 50.8 µs ±0%, 3.92× faster |
+| ten-step loop, all misses | `no cache` | 265 µs ±27%, baseline | 162 µs ±1%, baseline | 246 µs ±1%, baseline |
+| ten-step loop, all misses | `@cache` | 268 µs ±2%, within noise | 217 µs ±1%, 1.34× slower | 374 µs ±32%, 1.52× slower |
+| a hit, by its arguments | `one integer` | 38.6 µs ±3%, baseline | 38.7 µs ±22%, baseline | 45.5 µs ±25%, baseline |
+| a hit, by its arguments | `two arguments` | 54.9 µs ±11%, 1.42× slower | 50.3 µs ±14%, within noise | 58 µs ±2%, 1.27× slower |
+| a hit, by its arguments | `one argument and a keyword` | 95.4 µs ±4%, 2.47× slower | 90.2 µs ±13%, 2.33× slower | 96.8 µs ±3%, 2.13× slower |
+| ten-step loop, hits in four threads | `no cache` | 16.6 ms ±3%, baseline | 12.8 ms ±4%, baseline | 4.69 ms ±5%, baseline |
+| ten-step loop, hits in four threads | `one @cache for all threads` | 3.83 ms ±3%, 4.34× faster | 3.53 ms ±5%, 3.63× faster | 15.9 ms ±12%, 3.39× slower |
+| ten-step loop, hits in four threads | `a @cache for each thread` | 4.03 ms ±6%, 4.13× faster | 3.3 ms ±2%, 3.88× faster | 1.41 ms ±3%, 3.32× faster |
 
 Each run makes 1,000 calls, or 20,000 in each of four threads. "All hits" repeats ten arguments. "All misses" empties the cache and then uses each argument once.
 

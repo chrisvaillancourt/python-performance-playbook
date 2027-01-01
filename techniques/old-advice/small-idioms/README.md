@@ -25,18 +25,22 @@ Each of the first three saves between @@smallest saving per item, in ns@@ and @@
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 25 of 36 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| empty dict | `dict()` | 37.7 ns ±2%, baseline | 37.5 ns ±2%, baseline | 42.1 ns ±3%, baseline |
-| empty dict | `{}` | 23.6 ns ±2%, 1.60× faster | 25.5 ns ±1%, 1.47× faster | 25.3 ns ±3%, 1.67× faster |
-| square | `x**2` | 21.7 µs ±6%, baseline | 18.9 µs ±2%, baseline | 24.9 µs ±3%, baseline |
-| square | `x * x` | 15.4 µs ±1%, 1.41× faster | 12.4 µs ±1%, 1.53× faster | 17.4 µs ±1%, 1.43× faster |
-| index and item | `range(len(xs))` | 19.2 µs ±1%, baseline | 13.4 µs ±3%, baseline | 24.2 µs ±1%, baseline |
-| index and item | `enumerate(xs)` | 21.3 µs ±1%, 1.11× slower | 16 µs ±1%, 1.20× slower | 25.9 µs ±8%, within noise |
-| compare with None | `x == None` | 18.3 µs ±1%, baseline | 15.1 µs ±1%, baseline | 20 µs ±1%, baseline |
-| compare with None | `x is None` | 11.6 µs ±1%, 1.58× faster | 8.33 µs ±1%, 1.81× faster | 13.8 µs ±2%, 1.46× faster |
+| empty dict | `dict()` | 40.4 ns ±7%, baseline | 42.3 ns ±15%, baseline | 43.3 ns ±4%, baseline |
+| empty dict | `{}` | 29.7 ns ±26%, 1.36× faster | 30.1 ns ±22%, within noise | 27.7 ns ±12%, 1.56× faster |
+| square of an integer | `x**2` | 28.3 µs ±26%, baseline | 23.9 µs ±23%, baseline | 29.5 µs ±16%, baseline |
+| square of an integer | `x * x` | 17.9 µs ±11%, 1.58× faster | 16.5 µs ±23%, within noise | 23 µs ±24%, within noise |
+| square of a float | `x**2` | 45.1 µs ±25%, baseline | 45.2 µs ±30%, baseline | 42.6 µs ±1%, baseline |
+| square of a float | `x * x` | 17.4 µs ±18%, 2.59× faster | 14.8 µs ±20%, 3.05× faster | 20.8 µs ±22%, 2.05× faster |
+| compare with None | `x == None` | 20.6 µs ±8%, baseline | 19.4 µs ±24%, baseline | 23.4 µs ±8%, baseline |
+| compare with None | `x is None` | 13.8 µs ±13%, 1.50× faster | 9.8 µs ±16%, 1.98× faster | 18.1 µs ±21%, within noise |
+| index and item | `range(len(xs))` | 23.2 µs ±24%, baseline | 14.4 µs ±4%, baseline | 27.9 µs ±10%, baseline |
+| index and item | `enumerate(xs)` | 24.1 µs ±3%, within noise | 20.5 µs ±17%, 1.43× slower | 31.2 µs ±17%, within noise |
+| index, and the item twice | `range(len(xs))` | 32.3 µs ±6%, baseline | 21.8 µs ±26%, baseline | 41.1 µs ±7%, baseline |
+| index, and the item twice | `enumerate(xs)` | 31.5 µs ±19%, within noise | 22.6 µs ±17%, within noise | 37.6 µs ±3%, within noise |
 
 The empty dict is one call. The other cases handle 1,000 items in each run.
 
