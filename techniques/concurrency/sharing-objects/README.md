@@ -63,26 +63,26 @@ In order of preference:
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 8 of 32 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 7 of 32 timings vary by more than 10%.
 
 | Case | Variant | default | free-threaded |
 |---|---|---|---|
-| add a global float | `1 thread` | 3.04 ms ±1%, baseline | 3.51 ms ±1%, baseline |
-| add a global float | `4 threads` | 3.63 ms ±1%, 1.20× slower | 19 ms ±10%, 5.42× slower |
-| add a global float | `4 threads, copied to a local first` | 3.23 ms ±4%, 1.06× slower | 1.61 ms ±16%, 2.18× faster |
-| read floats from a dict | `1 thread` | 2.91 ms ±1%, baseline | 4.69 ms ±29%, baseline |
-| read floats from a dict | `4 threads, the same dict` | 3.45 ms ±2%, 1.19× slower | 19.3 ms ±7%, 4.10× slower |
-| read floats from a dict | `4 threads, a copy of the dict in each` | 3.48 ms ±2%, 1.20× slower | 18.6 ms ±19%, 3.96× slower |
-| read floats from a dict | `4 threads, json.loads in each` | 3.47 ms ±2%, 1.19× slower | 1.81 ms ±15%, 2.59× faster |
-| look up a name in a dict | `1 thread` | 2.86 ms ±2%, baseline | 4.15 ms ±8%, baseline |
-| look up a name in a dict | `4 threads` | 3.33 ms ±4%, 1.16× slower | 13.9 ms ±6%, 3.34× slower |
-| look up a name in a dict | `4 threads, keys interned` | 3.4 ms ±4%, 1.19× slower | 1.62 ms ±15%, 2.56× faster |
-| find a name in a set | `4 threads, set` | 3.04 ms ±2%, baseline | 12.8 ms ±14%, baseline |
-| find a name in a set | `4 threads, frozenset` | 4.26 ms ±4%, 1.40× slower | 1.58 ms ±12%, 8.05× faster |
-| call a handler | `1 thread, HANDLERS[name](x)` | 5.3 ms ±1%, baseline | 5.82 ms ±1%, baseline |
-| call a handler | `4 threads, HANDLERS[name](x)` | 5.87 ms ±2%, 1.11× slower | 21.9 ms ±4%, 3.75× slower |
-| call a handler | `4 threads, a tuple of functions` | 5.08 ms ±2%, 1.04× faster | 1.61 ms ±9%, 3.63× faster |
-| call a handler | `4 threads, if name == ...` | 4.75 ms ±1%, 1.12× faster | 1.56 ms ±3%, 3.74× faster |
+| add a global float | `1 thread` | 3.04 ms ±0%, baseline | 3.51 ms ±3%, baseline |
+| add a global float | `4 threads` | 3.96 ms ±6%, 1.30× slower | 19.2 ms ±8%, 5.47× slower |
+| add a global float | `4 threads, copied to a local first` | 3.34 ms ±3%, 1.10× slower | 1.49 ms ±18%, 2.36× faster |
+| read floats from a dict | `1 thread` | 2.94 ms ±2%, baseline | 4.24 ms ±10%, baseline |
+| read floats from a dict | `4 threads, the same dict` | 3.66 ms ±3%, 1.24× slower | 18.6 ms ±9%, 4.40× slower |
+| read floats from a dict | `4 threads, a copy of the dict in each` | 3.89 ms ±10%, 1.32× slower | 14.1 ms ±20%, 3.34× slower |
+| read floats from a dict | `4 threads, json.loads in each` | 3.62 ms ±2%, 1.23× slower | 1.98 ms ±14%, 2.14× faster |
+| look up a name in a dict | `1 thread` | 2.8 ms ±1%, baseline | 4.33 ms ±18%, baseline |
+| look up a name in a dict | `4 threads` | 3.45 ms ±3%, 1.23× slower | 13.1 ms ±10%, 3.02× slower |
+| look up a name in a dict | `4 threads, keys interned` | 3.45 ms ±3%, 1.23× slower | 1.49 ms ±16%, 2.91× faster |
+| find a name in a set | `4 threads, set` | 3.21 ms ±5%, baseline | 12.5 ms ±17%, baseline |
+| find a name in a set | `4 threads, frozenset` | 4.38 ms ±4%, 1.36× slower | 1.49 ms ±4%, 8.42× faster |
+| call a handler | `1 thread, HANDLERS[name](x)` | 5.28 ms ±1%, baseline | 5.78 ms ±1%, baseline |
+| call a handler | `4 threads, HANDLERS[name](x)` | 6.01 ms ±1%, 1.14× slower | 20.4 ms ±8%, 3.54× slower |
+| call a handler | `4 threads, a tuple of functions` | 5.19 ms ±3%, within noise | 1.62 ms ±6%, 3.56× faster |
+| call a handler | `4 threads, if name == ...` | 4.86 ms ±2%, 1.09× faster | 1.56 ms ±2%, 3.70× faster |
 
 Each variant does 200,000 steps in total. The times include starting the threads. The results of four threads that fight over an object vary a lot.
 

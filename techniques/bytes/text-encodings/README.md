@@ -29,25 +29,25 @@ Base 32 and base 85 were pure Python code until 3.14. They are now written in C,
 
 ## Results
 
-CPython 3.14.11, 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 23 of 45 timings vary by more than 10%.
+CPython 3.14.11, 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 19 of 45 timings vary by more than 10%.
 
 | Variant | 3.14 | default | free-threaded |
 |---|---|---|---|
-| `base64.b64encode` | 60.9 µs ±1%, baseline | 25.5 µs ±24%, 2.39× faster | 24.3 µs ±13%, 2.51× faster |
-| `base64.b64encode(data).decode()` | 65.2 µs ±0%, baseline | 32.2 µs ±26%, 2.02× faster | 29.1 µs ±9%, 2.25× faster |
-| `base64.b64decode` | 57.6 µs ±1%, baseline | 35 µs ±29%, 1.64× faster | 32.5 µs ±11%, 1.77× faster |
-| `pybase64.b64encode` | 2.23 µs ±1%, baseline | 2.25 µs ±4%, within noise | 2.45 µs ±6%, 1.10× slower |
-| `pybase64.b64encode(data).decode()` | 7.11 µs ±13%, baseline | 6.92 µs ±3%, within noise | 7.26 µs ±4%, within noise |
-| `pybase64.b64encode_as_string` | 2.25 µs ±1%, baseline | 2.29 µs ±6%, within noise | 2.54 µs ±18%, within noise |
-| `pybase64.b64decode` | 2.23 µs ±2%, baseline | 2.55 µs ±20%, within noise | 2.42 µs ±6%, 1.09× slower |
-| `base64.b64encode, 32 bytes` | 114 ns ±20%, baseline | 126 ns ±15%, within noise | 143 ns ±20%, within noise |
-| `pybase64.b64encode, 32 bytes` | 41.6 ns ±31%, baseline | 37.3 ns ±4%, within noise | 62.3 ns ±22%, within noise |
-| `base64.b32encode` | 3.43 ms ±2%, baseline | 31 µs ±32%, 110.65× faster | 30.1 µs ±16%, 114.14× faster |
-| `base64.b32decode` | 5 ms ±3%, baseline | 42 µs ±28%, 119.15× faster | 40.2 µs ±20%, 124.45× faster |
-| `base64.b85encode` | 2.92 ms ±10%, baseline | 65.2 µs ±2%, 44.86× faster | 66.1 µs ±4%, 44.18× faster |
-| `base64.b85decode` | 3.89 ms ±1%, baseline | 108 µs ±20%, 35.89× faster | 115 µs ±26%, 33.75× faster |
-| `bytes.hex` | 31.5 µs ±2%, baseline | 5.71 µs ±26%, 5.51× faster | 5.44 µs ±3%, 5.78× faster |
-| `bytes.fromhex` | 51.7 µs ±1%, baseline | 55.7 µs ±15%, within noise | 54 µs ±11%, within noise |
+| `base64.b64encode` | 62.5 µs ±8%, baseline | 23.3 µs ±1%, 2.68× faster | 25.5 µs ±23%, 2.45× faster |
+| `base64.b64encode(data).decode()` | 72.9 µs ±28%, baseline | 29.4 µs ±19%, 2.48× faster | 30.1 µs ±21%, 2.42× faster |
+| `base64.b64decode` | 62.9 µs ±20%, baseline | 31.4 µs ±3%, 2.00× faster | 38.8 µs ±33%, within noise |
+| `pybase64.b64encode` | 2.27 µs ±1%, baseline | 2.23 µs ±2%, within noise | 2.36 µs ±2%, 1.04× slower |
+| `pybase64.b64encode(data).decode()` | 6.89 µs ±1%, baseline | 6.85 µs ±1%, within noise | 7.14 µs ±1%, 1.04× slower |
+| `pybase64.b64encode_as_string` | 2.26 µs ±1%, baseline | 2.22 µs ±1%, within noise | 2.48 µs ±7%, 1.10× slower |
+| `pybase64.b64decode` | 2.25 µs ±2%, baseline | 2.35 µs ±14%, within noise | 2.42 µs ±6%, 1.08× slower |
+| `base64.b64encode, 32 bytes` | 110 ns ±5%, baseline | 119 ns ±4%, within noise | 138 ns ±23%, within noise |
+| `pybase64.b64encode, 32 bytes` | 36.5 ns ±11%, baseline | 36.9 ns ±1%, within noise | 47.3 ns ±21%, within noise |
+| `base64.b32encode` | 3.6 ms ±14%, baseline | 35.8 µs ±33%, 100.83× faster | 28.6 µs ±5%, 125.97× faster |
+| `base64.b32decode` | 5.59 ms ±25%, baseline | 36.7 µs ±1%, 152.32× faster | 39.4 µs ±20%, 141.82× faster |
+| `base64.b85encode` | 3.87 ms ±26%, baseline | 65.4 µs ±1%, 59.21× faster | 66.4 µs ±6%, 58.35× faster |
+| `base64.b85decode` | 4.33 ms ±18%, baseline | 97.5 µs ±1%, 44.42× faster | 98.9 µs ±1%, 43.80× faster |
+| `bytes.hex` | 34.2 µs ±24%, baseline | 5.35 µs ±8%, 6.39× faster | 5.74 µs ±17%, 5.95× faster |
+| `bytes.fromhex` | 52.5 µs ±3%, baseline | 52.9 µs ±4%, within noise | 58.2 µs ±26%, within noise |
 
 The data has 64 KiB unless the name says otherwise. Each variant is compared with itself on 3.14.
 
