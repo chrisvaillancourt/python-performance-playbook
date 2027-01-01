@@ -51,10 +51,13 @@ required-version = ">=0.13.17"
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "case-studies"]
+# Two programs with a test_program.py each. tests/test_case_studies.py runs them one by one.
+norecursedirs = ["guide-test", ".*"]
 
 [tool.ruff]
 line-length = 100
-extend-exclude = ["records"]
+# records/ and the programs of the experiment have to stay as they were.
+extend-exclude = ["records", "case-studies/guide-test/programs", "case-studies/guide-test/results"]
 target-version = "py315"
 
 [tool.ruff.lint]
@@ -67,4 +70,8 @@ python-version = "3.15"
 
 [tool.ty.src]
 # Written for mypyc, whose native integers ty doesn't know.
-exclude = ["techniques/functions/compile-one-loop/typed_mypyc.py"]
+exclude = [
+    "techniques/functions/compile-one-loop/typed_mypyc.py",
+    "case-studies/guide-test/programs",
+    "case-studies/guide-test/results",
+]

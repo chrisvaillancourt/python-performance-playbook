@@ -64,7 +64,7 @@ Two fresh agents got [report.py](report.py), its tests and the data, with nearly
 
 No single idea decides. Each is worth about 0.03 seconds at most, and two of them nothing. Together they make up 0.107 of the 0.123 seconds between the two programs. A second run of the script gave the same picture, with 0.101 of 0.119 seconds. The times are the medians of 11 rounds, on another day and another processor than the table above.
 
-**What this doesn't show.** Why one agent found these details and the other one didn't. It was one run of each, and another run of the same agent can end elsewhere. The agent with the guide also had more to do: to read the guide, to name the line behind each change, and to report what misled it. It tried 28 changes and the other one 20, so it didn't stop early. Earlier, this page said that the order of their steps made the difference. That was a guess, and the finished programs don't support it.
+**What this doesn't show.** Why one agent found these details and the other one didn't. It was one run of each, and another run of the same agent can end elsewhere. The agent with the guide also had more to do: to read the guide, to name the line behind each change, and to report what misled it. It tried 28 changes and the other one 20, so it didn't stop early. Earlier, this page said that the order of their steps made the difference. That was a guess, and the finished programs don't support it. A test with more programs and more runs is in [guide-test](../guide-test/README.md).
 
 Other findings from their logs:
 
