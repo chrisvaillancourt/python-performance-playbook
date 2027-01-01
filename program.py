@@ -39,7 +39,7 @@ PARSERS = 3  # processes, besides the one that simulates
 PIPE_BYTES = 1 << 20  # the most that Linux allows
 # A parsed part of this size fits into a pipe, so that no parser has to wait for the simulation.
 # A file that isn't larger is parsed without other processes.
-PART_BYTES = 700_000
+PART_BYTES = 400_000
 
 type Place = tuple[float, float]  # latitude and longitude in degrees
 type Event = Order | StockChange
