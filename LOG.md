@@ -17,3 +17,4 @@ Times are medians of `python program.py data/` in ms, without the 9 ms that `uv 
 - Gave process 0 a smaller share, as it has to put the results together: 2, 4 or 7 % less: 166 -> 168, 170, 174. Not kept.
 - Sent the terms to process 0 before the search, so that it counts them while the others work: 166 -> 164. Kept.
 - `-X no_debug_ranges` and `-OO`, to compile the program faster: 164 -> 165, 166. Not kept.
+- Replaced empty lines in a text in one step instead of two: 159 -> 157. Kept. Another 120 random inputs without a difference.

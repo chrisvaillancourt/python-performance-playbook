@@ -308,7 +308,7 @@ def clean(value: object) -> str:
         value = normalize("NFC", value)
     # Splitting and joining a long text is slow, and seldom necessary after this.
     if "\n" in value:
-        value = value.replace("\n", " ").replace("  ", " ")
+        value = value.replace("\n\n", " ").replace("\n", " ")
     # The space is the only white space that counts as printable.
     if value.isprintable() and "  " not in value:
         return value.strip(" ")
