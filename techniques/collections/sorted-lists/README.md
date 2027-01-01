@@ -29,16 +29,21 @@ events.add(event)
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 23 of 33 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| find 10 positions | `loop until x >= value` | 893 µs ±3%, baseline | 762 µs ±3%, baseline | 1.08 ms ±1%, baseline |
-| find 10 positions | `numbers.index(value)` | 289 µs ±2%, 3.09× faster | 289 µs ±2%, 2.64× faster | 299 µs ±1%, 3.62× faster |
-| find 10 positions | `bisect_left(numbers, value)` | 821 ns ±1%, 1087.43× faster | 813 ns ±2%, 937.08× faster | 1.05 µs ±1%, 1031.87× faster |
-| add 100 numbers | `append() and sort() each time` | 2.94 ms ±2%, baseline | 3.13 ms ±2%, baseline | 3.09 ms ±1%, baseline |
-| add 100 numbers | `insort()` | 96.1 µs ±2%, 30.64× faster | 97.2 µs ±2%, 32.21× faster | 145 µs ±1%, 21.30× faster |
-| add 100 numbers | `extend(), then sort() once` | 59.6 µs ±2%, 49.40× faster | 63.6 µs ±1%, 49.19× faster | 68.2 µs ±3%, 45.30× faster |
+| find 10 positions | `loop until x >= value` | 952 µs ±3%, baseline | 919 µs ±22%, baseline | 1.34 ms ±29%, baseline |
+| find 10 positions | `numbers.index(value)` | 341 µs ±24%, 2.79× faster | 337 µs ±25%, 2.73× faster | 402 µs ±29%, 3.35× faster |
+| find 10 positions | `bisect_left(numbers, value)` | 889 ns ±3%, 1071.08× faster | 991 ns ±24%, 926.62× faster | 1.22 µs ±23%, 1101.66× faster |
+| find 10 positions | `SortedList.bisect_left(value)` | 3.93 µs ±32%, 242.44× faster | 2.34 µs ±18%, 391.82× faster | 3.25 µs ±25%, 412.88× faster |
+| add 100 numbers | `append() and sort() each time` | 3.22 ms ±2%, baseline | 3.19 ms ±2%, baseline | 3.25 ms ±10%, baseline |
+| add 100 numbers | `insort()` | 101 µs ±1%, 31.88× faster | 110 µs ±17%, 29.02× faster | 148 µs ±3%, 21.90× faster |
+| add 100 numbers | `extend(), then sort() once` | 68.6 µs ±14%, 46.93× faster | 67.3 µs ±9%, 47.42× faster | 75.1 µs ±19%, 43.27× faster |
+| add 100, then remove them, 10,000 items | `insort(), del numbers[i]` | 168 µs ±5%, baseline | 183 µs ±18%, baseline | 303 µs ±14%, baseline |
+| add 100, then remove them, 10,000 items | `SortedList.add(), remove()` | 127 µs ±24%, 1.32× faster | 96.1 µs ±23%, 1.90× faster | 142 µs ±14%, 2.13× faster |
+| add 100, then remove them, 1,000,000 items | `insort(), del numbers[i]` | 27.2 ms ±4%, baseline | 27.2 ms ±5%, baseline | 36.9 ms ±17%, baseline |
+| add 100, then remove them, 1,000,000 items | `SortedList.add(), remove()` | 196 µs ±21%, 138.79× faster | 151 µs ±22%, 180.33× faster | 248 µs ±27%, 148.75× faster |
 
 ## Sources
 

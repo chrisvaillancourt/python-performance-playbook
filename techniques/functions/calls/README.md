@@ -33,17 +33,20 @@ A function that takes a batch keeps the logic in one place, and it also helps wh
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 8 of 30 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| add 1,000 clamped values | `call a function` | 32.4 µs ±1%, baseline | 22.5 µs ±2%, baseline | 34.7 µs ±2%, baseline |
-| add 1,000 clamped values | `same code in the loop` | 21.2 µs ±0%, 1.53× faster | 12.7 µs ±2%, 1.78× faster | 23.6 µs ±2%, 1.47× faster |
-| 1,000 calls | `positional` | 28.7 µs ±2%, baseline | 18 µs ±1%, baseline | 30.2 µs ±1%, baseline |
-| 1,000 calls | `keywords` | 37.7 µs ±1%, 1.31× slower | 28.9 µs ±2%, 1.61× slower | 37.4 µs ±2%, 1.24× slower |
-| 1,000 calls | `lambda` | 40.6 µs ±2%, 1.41× slower | 29.2 µs ±1%, 1.62× slower | 42.6 µs ±1%, 1.41× slower |
-| 1,000 calls | `functools.partial` | 65.1 µs ±2%, 2.27× slower | 64.6 µs ±1%, 3.59× slower | 66.1 µs ±1%, 2.19× slower |
-| 1,000 calls | `wrapper with *args, **kwargs` | 141 µs ±1%, 4.90× slower | 128 µs ±2%, 7.11× slower | 159 µs ±1%, 5.27× slower |
+| add 1,000 clamped values | `call a function` | 34 µs ±0%, baseline | 24.4 µs ±12%, baseline | 36.1 µs ±1%, baseline |
+| add 1,000 clamped values | `same code in the loop` | 22.4 µs ±0%, 1.52× faster | 13.4 µs ±1%, 1.82× faster | 24.4 µs ±0%, 1.48× faster |
+| add 1,000 clamped values | `pass the whole batch to a function` | 19.8 µs ±0%, 1.71× faster | 12.2 µs ±3%, 1.99× faster | 26.2 µs ±29%, 1.38× faster |
+| 1,000 calls | `positional` | 30.1 µs ±1%, baseline | 19.1 µs ±2%, baseline | 34.8 µs ±26%, baseline |
+| 1,000 calls | `keywords` | 39.4 µs ±1%, 1.31× slower | 30.5 µs ±1%, 1.60× slower | 43 µs ±23%, within noise |
+| 1,000 calls | `lambda` | 42.5 µs ±0%, 1.41× slower | 31 µs ±2%, 1.62× slower | 48.1 µs ±23%, within noise |
+| 1,000 calls | `partial(clamp, Placeholder, 0, 500)` | 46.9 µs ±0%, 1.56× slower | 45.2 µs ±9%, 2.36× slower | 49.6 µs ±1%, 1.42× slower |
+| 1,000 calls | `partial(clamp, low=0, high=500)` | 68.1 µs ±1%, 2.27× slower | 68.1 µs ±1%, 3.56× slower | 71.5 µs ±9%, 2.05× slower |
+| 1,000 calls | `wrapper with *args, **kwargs, positional` | 75.8 µs ±1%, 2.52× slower | 84.3 µs ±25%, 4.41× slower | 102 µs ±24%, 2.93× slower |
+| 1,000 calls | `wrapper with *args, **kwargs, keywords` | 144 µs ±1%, 4.79× slower | 134 µs ±1%, 7.02× slower | 185 µs ±23%, 5.31× slower |
 
 Each run makes 1,000 calls.
 
