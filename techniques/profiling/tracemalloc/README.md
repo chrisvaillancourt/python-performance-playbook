@@ -29,22 +29,22 @@ If you can install a package, try [memray](https://github.com/bloomberg/memray) 
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 3 of 12 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 1 of 12 timings varies by more than 10%.
 
 | Build | Variant | Mean ± std dev | Against baseline |
 |---|---|---|---|
-| default | `off` | 6.63 ms ±3% | baseline |
-| default | `tracemalloc.start()` | 49 ms ±2% | 7.39× slower |
-| default | `tracemalloc.start(25)` | 160 ms ±1% | 24.19× slower |
-| default | `tracemalloc.start(25), 30 calls deep` | 407 ms ±1% | 61.34× slower |
-| default + JIT | `off` | 6.85 ms ±8% | baseline |
-| default + JIT | `tracemalloc.start()` | 52.9 ms ±4% | 7.72× slower |
-| default + JIT | `tracemalloc.start(25)` | 175 ms ±15% | 25.51× slower |
-| default + JIT | `tracemalloc.start(25), 30 calls deep` | 439 ms ±16% | 64.13× slower |
-| free-threaded | `off` | 7.45 ms ±2% | baseline |
-| free-threaded | `tracemalloc.start()` | 53 ms ±7% | 7.11× slower |
-| free-threaded | `tracemalloc.start(25)` | 180 ms ±18% | 24.22× slower |
-| free-threaded | `tracemalloc.start(25), 30 calls deep` | 411 ms ±3% | 55.13× slower |
+| default | `off` | 7.25 ms ±3% | baseline |
+| default | `tracemalloc.start()` | 54 ms ±3% | 7.44× slower |
+| default | `tracemalloc.start(25)` | 163 ms ±2% | 22.54× slower |
+| default | `tracemalloc.start(25), 30 calls deep` | 406 ms ±4% | 55.98× slower |
+| default + JIT | `off` | 6.59 ms ±4% | baseline |
+| default + JIT | `tracemalloc.start()` | 52 ms ±3% | 7.89× slower |
+| default + JIT | `tracemalloc.start(25)` | 162 ms ±2% | 24.62× slower |
+| default + JIT | `tracemalloc.start(25), 30 calls deep` | 422 ms ±12% | 64.07× slower |
+| free-threaded | `off` | 8.76 ms ±5% | baseline |
+| free-threaded | `tracemalloc.start()` | 57.3 ms ±4% | 6.54× slower |
+| free-threaded | `tracemalloc.start(25)` | 172 ms ±3% | 19.69× slower |
+| free-threaded | `tracemalloc.start(25), 30 calls deep` | 416 ms ±4% | 47.48× slower |
 
 [child_peak.py](child_peak.py) shows the effect on `ru_maxrss`.
 

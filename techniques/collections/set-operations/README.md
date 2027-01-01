@@ -25,22 +25,22 @@ changed = {k: v for k, v in new.items() if k not in old or old[k] != v}
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 28 of 36 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 16 of 36 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| members in both sets | `{x for x in a if x in b}` | 688 µs ±23%, baseline | 587 µs ±14%, baseline | 759 µs ±15%, baseline |
-| members in both sets | `a & b` | 385 µs ±14%, 1.79× faster | 384 µs ±9%, 1.53× faster | 408 µs ±10%, 1.86× faster |
-| any overlap, when there is none | `loop with return` | 75.3 µs ±22%, baseline | 52.2 µs ±18%, baseline | 81.3 µs ±1%, baseline |
-| any overlap, when there is none | `not b.isdisjoint(a)` | 47.7 µs ±34%, within noise | 40.2 µs ±18%, within noise | 38.7 µs ±10%, 2.10× faster |
-| missing keys, half of 10,000 | `{k for k in old if k not in new}` | 529 µs ±17%, baseline | 499 µs ±21%, baseline | 535 µs ±13%, baseline |
-| missing keys, half of 10,000 | `old.keys() - new.keys()` | 407 µs ±35%, within noise | 364 µs ±11%, within noise | 396 µs ±8%, 1.35× faster |
-| missing keys, 1% of 10,000 | `{k for k in old if k not in new}` | 324 µs ±31%, baseline | 230 µs ±18%, baseline | 298 µs ±15%, baseline |
-| missing keys, 1% of 10,000 | `old.keys() - new.keys()` | 325 µs ±17%, within noise | 303 µs ±9%, 1.32× slower | 359 µs ±19%, within noise |
-| missing keys, 5 of 10, new has 100,000 | `{k for k in old if k not in new}` | 300 ns ±18%, baseline | 269 ns ±14%, baseline | 332 ns ±8%, baseline |
-| missing keys, 5 of 10, new has 100,000 | `old.keys() - new.keys()` | 1.43 ms ±21%, 4762.67× slower | 1.25 ms ±11%, 4665.64× slower | 1.59 ms ±7%, 4789.09× slower |
-| changed items, 1% of 10,000 | `{k: v for k, v in new.items() if ...}` | 560 µs ±19%, baseline | 424 µs ±28%, baseline | 586 µs ±19%, baseline |
-| changed items, 1% of 10,000 | `dict(new.items() - old.items())` | 905 µs ±17%, 1.62× slower | 1.01 ms ±19%, 2.37× slower | 966 µs ±15%, 1.65× slower |
+| members in both sets | `{x for x in a if x in b}` | 589 µs ±17%, baseline | 552 µs ±13%, baseline | 659 µs ±13%, baseline |
+| members in both sets | `a & b` | 384 µs ±10%, 1.53× faster | 366 µs ±6%, 1.51× faster | 380 µs ±7%, 1.74× faster |
+| any overlap, when there is none | `loop with return` | 80.4 µs ±30%, baseline | 51.2 µs ±15%, baseline | 82 µs ±2%, baseline |
+| any overlap, when there is none | `not b.isdisjoint(a)` | 40.7 µs ±18%, 1.97× faster | 37.6 µs ±10%, 1.36× faster | 37.3 µs ±3%, 2.20× faster |
+| missing keys, half of 10,000 | `{k for k in old if k not in new}` | 443 µs ±15%, baseline | 368 µs ±2%, baseline | 514 µs ±8%, baseline |
+| missing keys, half of 10,000 | `old.keys() - new.keys()` | 373 µs ±29%, within noise | 349 µs ±10%, within noise | 391 µs ±11%, 1.32× faster |
+| missing keys, 1% of 10,000 | `{k for k in old if k not in new}` | 247 µs ±11%, baseline | 197 µs ±2%, baseline | 273 µs ±1%, baseline |
+| missing keys, 1% of 10,000 | `old.keys() - new.keys()` | 281 µs ±2%, 1.14× slower | 290 µs ±13%, 1.47× slower | 328 µs ±5%, 1.20× slower |
+| missing keys, 5 of 10, new has 100,000 | `{k for k in old if k not in new}` | 304 ns ±23%, baseline | 271 ns ±24%, baseline | 313 ns ±2%, baseline |
+| missing keys, 5 of 10, new has 100,000 | `old.keys() - new.keys()` | 1.26 ms ±9%, 4137.16× slower | 1.26 ms ±11%, 4636.17× slower | 1.54 ms ±4%, 4921.98× slower |
+| changed items, 1% of 10,000 | `{k: v for k, v in new.items() if ...}` | 474 µs ±5%, baseline | 334 µs ±3%, baseline | 533 µs ±2%, baseline |
+| changed items, 1% of 10,000 | `dict(new.items() - old.items())` | 897 µs ±25%, 1.89× slower | 789 µs ±2%, 2.36× slower | 910 µs ±2%, 1.71× slower |
 
 ## Sources
 
