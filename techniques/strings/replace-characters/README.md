@@ -29,27 +29,27 @@ field = field.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 45 of 51 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 6 of 51 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| escape, many matches | `text.translate(table)` | 24.1 µs ±14%, baseline | 30.2 µs ±30%, baseline | 24.9 µs ±21%, baseline |
-| escape, many matches | `html.escape(text), five .replace() calls` | 8.45 µs ±16%, 2.85× faster | 9.04 µs ±21%, 3.34× faster | 8.9 µs ±22%, 2.79× faster |
-| escape, many matches | `markupsafe.escape(text)` | 4.41 µs ±21%, 5.45× faster | 4.73 µs ±17%, 6.38× faster | 4.36 µs ±12%, 5.70× faster |
-| escape, many matches | `pattern.sub(function, text)` | 65.5 µs ±21%, 2.72× slower | 62.8 µs ±31%, 2.08× slower | 70.9 µs ±26%, 2.85× slower |
-| escape, one match near the start | `text.translate(table)` | 14.4 µs ±28%, baseline | 12.1 µs ±4%, baseline | 14.5 µs ±25%, baseline |
-| escape, one match near the start | `html.escape(text), five .replace() calls` | 3.25 µs ±22%, 4.44× faster | 2.9 µs ±15%, 4.16× faster | 2.93 µs ±15%, 4.93× faster |
-| escape, one match near the start | `markupsafe.escape(text)` | 1.95 µs ±18%, 7.37× faster | 1.9 µs ±16%, 6.36× faster | 1.8 µs ±18%, 8.06× faster |
-| escape, no match | `text.translate(table)` | 1.46 µs ±28%, baseline | 1.03 µs ±12%, baseline | 1.39 µs ±26%, baseline |
-| escape, no match | `html.escape(text), five .replace() calls` | 3.03 µs ±15%, 2.08× slower | 2.83 µs ±11%, 2.75× slower | 3.07 µs ±16%, 2.21× slower |
-| escape, no match | `markupsafe.escape(text)` | 1.14 µs ±3%, within noise | 1.37 µs ±22%, within noise | 1.35 µs ±19%, within noise |
-| escape, no match, French | `text.translate(table)` | 15.7 µs ±26%, baseline | 12.9 µs ±10%, baseline | 17 µs ±24%, baseline |
-| escape, no match, French | `html.escape(text), five .replace() calls` | 2.09 µs ±14%, 7.52× faster | 2.28 µs ±18%, 5.66× faster | 2.13 µs ±22%, 8.01× faster |
-| escape, no match, French | `markupsafe.escape(text)` | 1.3 µs ±18%, 12.03× faster | 1.2 µs ±15%, 10.76× faster | 1.4 µs ±15%, 12.18× faster |
-| delete five vowels | `text.translate(table)` | 2.69 µs ±9%, baseline | 2.83 µs ±12%, baseline | 2.4 µs ±18%, baseline |
-| delete five vowels | `five .replace() calls` | 7.29 µs ±16%, 2.71× slower | 6.92 µs ±15%, 2.44× slower | 6.76 µs ±20%, 2.82× slower |
-| delete five vowels, French | `text.translate(table)` | 16.3 µs ±5%, baseline | 16.2 µs ±5%, baseline | 20.1 µs ±17%, baseline |
-| delete five vowels, French | `five .replace() calls` | 6.53 µs ±15%, 2.49× faster | 5.91 µs ±5%, 2.74× faster | 6.21 µs ±16%, 3.23× faster |
+| escape, many matches | `text.translate(table)` | 21.9 µs ±2%, baseline | 24.6 µs ±25%, baseline | 20.7 µs ±0%, baseline |
+| escape, many matches | `html.escape(text), five .replace() calls` | 7.14 µs ±2%, 3.07× faster | 7.17 µs ±1%, 3.43× faster | 7.41 µs ±0%, 2.80× faster |
+| escape, many matches | `markupsafe.escape(text)` | 3.81 µs ±2%, 5.75× faster | 3.8 µs ±1%, 6.46× faster | 3.56 µs ±1%, 5.82× faster |
+| escape, many matches | `pattern.sub(function, text)` | 50.4 µs ±1%, 2.29× slower | 46.1 µs ±5%, 1.87× slower | 49.9 µs ±1%, 2.41× slower |
+| escape, one match near the start | `text.translate(table)` | 11.8 µs ±1%, baseline | 12 µs ±12%, baseline | 12.6 µs ±0%, baseline |
+| escape, one match near the start | `html.escape(text), five .replace() calls` | 2.77 µs ±1%, 4.25× faster | 2.94 µs ±16%, 4.08× faster | 2.73 µs ±0%, 4.61× faster |
+| escape, one match near the start | `markupsafe.escape(text)` | 1.78 µs ±0%, 6.61× faster | 1.74 µs ±1%, 6.89× faster | 1.7 µs ±5%, 7.40× faster |
+| escape, no match | `text.translate(table)` | 960 ns ±1%, baseline | 992 ns ±15%, baseline | 1.05 µs ±1%, baseline |
+| escape, no match | `html.escape(text), five .replace() calls` | 2.73 µs ±12%, 2.85× slower | 2.71 µs ±13%, 2.73× slower | 2.66 µs ±0%, 2.53× slower |
+| escape, no match | `markupsafe.escape(text)` | 1.1 µs ±1%, 1.15× slower | 1.07 µs ±1%, within noise | 1.08 µs ±0%, 1.03× slower |
+| escape, no match, French | `text.translate(table)` | 12.3 µs ±1%, baseline | 12.3 µs ±1%, baseline | 13.5 µs ±1%, baseline |
+| escape, no match, French | `html.escape(text), five .replace() calls` | 1.84 µs ±2%, 6.69× faster | 1.8 µs ±0%, 6.83× faster | 1.81 µs ±0%, 7.41× faster |
+| escape, no match, French | `markupsafe.escape(text)` | 1.1 µs ±1%, 11.19× faster | 1.07 µs ±0%, 11.54× faster | 1.08 µs ±0%, 12.40× faster |
+| delete five vowels | `text.translate(table)` | 2.45 µs ±0%, baseline | 2.47 µs ±1%, baseline | 2.21 µs ±1%, baseline |
+| delete five vowels | `five .replace() calls` | 6.32 µs ±0%, 2.58× slower | 6.33 µs ±2%, 2.56× slower | 6.18 µs ±6%, 2.80× slower |
+| delete five vowels, French | `text.translate(table)` | 15.7 µs ±1%, baseline | 16.1 µs ±8%, baseline | 16.4 µs ±0%, baseline |
+| delete five vowels, French | `five .replace() calls` | 5.87 µs ±3%, 2.67× faster | 5.86 µs ±2%, 2.74× faster | 5.59 µs ±1%, 2.93× faster |
 
 ## Sources
 

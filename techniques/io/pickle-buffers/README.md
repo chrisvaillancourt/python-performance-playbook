@@ -33,18 +33,18 @@ NumPy arrays need no `PickleBuffer`, only `buffer_callback=`. A slice with gaps,
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 8 of 24 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 4 of 24 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| only pickle and unpickle | `dumps(), loads()` | 7.29 ms ±10%, baseline | 8.29 ms ±13%, baseline | 4.65 ms ±10%, baseline |
-| only pickle and unpickle | `dumps(buffer_callback=), loads(buffers=)` | 1.69 µs ±10%, 4306.33× faster | 2.23 µs ±17%, 3719.05× faster | 1.92 µs ±19%, 2426.16× faster |
-| through a file | `dumps(), write, read, loads()` | 12.2 ms ±4%, baseline | 14.3 ms ±14%, baseline | 18.2 ms ±6%, baseline |
-| through a file | `dump(), load()` | 10.5 ms ±11%, 1.17× faster | 9.82 ms ±8%, 1.46× faster | 13.8 ms ±8%, 1.32× faster |
-| through a file | `dumps(buffer_callback=), loads(buffers=)` | 10.6 ms ±18%, within noise | 9.89 ms ±11%, 1.45× faster | 12.2 ms ±9%, 1.49× faster |
-| through a socket | `dumps(), send, receive, loads()` | 16.1 ms ±6%, baseline | 15.1 ms ±9%, baseline | 14.3 ms ±9%, baseline |
-| through a socket | `dump(), load() on makefile()` | 3.95 ms ±8%, 4.08× faster | 3.53 ms ±9%, 4.27× faster | 5.5 ms ±9%, 2.61× faster |
-| through a socket | `dumps(buffer_callback=), loads(buffers=)` | 4.68 ms ±7%, 3.45× faster | 4.17 ms ±10%, 3.62× faster | 5.21 ms ±6%, 2.75× faster |
+| only pickle and unpickle | `dumps(), loads()` | 4.32 ms ±3%, baseline | 4.23 ms ±6%, baseline | 3.52 ms ±3%, baseline |
+| only pickle and unpickle | `dumps(buffer_callback=), loads(buffers=)` | 1.61 µs ±4%, 2683.08× faster | 1.52 µs ±3%, 2777.34× faster | 1.55 µs ±2%, 2267.39× faster |
+| through a file | `dumps(), write, read, loads()` | 9.2 ms ±11%, baseline | 9.08 ms ±12%, baseline | 9.15 ms ±4%, baseline |
+| through a file | `dump(), load()` | 5.16 ms ±2%, 1.78× faster | 6.1 ms ±16%, 1.49× faster | 6.22 ms ±4%, 1.47× faster |
+| through a file | `dumps(buffer_callback=), loads(buffers=)` | 5.17 ms ±2%, 1.78× faster | 5.22 ms ±3%, 1.74× faster | 5.29 ms ±5%, 1.73× faster |
+| through a socket | `dumps(), send, receive, loads()` | 8.66 ms ±10%, baseline | 7.27 ms ±3%, baseline | 7.34 ms ±9%, baseline |
+| through a socket | `dump(), load() on makefile()` | 2.92 ms ±2%, 2.96× faster | 2.98 ms ±2%, 2.44× faster | 3.61 ms ±2%, 2.04× faster |
+| through a socket | `dumps(buffer_callback=), loads(buffers=)` | 2.84 ms ±3%, 3.05× faster | 2.87 ms ±5%, 2.53× faster | 2.85 ms ±2%, 2.57× faster |
 
 ## Sources
 

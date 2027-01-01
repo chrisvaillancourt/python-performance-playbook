@@ -25,22 +25,22 @@ Each of the first three saves between @@smallest saving per item, in ns@@ and @@
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 25 of 36 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 0 of 36 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| empty dict | `dict()` | 40.4 ns ±7%, baseline | 42.3 ns ±15%, baseline | 43.3 ns ±4%, baseline |
-| empty dict | `{}` | 29.7 ns ±26%, 1.36× faster | 30.1 ns ±22%, within noise | 27.7 ns ±12%, 1.56× faster |
-| square of an integer | `x**2` | 28.3 µs ±26%, baseline | 23.9 µs ±23%, baseline | 29.5 µs ±16%, baseline |
-| square of an integer | `x * x` | 17.9 µs ±11%, 1.58× faster | 16.5 µs ±23%, within noise | 23 µs ±24%, within noise |
-| square of a float | `x**2` | 45.1 µs ±25%, baseline | 45.2 µs ±30%, baseline | 42.6 µs ±1%, baseline |
-| square of a float | `x * x` | 17.4 µs ±18%, 2.59× faster | 14.8 µs ±20%, 3.05× faster | 20.8 µs ±22%, 2.05× faster |
-| compare with None | `x == None` | 20.6 µs ±8%, baseline | 19.4 µs ±24%, baseline | 23.4 µs ±8%, baseline |
-| compare with None | `x is None` | 13.8 µs ±13%, 1.50× faster | 9.8 µs ±16%, 1.98× faster | 18.1 µs ±21%, within noise |
-| index and item | `range(len(xs))` | 23.2 µs ±24%, baseline | 14.4 µs ±4%, baseline | 27.9 µs ±10%, baseline |
-| index and item | `enumerate(xs)` | 24.1 µs ±3%, within noise | 20.5 µs ±17%, 1.43× slower | 31.2 µs ±17%, within noise |
-| index, and the item twice | `range(len(xs))` | 32.3 µs ±6%, baseline | 21.8 µs ±26%, baseline | 41.1 µs ±7%, baseline |
-| index, and the item twice | `enumerate(xs)` | 31.5 µs ±19%, within noise | 22.6 µs ±17%, within noise | 37.6 µs ±3%, within noise |
+| empty dict | `dict()` | 38.3 ns ±2%, baseline | 39 ns ±2%, baseline | 42 ns ±2%, baseline |
+| empty dict | `{}` | 25.7 ns ±7%, 1.49× faster | 26.1 ns ±3%, 1.50× faster | 25.4 ns ±2%, 1.65× faster |
+| square of an integer | `x**2` | 24 µs ±2%, baseline | 20.2 µs ±2%, baseline | 28.1 µs ±1%, baseline |
+| square of an integer | `x * x` | 17.1 µs ±2%, 1.40× faster | 14 µs ±3%, 1.44× faster | 19.9 µs ±2%, 1.41× faster |
+| square of a float | `x**2` | 39 µs ±1%, baseline | 32.9 µs ±2%, baseline | 41.7 µs ±3%, baseline |
+| square of a float | `x * x` | 15.9 µs ±8%, 2.45× faster | 13 µs ±1%, 2.54× faster | 18.5 µs ±1%, 2.25× faster |
+| compare with None | `x == None` | 19.1 µs ±2%, baseline | 16.6 µs ±1%, baseline | 22.2 µs ±2%, baseline |
+| compare with None | `x is None` | 12.9 µs ±1%, 1.48× faster | 9.23 µs ±1%, 1.80× faster | 15.6 µs ±2%, 1.42× faster |
+| index and item | `range(len(xs))` | 20.7 µs ±1%, baseline | 13.8 µs ±3%, baseline | 25.9 µs ±2%, baseline |
+| index and item | `enumerate(xs)` | 23.3 µs ±2%, 1.13× slower | 18.6 µs ±2%, 1.35× slower | 28.5 µs ±2%, 1.10× slower |
+| index, and the item twice | `range(len(xs))` | 30.2 µs ±2%, baseline | 19 µs ±4%, baseline | 39.3 µs ±2%, baseline |
+| index, and the item twice | `enumerate(xs)` | 29.4 µs ±6%, within noise | 20.1 µs ±2%, 1.06× slower | 37.1 µs ±1%, 1.06× faster |
 
 The empty dict is one call. The other cases handle 1,000 items in each run.
 

@@ -25,24 +25,24 @@ deviation = math.dist(times, [mean] * count) / math.sqrt(count - 1)
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 14 of 42 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 2 of 42 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| mean of 1,000 | `statistics.mean` | 283 µs ±2%, baseline | 289 µs ±5%, baseline | 306 µs ±9%, baseline |
-| mean of 1,000 | `statistics.fmean` | 7.77 µs ±1%, 36.42× faster | 7.99 µs ±12%, 36.22× faster | 7.58 µs ±2%, 40.44× faster |
-| mean of 1,000 | `sum(xs) / len(xs)` | 3.97 µs ±1%, 71.23× faster | 3.99 µs ±5%, 72.51× faster | 5.03 µs ±20%, 60.93× faster |
-| mean of 10 | `statistics.mean` | 9.26 µs ±1%, baseline | 8.96 µs ±6%, baseline | 10.3 µs ±10%, baseline |
-| mean of 10 | `statistics.fmean` | 321 ns ±1%, 28.87× faster | 299 ns ±3%, 29.95× faster | 356 ns ±16%, 28.96× faster |
-| mean of 10 | `sum(xs) / len(xs)` | 260 ns ±1%, 35.60× faster | 255 ns ±14%, 35.20× faster | 323 ns ±26%, 31.93× faster |
-| standard deviation of 1,000 | `statistics.stdev` | 395 µs ±2%, baseline | 439 µs ±2%, baseline | 474 µs ±19%, baseline |
-| standard deviation of 1,000 | `a comprehension and math.fsum` | 70.9 µs ±1%, 5.57× faster | 65.6 µs ±14%, 6.68× faster | 76.9 µs ±4%, 6.16× faster |
-| standard deviation of 1,000 | `math.dist(xs, [mean] * n) / sqrt(n - 1)` | 13.9 µs ±1%, 28.50× faster | 13.8 µs ±2%, 31.88× faster | 15.8 µs ±14%, 30.06× faster |
-| standard deviation of 10 | `statistics.stdev` | 22 µs ±6%, baseline | 20.7 µs ±9%, baseline | 25.6 µs ±17%, baseline |
-| standard deviation of 10 | `a comprehension and math.fsum` | 1.09 µs ±21%, 20.25× faster | 889 ns ±1%, 23.25× faster | 1.17 µs ±21%, 21.79× faster |
-| standard deviation of 10 | `math.dist(xs, [mean] * n) / sqrt(n - 1)` | 618 ns ±14%, 35.60× faster | 556 ns ±3%, 37.15× faster | 732 ns ±21%, 34.93× faster |
-| p50, p95 and p99 of 1,000 | `statistics.quantiles(xs, n=100)` | 62.3 µs ±7%, baseline | 59.1 µs ±5%, baseline | 71.3 µs ±20%, baseline |
-| p50, p95 and p99 of 1,000 | `sort once, compute three` | 51.8 µs ±6%, 1.20× faster | 52.3 µs ±5%, 1.13× faster | 54.2 µs ±4%, 1.31× faster |
+| mean of 1,000 | `statistics.mean` | 302 µs ±24%, baseline | 280 µs ±3%, baseline | 282 µs ±1%, baseline |
+| mean of 1,000 | `statistics.fmean` | 7.57 µs ±2%, 39.85× faster | 7.47 µs ±2%, 37.45× faster | 7.11 µs ±1%, 39.59× faster |
+| mean of 1,000 | `sum(xs) / len(xs)` | 3.88 µs ±2%, 77.65× faster | 3.82 µs ±9%, 73.17× faster | 4.27 µs ±4%, 66.01× faster |
+| mean of 10 | `statistics.mean` | 9.11 µs ±4%, baseline | 8.58 µs ±3%, baseline | 9.77 µs ±3%, baseline |
+| mean of 10 | `statistics.fmean` | 320 ns ±3%, 28.48× faster | 292 ns ±3%, 29.37× faster | 317 ns ±2%, 30.84× faster |
+| mean of 10 | `sum(xs) / len(xs)` | 256 ns ±2%, 35.59× faster | 239 ns ±7%, 35.95× faster | 267 ns ±2%, 36.56× faster |
+| standard deviation of 1,000 | `statistics.stdev` | 389 µs ±3%, baseline | 417 µs ±2%, baseline | 416 µs ±2%, baseline |
+| standard deviation of 1,000 | `a comprehension and math.fsum` | 69.7 µs ±2%, 5.59× faster | 61.6 µs ±2%, 6.77× faster | 73.7 µs ±2%, 5.65× faster |
+| standard deviation of 1,000 | `math.dist(xs, [mean] * n) / sqrt(n - 1)` | 13.3 µs ±2%, 29.32× faster | 13.2 µs ±2%, 31.50× faster | 14.6 µs ±1%, 28.48× faster |
+| standard deviation of 10 | `statistics.stdev` | 20.6 µs ±2%, baseline | 19.4 µs ±2%, baseline | 22.6 µs ±2%, baseline |
+| standard deviation of 10 | `a comprehension and math.fsum` | 938 ns ±2%, 21.97× faster | 873 ns ±2%, 22.24× faster | 1.02 µs ±12%, 22.09× faster |
+| standard deviation of 10 | `math.dist(xs, [mean] * n) / sqrt(n - 1)` | 557 ns ±2%, 37.01× faster | 532 ns ±3%, 36.49× faster | 589 ns ±2%, 38.41× faster |
+| p50, p95 and p99 of 1,000 | `statistics.quantiles(xs, n=100)` | 59.3 µs ±2%, baseline | 55.3 µs ±2%, baseline | 63.3 µs ±2%, baseline |
+| p50, p95 and p99 of 1,000 | `sort once, compute three` | 48.8 µs ±2%, 1.22× faster | 48.4 µs ±2%, 1.14× faster | 52.3 µs ±2%, 1.21× faster |
 
 The variants give the same results up to nine decimals. To get the same percentiles as `statistics.quantiles`, the benchmark also interpolates between two values.
 

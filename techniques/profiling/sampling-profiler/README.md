@@ -29,18 +29,18 @@ python -m profiling.sampling dump -a 12345                   # where is it right
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 8 of 24 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 7 of 24 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| a CPU for the profiler | `no profiler` | 132 ms ±1%, baseline | 122 ms ±8%, baseline | 141 ms ±2%, baseline |
-| a CPU for the profiler | `profiling.sampling, 1 kHz` | 137 ms ±3%, within noise | 130 ms ±12%, within noise | 153 ms ±8%, within noise |
-| a CPU for the profiler | `profiling.sampling, 10 kHz` | 139 ms ±7%, within noise | 149 ms ±20%, within noise | 186 ms ±22%, 1.31× slower |
-| a CPU for the profiler | `profiling.tracing` | 331 ms ±3%, 2.51× slower | 346 ms ±13%, 2.84× slower | 368 ms ±1%, 2.61× slower |
-| one CPU for both | `no profiler` | 132 ms ±1%, baseline | 136 ms ±21%, baseline | 146 ms ±1%, baseline |
-| one CPU for both | `profiling.sampling, 1 kHz` | 145 ms ±1%, 1.10× slower | 165 ms ±26%, within noise | 176 ms ±18%, within noise |
-| one CPU for both | `profiling.sampling, 10 kHz` | 275 ms ±8%, 2.08× slower | 254 ms ±14%, 1.87× slower | 314 ms ±9%, 2.15× slower |
-| one CPU for both | `profiling.tracing` | 332 ms ±3%, 2.51× slower | 324 ms ±2%, 2.39× slower | 374 ms ±2%, 2.56× slower |
+| a CPU for the profiler | `no profiler` | 130 ms ±2%, baseline | 118 ms ±2%, baseline | 148 ms ±1%, baseline |
+| a CPU for the profiler | `profiling.sampling, 1 kHz` | 129 ms ±2%, within noise | 119 ms ±2%, within noise | 154 ms ±8%, within noise |
+| a CPU for the profiler | `profiling.sampling, 10 kHz` | 129 ms ±2%, within noise | 121 ms ±3%, within noise | 163 ms ±18%, within noise |
+| a CPU for the profiler | `profiling.tracing` | 319 ms ±2%, 2.46× slower | 322 ms ±3%, 2.72× slower | 369 ms ±5%, 2.50× slower |
+| one CPU for both | `no profiler` | 129 ms ±4%, baseline | 120 ms ±5%, baseline | 152 ms ±11%, baseline |
+| one CPU for both | `profiling.sampling, 1 kHz` | 142 ms ±6%, within noise | 130 ms ±2%, 1.08× slower | 167 ms ±12%, within noise |
+| one CPU for both | `profiling.sampling, 10 kHz` | 266 ms ±1%, 2.07× slower | 257 ms ±12%, 2.14× slower | 314 ms ±12%, 2.06× slower |
+| one CPU for both | `profiling.tracing` | 322 ms ±1%, 2.50× slower | 343 ms ±12%, 2.86× slower | 384 ms ±12%, 2.52× slower |
 
 The program times itself, so the time that a profiler needs to start and to write its report is left out. [shares.py](shares.py) compares what the two profilers say about it.
 

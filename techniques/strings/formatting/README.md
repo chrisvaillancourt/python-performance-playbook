@@ -27,22 +27,22 @@ line = f"{name}: {count} {ratio:.2f}"  # {count:d} if a float must not slip thro
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 15 of 36 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 13 of 36 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| text and numbers | `"%s: %d %.2f" % (...)` | 235 µs ±2%, baseline | 230 µs ±4%, baseline | 254 µs ±9%, baseline |
-| text and numbers | `"{}: {} {:.2f}".format(...)` | 257 µs ±3%, 1.09× slower | 264 µs ±16%, within noise | 292 µs ±14%, within noise |
-| text and numbers | `f"{name}: {n} {x:.2f}"` | 259 µs ±19%, within noise | 242 µs ±17%, within noise | 259 µs ±15%, within noise |
-| text and numbers | `f"{name}: {n:d} {x:.2f}"` | 306 µs ±21%, 1.30× slower | 277 µs ±17%, within noise | 287 µs ±1%, 1.13× slower |
-| two strings | `a + b` | 29.9 µs ±18%, baseline | 25.5 µs ±16%, baseline | 31.9 µs ±6%, baseline |
-| two strings | `f"{a}{b}"` | 33.5 µs ±2%, within noise | 29.4 µs ±1%, within noise | 35.9 µs ±2%, 1.12× slower |
-| three strings | `a + "/" + b` | 51.4 µs ±1%, baseline | 42.5 µs ±8%, baseline | 51 µs ±2%, baseline |
-| three strings | `f"{a}/{b}"` | 37.5 µs ±7%, 1.37× faster | 35.1 µs ±18%, within noise | 39.8 µs ±2%, 1.28× faster |
-| five strings | `"/" + a + "/" + b + ".txt"` | 95.7 µs ±20%, baseline | 80 µs ±15%, baseline | 87.7 µs ±2%, baseline |
-| five strings | `"/%s/%s.txt" % (...)` | 57.4 µs ±8%, 1.67× faster | 54.3 µs ±20%, 1.47× faster | 59.3 µs ±2%, 1.48× faster |
-| five strings | `"".join((...))` | 61.8 µs ±10%, 1.55× faster | 53.5 µs ±5%, 1.50× faster | 64.9 µs ±1%, 1.35× faster |
-| five strings | `f"/{a}/{b}.txt"` | 48.6 µs ±9%, 1.97× faster | 40.9 µs ±4%, 1.96× faster | 53.3 µs ±23%, 1.65× faster |
+| text and numbers | `"%s: %d %.2f" % (...)` | 235 µs ±1%, baseline | 228 µs ±2%, baseline | 245 µs ±0%, baseline |
+| text and numbers | `"{}: {} {:.2f}".format(...)` | 254 µs ±1%, 1.08× slower | 255 µs ±10%, within noise | 272 µs ±1%, 1.11× slower |
+| text and numbers | `f"{name}: {n} {x:.2f}"` | 238 µs ±1%, within noise | 231 µs ±7%, within noise | 252 µs ±1%, 1.03× slower |
+| text and numbers | `f"{name}: {n:d} {x:.2f}"` | 284 µs ±15%, 1.21× slower | 281 µs ±16%, 1.23× slower | 288 µs ±0%, 1.18× slower |
+| two strings | `a + b` | 29.2 µs ±11%, baseline | 32.7 µs ±27%, baseline | 31.3 µs ±1%, baseline |
+| two strings | `f"{a}{b}"` | 33.7 µs ±2%, 1.15× slower | 29.7 µs ±3%, within noise | 36.5 µs ±1%, 1.17× slower |
+| three strings | `a + "/" + b` | 51.6 µs ±2%, baseline | 45.9 µs ±18%, baseline | 51.9 µs ±1%, baseline |
+| three strings | `f"{a}/{b}"` | 37.2 µs ±6%, 1.39× faster | 34.4 µs ±18%, within noise | 42.7 µs ±17%, 1.21× faster |
+| five strings | `"/" + a + "/" + b + ".txt"` | 86.7 µs ±2%, baseline | 79.3 µs ±13%, baseline | 91.8 µs ±13%, baseline |
+| five strings | `"/%s/%s.txt" % (...)` | 56 µs ±1%, 1.55× faster | 54.2 µs ±22%, 1.46× faster | 60.1 µs ±6%, 1.53× faster |
+| five strings | `"".join((...))` | 67.5 µs ±27%, within noise | 63.1 µs ±29%, within noise | 65.2 µs ±1%, 1.41× faster |
+| five strings | `f"/{a}/{b}.txt"` | 45.8 µs ±1%, 1.89× faster | 40.5 µs ±4%, 1.96× faster | 48.1 µs ±1%, 1.91× faster |
 
 Each run formats 1,000 strings.
 

@@ -25,16 +25,16 @@ If many small commits are unavoidable, use a [write-ahead log](../sqlite-wal/REA
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 12 of 18 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 0 of 18 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| 500 rows | `execute() and commit() for each row` | 301 ms ±9%, baseline | 278 ms ±9%, baseline | 265 ms ±6%, baseline |
-| 500 rows | `execute() for each row, one commit` | 2.38 ms ±10%, 126.77× faster | 2.25 ms ±12%, 123.21× faster | 2.23 ms ±12%, 118.82× faster |
-| 500 rows | `executemany(), one commit` | 2.29 ms ±15%, 131.61× faster | 1.98 ms ±13%, 140.47× faster | 1.93 ms ±11%, 137.28× faster |
-| 500 rows | `the same with autocommit=True` | 271 ms ±8%, within noise | 260 ms ±7%, within noise | 281 ms ±10%, within noise |
-| 50,000 rows | `execute() for each row, one commit` | 45.5 ms ±19%, baseline | 41.4 ms ±16%, baseline | 39.7 ms ±15%, baseline |
-| 50,000 rows | `executemany(), one commit` | 26.5 ms ±11%, 1.72× faster | 23.4 ms ±12%, 1.77× faster | 22.5 ms ±12%, 1.76× faster |
+| 500 rows | `execute() and commit() for each row` | 263 ms ±4%, baseline | 241 ms ±8%, baseline | 235 ms ±7%, baseline |
+| 500 rows | `execute() for each row, one commit` | 1.87 ms ±4%, 140.26× faster | 1.8 ms ±7%, 133.53× faster | 1.83 ms ±9%, 128.04× faster |
+| 500 rows | `executemany(), one commit` | 1.78 ms ±5%, 147.65× faster | 1.64 ms ±7%, 147.33× faster | 1.65 ms ±7%, 141.95× faster |
+| 500 rows | `the same with autocommit=True` | 253 ms ±4%, within noise | 225 ms ±5%, within noise | 247 ms ±6%, within noise |
+| 50,000 rows | `execute() for each row, one commit` | 32.4 ms ±5%, baseline | 33.3 ms ±1%, baseline | 31.4 ms ±4%, baseline |
+| 50,000 rows | `executemany(), one commit` | 19.7 ms ±3%, 1.64× faster | 20.4 ms ±1%, 1.63× faster | 18.3 ms ±3%, 1.72× faster |
 
 Each run creates a new database file. The time of a commit depends on the disk, so the ratio on your machine will differ.
 
