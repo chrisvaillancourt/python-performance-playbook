@@ -59,7 +59,7 @@ class Document:
 
     @property
     def text(self) -> str:
-        return " ".join(self.raw_text.split())
+        return clean(self.raw_text)
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Document) and all(
@@ -146,6 +146,14 @@ def receive(link):
 ALONE = Team()
 
 
+class Postings(dict):
+    """For each term the numbers of the documents that contain it, with its frequency there."""
+
+    def __missing__(self, term: str) -> dict[int, int]:
+        table = self[term] = {}
+        return table
+
+
 class Index:
     """The documents of one process by number, and what is known about their terms.
 
@@ -156,10 +164,10 @@ class Index:
     def __init__(self, query_terms: set[str] | None = None) -> None:
         self.query_terms = query_terms
         self.documents: list[Document] = []
+        self.text_terms: list[list[str | None]] = []  # with None for the stop words
         self.lengths: list[int] = []
-        self.document_counts: dict[str, int] = {}  # the number of documents with each term
         self.year_counts: dict[str, dict[str | None, int]] = {}  # None counts the stop words
-        self.postings: dict[str, dict[int, int]] = {}  # term -> document -> frequency
+        self.postings = Postings()
         self.term_scores: dict[str, dict[int, float]] = {}  # the same with the part of the score
         self.highest_scores: dict[str, float] = {}  # of each term in any document
         self.bits: dict[str, int] = {}  # the documents of each term as the bits of a number
@@ -177,19 +185,14 @@ class Index:
         for term in extract_terms(document.title):
             frequencies[term] = frequencies.get(term, 0) + TITLE_WEIGHT
             length += TITLE_WEIGHT
-        count_into(self.document_counts, frequencies)
         year = str(document.date.year) if document.date else "no date"
         count_into(self.year_counts.setdefault(year, {}), terms)
         self.documents.append(document)
+        self.text_terms.append(terms)
         self.lengths.append(length)
-        postings = self.postings
-        searchable = frequencies if self.query_terms is None else self.query_terms
-        for term, frequency in frequencies.items():
-            if term in searchable:
-                if term in postings:
-                    postings[term][number] = frequency
-                else:
-                    postings[term] = {number: frequency}
+        tables = map(self.postings.__getitem__, frequencies)
+        for table, frequency in zip(tables, frequencies.values()):
+            table[number] = frequency
 
     def finish(self, team: Team) -> None:
         """Calculate what each term adds to the scores, after the last document."""
@@ -202,7 +205,7 @@ class Index:
         # A set can have another order in each process.
         terms = sorted(self.postings if self.query_terms is None else self.query_terms)
         found = [len(self.documents), sum(self.lengths)]
-        found += [self.document_counts.get(term, 0) for term in terms]
+        found += [len(self.postings.get(term, ())) for term in terms]
         self.size, length, *counts = team.share(found, lambda parts: list(map(sum, zip(*parts))))
         self.average_length = length / self.size if self.size else 0.0
         average = self.average_length or 1.0
@@ -271,11 +274,14 @@ class ChunkTerms(dict):
         self.word_terms: dict[str, str | None] = {}  # the keys are ASCII words in lower case
 
     def __missing__(self, chunk: str) -> str | tuple[str | None, ...] | None:
-        word = chunk.strip(PUNCTUATION).lower()
+        # Composing each chunk is the same as composing the text, as no character composes with
+        # whitespace, but has to be done only once for each different chunk.
+        composed = chunk if chunk.isascii() else normalize("NFC", chunk)
+        word = composed.strip(PUNCTUATION).lower()
         if word in self.word_terms:
             term = self.word_terms[word]
         else:
-            words = find_words(chunk)
+            words = find_words(composed)
             if len(words) == 1:
                 term = to_term(words[0])
                 if word.isascii():
@@ -307,14 +313,11 @@ def extract_terms(text: str) -> list[str]:
     return [term for term in look_up_terms(text.split()) if term is not None]
 
 
-def compose(value: object) -> str:
-    """Return a text field in composed form, or "" if it isn't text."""
-    return normalize("NFC", value) if isinstance(value, str) else ""
-
-
 def clean(value: object) -> str:
     """Return a text field in composed form and on one line, or "" if it isn't text."""
-    return " ".join(compose(value).split())
+    if not isinstance(value, str):
+        return ""
+    return " ".join((value if value.isascii() else normalize("NFC", value)).split())
 
 
 def parse_date(value: object) -> date | None:
@@ -325,12 +328,13 @@ def parse_date(value: object) -> date | None:
 
 
 def parse_document(record: dict) -> Document | None:
+    text = record.get("text")
     document = Document(
         clean(record.get("id")),
         clean(record.get("title")),
         clean(record.get("author")),
         parse_date(record.get("date")),
-        compose(record.get("text")),
+        text if isinstance(text, str) else "",
     )
     return document if document.id and document.raw_text.strip() else None
 
@@ -472,6 +476,7 @@ def search(
     has none of the terms so far can only get what is left.
     """
     start, stop, passing = find_numbers(index, query)
+    passes_all = passing is None and start == 0 and stop == len(index.documents)
     parts = [index.term_scores[term] for term in query.terms if term in index.term_scores]
     highest = [index.highest_scores[term] for term in query.terms if term in index.term_scores]
     left = sum(highest)
@@ -479,6 +484,8 @@ def search(
     scores: dict[int, float] = {}
     for most, added in sorted(zip(highest, parts), key=lambda pair: -pair[0]):
         left -= most
+        if not scores and limit is not None and len(added) >= limit and passes_all:
+            lowest = sorted(added.values())[-limit]  # other terms can only add to these scores
         # Scores that differ by less than this margin can be equal after rounding.
         needed = lowest - left - 2e-6
         if most < needed:
@@ -510,32 +517,51 @@ def find_best_window(places: list[int], terms: list[str], length: int) -> int:
 
     `places` and `terms` belong to the wanted words, `length` is the number of all words.
     """
-    best_start, best_quality = 0, (0, 0)
+    best_start = most_different = most_matching = 0
+    first = last = 0  # the range of the places in the window
     for place in places:
         start = max(0, min(place - LEAD_WORDS, length - EXCERPT_WORDS))
-        found = terms[bisect_left(places, start) : bisect_left(places, start + EXCERPT_WORDS)]
-        quality = (len(set(found)), len(found))
-        if quality > best_quality:
-            best_start, best_quality = start, quality
+        while places[first] < start:
+            first += 1
+        while last < len(places) and places[last] < start + EXCERPT_WORDS:
+            last += 1
+        matching = last - first
+        if matching < most_different:
+            continue
+        different = len(set(terms[first:last]))
+        if different > most_different or (
+            different == most_different and matching > most_matching
+        ):
+            best_start, most_different, most_matching = start, different, matching
     return best_start
 
 
-def make_excerpt(text: str, wanted: set[str]) -> str:
-    """Return the best part of the text on one line, with the wanted words in square brackets."""
+def make_excerpt(text: str, wanted: set[str], terms: list[str | None] | None = None) -> str:
+    """Return the best part of the text on one line, with the wanted words in square brackets.
+
+    `terms` is the result of `look_up_terms`, if the caller has it already.
+    """
     # Each piece holds one word and the punctuation around it.
-    pieces, separator = text.split(), " "
-    terms = list(map(CHUNK_TERMS.__getitem__, pieces))
-    if CHUNK_TERMS.has_irregular(pieces):
-        text = " ".join(pieces)
-        starts = [word.start() for word in word_pattern().finditer(text)]
-        if not starts:
+    separator = " "
+    if terms is None or CHUNK_TERMS.irregular:
+        pieces = text.split()
+        terms = look_up_terms(pieces)
+        if not terms:
             return "(no words)"
-        pieces = [text[i:j] for i, j in zip(starts, [*starts[1:], len(text)])]
-        separator = ""
-        terms = list(map(CHUNK_TERMS.__getitem__, pieces))
+        if CHUNK_TERMS.has_irregular(pieces):
+            text = clean(text)
+            starts = [word.start() for word in word_pattern().finditer(text)]
+            pieces = [text[i:j] for i, j in zip(starts, [*starts[1:], len(text)])]
+            separator = ""
+    else:
+        pieces = None
     places = list(compress(range(len(terms)), map(wanted.__contains__, terms)))
     start = find_best_window(places, [terms[place] for place in places], len(terms))
+    if pieces is None:
+        pieces = text.split(None, start + EXCERPT_WORDS)
     shown = pieces[start : start + EXCERPT_WORDS]
+    if not text.isascii():
+        shown = [normalize("NFC", piece) for piece in shown]
     stop = start + len(shown)
     last_word = find_words(shown[-1])[0]
     shown[-1] = shown[-1].partition(last_word)[0] + last_word
@@ -548,11 +574,13 @@ def make_excerpt(text: str, wanted: set[str]) -> str:
     return ("… " if start > 0 else "") + separator.join(shown) + (" …" if stop < len(terms) else "")
 
 
-def describe_result(document: Document, score: float, wanted: set[str]) -> str:
+def describe_result(
+    document: Document, score: float, wanted: set[str], terms: list[str | None]
+) -> str:
     """Return the lines of the report for one result, without its rank."""
     title, author = document.title or "(untitled)", document.author or "(unknown)"
     day = document.date.isoformat() if document.date else "no date"
-    excerpt = make_excerpt(document.raw_text, wanted)
+    excerpt = make_excerpt(document.raw_text, wanted, terms)
     return f"{score:.4f} {document.id} | {title} | {author} | {day}\n     {excerpt}"
 
 
@@ -576,12 +604,13 @@ def answer(index: Index, queries: list[Query], team: Team) -> list[str]:
         found.append((count_matches(index, query), [rank(*match) for match in matches]))
         own_results.append({match[0].id: match for match in matches})
     chosen = team.share(found, choose_best)
+    terms_by_id = {doc.id: terms for doc, terms in zip(index.documents, index.text_terms)}
     descriptions = {}
     for place, (query, own, (_, keys)) in enumerate(zip(queries, own_results, chosen)):
         wanted = set(query.terms)
         for _, _, id in keys:
             if id in own:
-                descriptions[place, id] = describe_result(*own[id], wanted)
+                descriptions[place, id] = describe_result(*own[id], wanted, terms_by_id[id])
     all_descriptions = {}
     for part in team.collect(descriptions):
         all_descriptions |= part
@@ -655,9 +684,10 @@ def describe_collection(index: Index, left_out: dict[str, int], team: Team) -> l
     count_into(authors, [document.author for document in index.documents if document.author])
     all_terms = ""  # a name that no year has
     limits = dict.fromkeys(years, TERMS_PER_YEAR) | {all_terms: TABLE_ROWS}
-    highest = add_highest_counts(years | {all_terms: index.document_counts}, limits, team)
+    document_counts = {term: len(table) for term, table in index.postings.items()}
+    highest = add_highest_counts(years | {all_terms: document_counts}, limits, team)
     sizes = {year: sum(counts.values()) for year, counts in years.items()}
-    parts = team.collect((left_out, sizes, authors, list(index.document_counts)))
+    parts = team.collect((left_out, sizes, authors, list(document_counts)))
     if team.number > 0:
         return []
     left_out, sizes, authors = (add_counts([part[i] for part in parts]) for i in range(3))
