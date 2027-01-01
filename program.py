@@ -361,18 +361,15 @@ scan_json = make_scanner(ScannerOptions)
 
 def parse_line(line: str) -> dict[str, Any]:
     """Return the object on a line, or an empty one if the line holds no object."""
+    line = line.strip(" \t\r\n")
+    # Errors are slow, because the scanner imports json for them. Most broken lines are cut off.
+    if not (line.startswith("{") and line.endswith("}")):
+        return {}
     try:
         record, end = scan_json(line, 0)
-        if end == len(line):
-            return record if isinstance(record, dict) else {}
-    except (StopIteration, ValueError):
-        pass
-    # White space around the object, or an error.
-    try:
-        record = json.loads(line)
-    except json.JSONDecodeError:
+    except (StopIteration, json.JSONDecodeError):
         return {}
-    return record if isinstance(record, dict) else {}
+    return record if end == len(line) else {}
 
 
 def read_records(path: Path | str, start: int = 0, stop: int | None = None) -> Iterator[dict]:

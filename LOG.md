@@ -12,3 +12,4 @@ Times are medians of `python program.py data/` in ms, without the 9 ms that `uv 
 - PYTHON_PYMALLOC_HUGEPAGES=1: 184 -> 183, noise. PYTHONMALLOC=malloc: 184 -> 196. Free-threaded 3.15t with the same processes: 184 -> 202. Not kept.
 - Shorter paths for frequency 1, for endings (by last letter) and for missing dates: 179 -> 178. Kept.
 - Added up scores in a list with one entry per document instead of a dictionary: 178 -> 193. Not kept.
+- Recognized cut-off lines by their ends, because the scanner imports json and re (6 ms) to report an error: 178 -> 172. Kept.
