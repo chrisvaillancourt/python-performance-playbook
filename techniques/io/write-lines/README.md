@@ -1,6 +1,6 @@
 # Write a file in few calls
 
-Each call to `file.write` or `print` costs time, even though the file has a buffer. Joining the lines and writing once was 2.24× faster than calling `write` for each of 20,000 lines. `writelines` with a generator was no faster than the loop. `print(line, file=file)` was 1.64× slower than `write`, and `flush=True` made it 7.44× slower, because every line then goes to the operating system by itself.
+Each call to `file.write` or `print` costs time, even though the file has a buffer. Joining the lines and writing once was 2.24× faster than calling `write` for each of 20,000 lines. `writelines` with a generator was no faster than the loop. Compared with `write`, `print(line, file=file)` was 1.64× slower. With `flush=True` it was 7.44× slower, because every line then goes to the operating system by itself.
 
 ```python
 with open(path, "w") as file:

@@ -13,7 +13,7 @@ cells = [
     "Call `json.loads` or `json.dumps` with options in a loop",
     "[One `JSONDecoder` or `JSONEncoder`](README.md)",
     "1.99× and 1.51×. Each call with an option creates a new one",
-    "",
+    "The input is `bytes`: a decoder takes only `str`",
 ]
 
 [[rows]]

@@ -1,7 +1,12 @@
-"""Pick one of six or thirty results by name, 1,000 times."""
+"""Pick one of six or thirty results by name, 1,000 times.
+
+Mixed names come from fifty lists in turn. The processor learns the order of a list that comes again
+and again, and then guesses the right branch of a long chain.
+"""
 
 import random
 from collections.abc import Callable
+from itertools import cycle
 from typing import Any
 
 
@@ -83,49 +88,54 @@ def write_chain(names: list[str], parameters: str, result: str) -> Callable[...,
     return namespace["pick"]
 
 
-def run(pick: Callable[[str], int], names: list[str]) -> Callable[[], int]:
+def run(pick: Callable[[str], int], lists: list[list[str]]) -> Callable[[], int]:
+    turns = cycle(lists)
+
     def repeat() -> int:
         total = 0
-        for name in names:
+        for name in next(turns):
             total += pick(name)
         return total
 
     return repeat
 
 
-def run_on_line(pick: Callable[[str], int], names: list[str]) -> Callable[[], int]:
+def run_on_line(pick: Callable[[str], int], lists: list[list[str]]) -> Callable[[], int]:
     """Cut the names out of a text. So they are new strings, and their hash isn't known yet."""
-    line = " ".join(names)
+    turns = cycle([" ".join(names) for names in lists])
 
     def repeat() -> int:
         total = 0
-        for name in line.split():
+        for name in next(turns).split():
             total += pick(name)
         return total
 
     return repeat
 
 
-def run_with_value(pick: Callable[[str, int], int], names: list[str]) -> Callable[[], int]:
+def run_with_value(pick: Callable[[str, int], int], lists: list[list[str]]) -> Callable[[], int]:
+    turns = cycle(lists)
+
     def repeat() -> int:
         total = 0
-        for name in names:
+        for name in next(turns):
             total += pick(name, 7)
         return total
 
     return repeat
 
 
-MIXED = random.Random(1).choices(SIX, k=1000)
-MIXED_THIRTY = random.Random(1).choices(list(THIRTY), k=1000)
+random_source = random.Random(1)
+MIXED = [random_source.choices(SIX, k=1000) for _ in range(50)]
+MIXED_THIRTY = [random_source.choices(list(THIRTY), k=1000) for _ in range(50)]
 CASES = {
     "six names, always the first": {
-        "if / elif": run(with_if, ["create"] * 1000),
-        "TABLE[name]": run(with_dict, ["create"] * 1000),
+        "if / elif": run(with_if, [["create"] * 1000]),
+        "TABLE[name]": run(with_dict, [["create"] * 1000]),
     },
     "six names, always the last": {
-        "if / elif": run(with_if, ["watch"] * 1000),
-        "TABLE[name]": run(with_dict, ["watch"] * 1000),
+        "if / elif": run(with_if, [["watch"] * 1000]),
+        "TABLE[name]": run(with_dict, [["watch"] * 1000]),
     },
     "six names, mixed": {
         "if / elif": run(with_if, MIXED),

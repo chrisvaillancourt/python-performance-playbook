@@ -13,5 +13,5 @@ cells = [
     "Want to know what that would save",
     "[`-X lazy_imports=all`](README.md)",
     "1.17× for `python -m asyncio --help`",
-    "As a permanent setting for code you didn't test",
+    "You would leave it on for code that you didn't test with it",
 ]

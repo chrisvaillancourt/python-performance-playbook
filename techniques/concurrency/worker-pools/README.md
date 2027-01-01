@@ -1,8 +1,8 @@
 # Pick a pool by build and by task size
 
-On the default build, use `ProcessPoolExecutor` or `InterpreterPoolExecutor` for CPU work. With four workers and 16 tasks of about 5 ms, both were about 2× faster than a loop. This run was noisy, and an earlier one reached more than 3×. On the free-threaded build use `ThreadPoolExecutor`. It was about as fast: 49.4 ms, against 43.6 ms with interpreters and 41.7 ms with processes on the default build.
+On the default build, use `ProcessPoolExecutor` or `InterpreterPoolExecutor` for CPU work. With four workers and 16 tasks of about 5 ms, both were 2.1 to 3.6× faster than a loop, depending on how busy the shared machine was. On the free-threaded build use `ThreadPoolExecutor`. It was about as fast, 2.3 to 3.7× faster than a loop there.
 
-The size of a task decides whether a pool pays off. At 20 µs, handing out each task separately made processes 6.66× slower than the loop and interpreters 3.53×. In groups of 62, the same tasks ran more than 2× faster than the loop with both. Even at 0.25 ms groups were better: with single tasks, interpreters were 1.62× faster than the loop and processes showed no clear gain. In groups of ten, both were more than 2× faster.
+The size of a task decides whether a pool pays off. At 20 µs, handing out each task separately made processes 6.1 to 6.7× slower than the loop and interpreters 3.1 to 3.5×. In groups of 62, the same tasks ran 2.2 to 2.6× faster than the loop with both. Even at 0.25 ms groups were better: with single tasks, interpreters were 1.6 to 2.4× faster than the loop, and processes at most 1.55×. In groups of ten, both were 2.1 to 3× faster.
 
 ```python
 def score_all(rows):
@@ -59,7 +59,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | 16 tasks of about 5 ms | `InterpreterPoolExecutor` | 43.6 ms ±7%, 2.07× faster | 28.2 ms ±18%, 3.15× faster | 47.8 ms ±10%, 2.36× faster |
 | 16 tasks of about 5 ms | `ProcessPoolExecutor` | 41.7 ms ±10%, 2.16× faster | 32.2 ms ±15%, 2.76× faster | 44.4 ms ±16%, 2.54× faster |
 
-The pools exist before the timing starts. Starting one costs more, so keep a pool and reuse it.
+The pools exist before the timing starts. Starting one costs more, so keep a pool and reuse it. The ranges in the text include a run of 30 December, in which no timing varied by more than 10%. The pools did better there.
 
 ## Sources
 

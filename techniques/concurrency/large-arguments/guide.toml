@@ -13,5 +13,5 @@ cells = [
     "Send megabytes of data to a worker",
     "[A `memoryview` to an interpreter](README.md), or a segment of `SharedMemory` that you use again to a process",
     "Handing over 16 MiB took 13.6 ms pickled, 6.64 ms in a new segment, 1.5 ms in a used one and 0.07 ms as a `memoryview`",
-    "The worker can read it itself",
+    "The worker can read it itself. `json.loads` and methods such as `split` need `bytes`: pass those to the interpreter",
 ]

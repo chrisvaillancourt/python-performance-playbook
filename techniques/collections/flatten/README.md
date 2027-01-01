@@ -8,7 +8,9 @@ seen = {*xs for xs in lists}  # set
 merged = {**d for d in dicts}  # dict, later values win
 ```
 
-Before 3.15, `out.extend(xs)` in a loop is the best choice. It was 1.42× faster than the nested comprehension for lists of 3 and 5.86× for lists of 100, but 1.33× slower for lists with a single item. The usual recommendation, `list(chain.from_iterable(lists))`, gained next to nothing for lists of 3 and 1.57× for the long ones. On the free-threaded build it was always slower than the nested comprehension.
+Without the new syntax, `out.extend(xs)` in a loop is the best choice. On 3.15 it was 1.42× faster than the nested comprehension for lists of 3 and 5.86× for lists of 100, but 1.33× slower for lists with a single item. On 3.14, where the nested comprehension takes longer, it won there too: @@older_python.py on 3.14: extend, lists of 1, of 3, of 100@@ (see [older_python.py](older_python.py)).
+
+The usual recommendation, `list(chain.from_iterable(lists))`, gained next to nothing for lists of 3 and 1.57× for the long ones. On the free-threaded build it was always slower than the nested comprehension.
 
 ## Use it when
 

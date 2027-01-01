@@ -49,7 +49,10 @@ CASES = {
         **make_variants(1000),
         "convert the list, compute, convert back": round_trip,
     },
-    "100,000 numbers": make_variants(100_000),
+    "100,000 numbers": {
+        **make_variants(100_000),
+        "both steps with out=buffer": compute_into(np.arange(100_000) * 0.5),
+    },
     "5,000,000 numbers": {
         **make_variants(5_000_000),
         "both steps with out=buffer": compute_into(np.arange(5_000_000) * 0.5),

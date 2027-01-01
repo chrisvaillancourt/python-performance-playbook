@@ -1,5 +1,6 @@
 """Check statements in the notes that are about behavior, not speed."""
 
+import asyncio
 import copy
 import datetime
 import decimal
@@ -272,12 +273,38 @@ def test_only_one_thread_sees_the_error_of_a_shared_iterator(
     assert len(handled) == 400  # The 50 rows of the unfinished batch are lost.
 
 
-def test_map_passes_the_error_of_its_source_to_the_caller() -> None:
-    results = []
+def test_map_raises_the_error_of_its_source_before_it_returns_finished_results() -> None:
+    handled, results = [], []
     with ThreadPoolExecutor(4) as pool, pytest.raises(OSError, match="connection lost"):
-        for result in pool.map(len, batched(failing_source(), 200, strict=False), buffersize=8):
+        batches = batched(failing_source(), 200, strict=False)
+        for result in pool.map(handled.append, batches, buffersize=8):
             results.append(result)
-    assert sum(results) <= 400
+    assert len(handled) == 2
+    assert results == []
+
+
+@pytest.mark.skipif(sys.version_info < (3, 14), reason="eager_start is new in 3.14")
+def test_uvloop_ignores_the_eager_task_factory() -> None:
+    uvloop = pytest.importorskip("uvloop")
+
+    async def order_of_events(**options: Any) -> list[str]:
+        events = []
+
+        async def job() -> None:
+            events.append("task")
+
+        task = asyncio.create_task(job(), **options)
+        events.append("next line")
+        await task
+        return events
+
+    async def with_factory() -> list[str]:
+        asyncio.get_running_loop().set_task_factory(asyncio.eager_task_factory)
+        return await order_of_events()
+
+    assert asyncio.run(with_factory()) == ["task", "next line"]
+    assert uvloop.run(with_factory()) == ["next line", "task"]
+    assert uvloop.run(order_of_events(eager_start=True)) == ["task", "next line"]
 
 
 POOL_WITHOUT_GUARD = """

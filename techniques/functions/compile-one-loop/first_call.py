@@ -29,13 +29,14 @@ def main() -> None:
 
     functions = bench.with_numba()
     start = time.perf_counter()
-    functions["largest_drop"](bench.NUMPY_PRICES)
+    functions["largest_drop"](bench.NUMPY_PRICES[0])
     print(f"first call of largest_drop: {time.perf_counter() - start:.2f} s")
     start = time.perf_counter()
-    bench.edit_distance_numba(bench.A, bench.B)
+    a, b = bench.PAIRS[0]
+    bench.edit_distance_numba(a, b)
     print(f"first call of edit_distance: {time.perf_counter() - start:.2f} s")
 
-    address, length = bench.PRICE_ARRAY.buffer_info()
+    address, length = bench.PRICE_ARRAYS[0].buffer_info()
     for flags in ("-O2", "-O3", "-O3 -march=native", "-O3 -march=native -ffast-math"):
         with tempfile.TemporaryDirectory() as folder:
             library = str(Path(folder) / "kernels.so")
@@ -47,7 +48,7 @@ def main() -> None:
         c.largest_drop.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
         c.edit_distance.argtypes = [ctypes.c_wchar_p, ctypes.c_size_t] * 2
         drop = best(lambda c=c: c.largest_drop(address, length))
-        distance = best(lambda c=c: c.edit_distance(bench.A, len(bench.A), bench.B, len(bench.B)))
+        distance = best(lambda c=c: c.edit_distance(a, len(a), b, len(b)))
         print(f"{flags}: largest_drop {drop:.1f} µs, edit_distance {distance:.1f} µs")
 
 

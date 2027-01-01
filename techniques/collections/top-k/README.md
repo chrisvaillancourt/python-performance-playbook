@@ -1,8 +1,8 @@
-# Use `heapq.nlargest` for a few out of thousands, and sort otherwise
+# Use `heapq.nlargest` for a few out of hundreds or more, and sort otherwise
 
-`heapq.nlargest(10, numbers)` was 8.30× faster than sorting all 10,000 numbers, and 3.95× faster for records with a `key`. The gain shrinks with the size: it was 2.74× for 10 of 1,000 numbers, and for 10 of 100 `nlargest` was 2.49× slower.
+`heapq.nlargest(10, numbers)` was @@default: largest 10 of 10,000 / heapq.nlargest(k, xs)@@ than sorting all 10,000 numbers, and @@default: largest 10 of 10,000 orders / heapq.nlargest(k, orders, key=...)@@ for records with a `key`. The gain shrinks with the size: for 10 of 1,000 numbers `nlargest` was @@default: largest 10 of 1,000 / heapq.nlargest(k, xs)@@, for 10 of 300 @@default: largest 10 of 300 / heapq.nlargest(k, xs)@@, and for 10 of 100 the two were about level (@@default: largest 10 of 100 / heapq.nlargest(k, xs)@@).
 
-It also shrinks with the share. For the largest 1,000 of 10,000 the two were close, and for the largest 5,000 `nlargest` was 2.5 to 2.8× slower. So use `sorted()` if you have only hundreds of items, or want more than about a tenth of them.
+It also shrinks with the share. For the largest 1,000 of 10,000 the two were close, and for the largest 5,000 `nlargest` was @@default: largest 5,000 of 10,000 / heapq.nlargest(k, xs)@@. So use `sorted()` if you have about a hundred items or fewer, or want more than about a tenth of them.
 
 ```python
 import heapq
@@ -14,7 +14,7 @@ heapq.heappush_max(heap, priority)  # 3.14 and later: a heap with the largest on
 priority = heapq.heappop_max(heap)
 ```
 
-Python 3.14 added max-heap functions. They replace the trick of pushing negated numbers and were 1.12× faster. They also work for values that can't be negated, such as strings and tuples.
+Python 3.14 added max-heap functions. They replace the trick of pushing negated numbers and were @@default: push and pop 2,000, largest first / heappush_max(heap, x)@@. They also work for values that can't be negated, such as strings and tuples.
 
 ## Use it when
 
@@ -47,7 +47,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | push and pop 2,000, largest first | `heappush(heap, -x)` | 353 µs ±1%, baseline | 328 µs ±1%, baseline | 409 µs ±2%, baseline |
 | push and pop 2,000, largest first | `heappush_max(heap, x)` | 315 µs ±2%, 1.12× faster | 288 µs ±2%, 1.14× faster | 369 µs ±1%, 1.11× faster |
 
-The numbers are in random order.
+The numbers are in random order. Each run handles 10,000 of them, cut into different lists of the size that the case names: 100 lists of 100, 33 of 300 or 10 of 1,000.
 
 ## Sources
 

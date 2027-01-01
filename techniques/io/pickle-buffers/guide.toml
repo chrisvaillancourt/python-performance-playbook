@@ -12,6 +12,6 @@ order = 180
 cells = [
     "Pickle large buffers",
     "[`pickle.dump` and `pickle.load`](README.md) on the file, or on the `makefile()` of a socket",
-    "1.2 to 1.8× through a file, 3 to 4× through a socket",
+    "1.2 to 1.8× through a file, 3 to 4× through a socket (FT 2 to 2.6×)",
     "`multiprocessing` does the pickling",
 ]

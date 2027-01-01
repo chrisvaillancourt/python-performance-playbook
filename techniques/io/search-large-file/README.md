@@ -8,7 +8,7 @@ If you look for several texts, call `find` for each. For ten words, that was 2.1
 - **They start with characters that each line has few of**, such as the capital letters of `ERROR` in a log: there was no clear difference.
 - **They start with common letters**: the expression took 1.9 s, and ten times `find` 429 ms.
 
-With the package `google-re2`, one expression for all texts was the fastest way in each of these three cases. It took 104 to 254 ms. Use it if you often search for several texts.
+With the package `google-re2`, one expression for all texts was the fastest way in each of these three cases. It took 104 to 254 ms. Use it if you often search for several texts. It has no wheel for the free-threaded build.
 
 ```python
 pattern = re.compile(b"|".join([re.escape(text) for text in texts]))

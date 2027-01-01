@@ -13,5 +13,5 @@ cells = [
     "Call `dataclasses.asdict` for many records",
     "[Write out the dict](README.md)",
     "9×, and 6× with nested records",
-    "You convert a few",
+    "You convert a few. Lists and dicts inside the record are shared, not copied, unless you copy them",
 ]

@@ -9,7 +9,8 @@ Comparing enum members with `is` costs no more than comparing two strings. Three
 ```python
 if status is Status.PAID:
     ...  # good
-status = BY_VALUE[text]  # instead of Status(text), in a hot loop. See below
+BY_VALUE = {status.value: status for status in Status}  # once
+status = BY_VALUE[text]  # instead of Status(text), in a hot loop
 READ_WRITE = Access.READ | Access.WRITE  # once, not for every test
 ```
 

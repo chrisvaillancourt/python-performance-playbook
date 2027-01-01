@@ -1,10 +1,10 @@
 # Search and extend sorted lists with `bisect`
 
-In a sorted list of 10,000 numbers, `bisect_left` found positions about 1,000× faster than a Python loop. `list.index` was about 3× faster than the loop, but it still reads up to the match.
+In a sorted list of 10,000 numbers, `bisect_left` found positions @@default: find 1,000 positions / bisect_left(numbers, value)@@ than a Python loop. `list.index` was @@default: find 1,000 positions / numbers.index(value)@@ than the loop, but it still reads up to the match.
 
-To keep a list sorted while adding to it, `insort` was about 30× faster than sorting after every `append`. If you can add everything first, sort once: almost 50× faster.
+To keep a list sorted while adding to it, `insort` was @@default: add 100 numbers / insort()@@ than sorting after every `append`. If you can add everything first, sort once: @@default: add 100 numbers / extend(), then sort() once@@.
 
-`insort` finds the place quickly, but the insertion moves everything after it. `SortedList` from the package `sortedcontainers` keeps many short lists instead. Adding and removing was about 1.4× faster with 10,000 items, and about 150× faster with a million. But a search takes three to four times as long as with `bisect_left`.
+`insort` finds the place quickly, but the insertion moves everything after it. `SortedList` from the package `sortedcontainers` keeps many short lists instead. Adding and removing was @@default: add 100, then remove them, 10,000 items / SortedList.add(), remove()@@ with 10,000 items, and @@default: add 100, then remove them, 1,000,000 items / SortedList.add(), remove()@@ with a million. But a search takes @@default: find 1,000 positions / SortedList.bisect_left(value), time divided by that of bisect_left(numbers, value)@@ times as long as with `bisect_left`.
 
 ```python
 from bisect import bisect_left, insort
@@ -12,7 +12,7 @@ from bisect import bisect_left, insort
 position = bisect_left(times, start)  # first index with times[index] >= start
 insort(events, event, key=lambda e: e.time)
 
-events = SortedList(events, key=lambda e: e.time)  # for tens of thousands of items
+events = SortedList(events, key=lambda e: e.time)  # from sortedcontainers, for long lists
 events.add(event)
 ```
 
@@ -44,6 +44,8 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | add 100, then remove them, 10,000 items | `SortedList.add(), remove()` | 116 µs ±21%, 1.43× faster | 83.8 µs ±2%, 1.99× faster | 136 µs ±1%, 2.41× faster |
 | add 100, then remove them, 1,000,000 items | `insort(), del numbers[i]` | 27.1 ms ±5%, baseline | 27.5 ms ±7%, baseline | 35.5 ms ±11%, baseline |
 | add 100, then remove them, 1,000,000 items | `SortedList.add(), remove()` | 174 µs ±2%, 156.04× faster | 133 µs ±5%, 206.94× faster | 227 µs ±11%, 156.20× faster |
+
+The numbers to find and to add are different ones in each round, in random order.
 
 ## Sources
 

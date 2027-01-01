@@ -13,5 +13,5 @@ cells = [
     "Read CSV with `DictReader`",
     "[`csv.reader` and a column index](README.md)",
     "2.5 to 3× with 4 columns, 1.87× with 20",
-    "Rows vary in length. Skip the blank lines yourself",
+    "Rows vary in length, or the file can be empty. Skip the blank lines yourself",
 ]

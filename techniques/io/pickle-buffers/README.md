@@ -1,6 +1,6 @@
 # Pickle large buffers straight to the file
 
-`pickle.dumps` copies a large buffer into its output, and `pickle.loads` copies it out again. Give pickle the file instead. `pickle.dump(record, file)` writes the buffer straight to it, and `pickle.load(file)` reads it straight into the new object. With 16 MiB that was 1.2 to 1.8× faster than `dumps`, `write`, `read` and `loads`. Through a socket with `makefile()` it was 3 to 4× faster.
+`pickle.dumps` copies a large buffer into its output, and `pickle.loads` copies it out again. Give pickle the file instead. `pickle.dump(record, file)` writes the buffer straight to it, and `pickle.load(file)` reads it straight into the new object. With 16 MiB that was 1.2 to 1.8× faster than `dumps`, `write`, `read` and `loads`. Through a socket with `makefile()` it was 3 to 4× faster on the default build, and 2 to 2.6× on the free-threaded one.
 
 ```python
 with open(path, "wb") as file:
@@ -27,7 +27,7 @@ data = pickle.dumps(
 record = pickle.loads(data, buffers=[received])
 ```
 
-`record["data"]` is then the object you passed in `buffers`. Receive into a `bytearray`. With `bytes`, NumPy arrays come back read-only, and a `PickleBuffer` has no length and no index.
+Receive into a `bytearray`. Then `record["data"]` is that `bytearray`, or a read-only `memoryview` of it if the sender's `tile` was read-only, such as `bytes`. If you receive into `bytes`, NumPy arrays come back read-only. Within one program, pass `buffers[0].raw()` and not the `PickleBuffer`, which has no length and no index.
 
 NumPy arrays need no `PickleBuffer`, only `buffer_callback=`. A slice with gaps, such as `array[:, ::2]`, is still copied into the pickle.
 

@@ -14,7 +14,7 @@ packed = compressor.compress(message, zstd.ZstdCompressor.FLUSH_FRAME)
 message = zstd.decompress(packed, zstd_dict=dictionary)
 ```
 
-**Reading** is slow with the standard library: `zstd.decompress` took 20 µs for each message, because it needs a new decompressor every time. The package [zstandard](https://pypi.org/project/zstandard/) reads the same data and keeps its decompressor, which was 50 to 63× faster. Use it if you read many small messages. It differs in two points: data that was compressed as a stream needs `max_output_size=`, and of several frames in one `bytes` it returns only the first, without an error.
+**Reading** is slow with the standard library: `zstd.decompress` took 20 µs for each message, because it needs a new decompressor every time. The package [zstandard](https://pypi.org/project/zstandard/) reads the same data and keeps its decompressor, which was 50 to 63× faster. Without a dictionary it was 12 to 15×. Use it if you read many small messages. It differs in two points: data that was compressed as a stream needs `max_output_size=`, and of several frames in one `bytes` it returns only the first, without an error.
 
 ```python
 same_dictionary = zstandard.ZstdCompressionDict(Path("events.dict").read_bytes())

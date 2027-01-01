@@ -1,31 +1,35 @@
-# Use `translate` to delete or swap characters in ASCII text, and `.replace()` otherwise
+# Use `translate` to delete many characters from ASCII text, and `.replace()` otherwise
 
-`str.translate` is fast only for ASCII text in which each character becomes at most one other. There, deleting five vowels was 2.58× faster than with five `.replace()` calls. In a French text it was 2.67× slower.
+`str.translate` is fast only for ASCII text in which each character is deleted or becomes one other ASCII character. There, deleting all 32 punctuation characters was @@default: delete all punctuation / text.translate(table)@@ than with 32 `.replace()` calls, and deleting five vowels @@default: delete five vowels / text.translate(table)@@. But a single curly quote is enough to take a text out of ASCII. Then `translate` was @@default: delete all punctuation, not ASCII / text.translate(table)@@, even for all the punctuation.
 
-Escaping doesn't fit, because `&` becomes `&amp;`. From the first such character on, `translate` takes its slow path. One `&` near the start of 1,500 characters made it 4.25× slower than `html.escape`, which is a chain of five `.replace()` calls.
+For a few rare characters that each become one other, `.replace()` is the better choice in any text. Turning tabs and line breaks into spaces was @@default: tabs and line breaks to spaces / text.translate(table)@@ with `translate` than with three `.replace()` calls.
+
+Escaping doesn't fit `translate`, because `&` becomes `&amp;`. From the first such character on, it takes its slow path. With about four of them in 1,500 characters, it was @@default: escape, few matches / text.translate(table)@@ than `html.escape`, which is a chain of five `.replace()` calls.
+
+The package `markupsafe`, which Jinja uses, isn't faster than `html.escape`. It was @@default: escape, few matches / markupsafe.escape(text)@@ for the same texts, and @@default: escape, 30 characters / markupsafe.escape(text)@@ for 30 characters.
 
 ```python
 page = f'<a title="{html.escape(title)}">'  # also escapes quotes, which an attribute needs
 
-NO_VOWELS = str.maketrans("", "", "aeiou")  # once, at module level
-text = text.translate(NO_VOWELS)
+NO_PUNCTUATION = str.maketrans("", "", string.punctuation)  # once, at module level
+words = text.translate(NO_PUNCTUATION).split()
 
+line = line.replace("\r", " ").replace("\n", " ")
 field = field.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
 ```
 
 ## Use it when
 
-- `translate`: you delete or swap several characters, and the texts are ASCII.
+- `translate`: you delete many different characters, and the texts are ASCII. Make the table with three arguments, as above. With a dict such as `{"!": ""}`, `translate` takes its slow path.
 - `html.escape`: you put text into HTML. In a chain of your own it is easy to forget the quotes.
-- `markupsafe.escape`: you escape a lot of HTML. This package, which Jinja uses, was about 1.9× faster than `html.escape` with many matches and about 2.5× with none.
-- Chained `.replace()`: other escapes, and text in any language.
+- Chained `.replace()`: you have other escapes, text in any language, or only a few characters to replace.
 
 ## Don't use it when
 
 - One replacement produces text that a later `.replace()` would change. Replace the escape character first, such as the backslash above. With `translate` the order doesn't matter.
-- There are dozens of characters to map. Each `.replace()` is another pass over the text.
-- The text goes into a `<script>`, a style or the address of a link. Escaping HTML doesn't make it safe there.
-- `markupsafe`: you need a plain `str`. It returns `Markup`, which escapes everything you add to it.
+- `.replace()`: there are dozens of characters. Each call is another pass over the text.
+- `html.escape`: the text goes into a `<script>`, a style or the address of a link. Escaping HTML doesn't make it safe there.
+- `markupsafe`: you only want to be faster. It returns `Markup`, a string that escapes everything you add to it. That protection is the reason to use it.
 
 ## Results
 
@@ -50,6 +54,8 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | delete five vowels | `five .replace() calls` | 6.32 µs ±0%, 2.58× slower | 6.33 µs ±2%, 2.56× slower | 6.18 µs ±6%, 2.80× slower |
 | delete five vowels, French | `text.translate(table)` | 15.7 µs ±1%, baseline | 16.1 µs ±8%, baseline | 16.4 µs ±0%, baseline |
 | delete five vowels, French | `five .replace() calls` | 5.87 µs ±3%, 2.67× faster | 5.86 µs ±2%, 2.74× faster | 5.59 µs ±1%, 2.93× faster |
+
+Each run handles 100 different pieces of Python's documentation with 1,500 characters. With few matches, a piece has about 4 characters to escape, and with many about 76. The quotes were removed first, because `html.escape` and `markupsafe` write them in different ways.
 
 ## Sources
 

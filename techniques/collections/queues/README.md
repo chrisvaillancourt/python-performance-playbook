@@ -10,7 +10,7 @@ while queue:
     job = queue.popleft()
     queue.extend(job.children)
 
-for job in jobs:  # the same, but keeps all jobs
+for job in jobs:  # the same, but adds all jobs to the list
     jobs.extend(job.children)
 
 recent = deque(maxlen=100)  # keeps only the last 100 items

@@ -26,7 +26,7 @@ def geocode(address): ...
 ## Don't use it when
 
 - Arguments rarely repeat.
-- Threads share it on the free-threaded build, and a call takes less than a few microseconds. Every hit changes a counter that they share. With four threads and the ten-step loop, one cache for all was 3.4 to 3.9× slower than no cache, and one for each thread 3.33× faster. For that, write `rate = cache(load_rate)` in the function that the thread runs.
+- Threads share it on the free-threaded build, and a call takes less than a few microseconds. Every hit changes a counter that they share. With four threads and the ten-step loop, one cache for all was 3.4 to 3.9× slower than no cache, and one for each thread 3.33× faster. For that, write `rate = cache(load_rate)` in the function that the thread runs. In a thread pool that function runs once for each task, and would start with an empty cache every time. So create the cache in the pool's `initializer=` there, and keep it in a `threading.local()`.
 - Arguments aren't hashable. Converting a dict to a key on each call costs more than a cheap function. See [`frozendict`](../../collections/frozendict/README.md) for the least expensive key.
 - The result depends on the type. After `scale(2, 3)`, a cached `scale(2.0, 3)` returns `6`, not `6.0`, unless you use `lru_cache(typed=True)`.
 - The result is mutable and callers change it. They all share one object.

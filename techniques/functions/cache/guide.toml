@@ -13,7 +13,7 @@ cells = [
     "Compute the same result again",
     "[`functools.cache`](README.md) or `lru_cache`",
     "4.94× for a ten-step loop",
-    "The call takes under 100 ns, or arguments rarely repeat. `cache` never forgets: for arguments from users or data, use `lru_cache(maxsize=...)`",
+    "The call takes under 100 ns, or arguments rarely repeat. `cache` never forgets: for arguments from users or data, use `lru_cache(maxsize=...)`. Callers that change the result change it for everybody",
 ]
 
 [[rows]]
@@ -21,7 +21,7 @@ table = "Threads, processes and asyncio"
 order = 45
 cells = [
     "Call one cached function from many threads",
-    "[A cache for each thread](README.md)",
+    "[A cache for each thread](README.md). In a pool, make it in the `initializer=` and keep it in a `threading.local()`",
     "FT, for a ten-step loop: one cache for all was 3.4 to 3.9× slower than no cache, and one for each thread 3.33× faster",
     "The function takes more than a few microseconds",
 ]

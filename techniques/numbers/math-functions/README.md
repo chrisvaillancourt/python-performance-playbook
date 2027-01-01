@@ -22,7 +22,7 @@ remainder = pow(base, exponent, modulus)
 ## Don't use it when
 
 - You only square: `pow(a, 2, m)` was 1.2 to 1.5× slower than `a * a % m`.
-- The numbers are neither `int` nor `float`, such as `Decimal`. `sumprod` then falls back to a slower path.
+- You expect a gain for numbers that are neither `int` nor `float`. `sumprod` accepts them, but takes a slower path. For [`Decimal`](../decimal/README.md) it was only 1.18× faster than a loop.
 - You have many arrays of thousands of numbers. Use [NumPy](../numpy/README.md).
 
 ## Results

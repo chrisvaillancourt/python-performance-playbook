@@ -2,7 +2,7 @@
 
 F-strings are the best default, but not by as much as often claimed. For joining five strings an f-string was 1.89× faster than `+`, and for three 1.39×. For two strings it was 1.15× slower, so `a + b` is fine.
 
-For text with an integer and a rounded float it was level with `%` formatting. `str.format`, which has to parse the format on every call, was 1.08× slower.
+For text with an integer and a rounded float it was level with `%` formatting in the run below, and 1.10× slower in another. `str.format`, which has to parse the format on every call, was 1.08× slower in both.
 
 With `{n:d}` in place of `{n}` the f-string was 1.2 to 1.3× slower than `%`. An integer without a code takes a short cut that `:d` misses. Both give the same text for an `int`, but `:d` is also a check: it raises an error for `3.0`, and it writes `True` as `1`.
 
