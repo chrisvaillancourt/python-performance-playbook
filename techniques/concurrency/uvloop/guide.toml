@@ -12,7 +12,7 @@ order = 90
 cells = [
     "Run an `asyncio` server with many small messages",
     "[uvloop](README.md)",
-    "1.25× and 1.29× for an echo server, in CPU time",
+    "1.15× to 1.31× for an echo server, in CPU time",
     "Handlers do more than a few microseconds of work. The saving is about 1.4 µs for each message",
 ]
 
@@ -21,5 +21,5 @@ table = "Advice to drop"
 order = 130
 cells = [
     "uvloop makes `asyncio` 2 to 4 times faster",
-    "[1.25× to 1.58×](README.md) here, and hardly noticeable once the handlers do some work",
+    "[1.15× to 1.58×](README.md) here, and hardly noticeable once the handlers do some work",
 ]

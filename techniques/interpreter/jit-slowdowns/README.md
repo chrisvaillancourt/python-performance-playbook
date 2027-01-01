@@ -1,8 +1,8 @@
 # Why the JIT slows some programs down
 
-The JIT is made for small hot loops, and loses on a large amount of hot code. The same 6,000 calls took 2.19× as long with the JIT as without it when they were spread over 300 copies of one function, and 1.63× as long with 100 copies. With a single copy, the JIT was faster in two of three runs.
+The JIT is made for small hot loops, and loses on a large amount of hot code. The same 6,000 calls took 2.34× as long with the JIT as without it when they were spread over 300 copies of one function, and 1.51× as long with 100 copies. With a single copy, the JIT was 1.30× faster.
 
-A second loss is smaller and more specific. Reading `d[key]` was 1.23× slower with the JIT, and writing it 1.29× slower.
+A second loss is smaller and more specific. Reading `d[key]` was 1.23× slower with the JIT, and writing it 1.46× slower.
 
 **Much hot code.** The calls are the same in every row of the first case. Each place in the program always calls the same copy, with the same type, so this isn't about mixed types or bad specialization. What differs is the number of places in memory that hold the hot code. The interpreter runs every function with its own machine code, once for all of them. The JIT writes a new piece for every hot loop and function.
 
@@ -37,24 +37,24 @@ It counts whole pages, and the JIT puts some data behind each piece of code. [Re
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.10GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings. 3 of 20 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT |
 |---|---|---|---|
-| the same work in more functions | `1 hot function` | 1.57 ms ±13%, baseline | 1.44 ms ±27%, within noise |
-| the same work in more functions | `10 hot functions` | 1.76 ms ±29%, baseline | 1.92 ms ±18%, within noise |
-| the same work in more functions | `30 hot functions` | 1.51 ms ±2%, baseline | 1.86 ms ±21%, within noise |
-| the same work in more functions | `100 hot functions` | 1.53 ms ±2%, baseline | 2.49 ms ±21%, 1.63× slower |
-| the same work in more functions | `300 hot functions` | 1.55 ms ±5%, baseline | 3.38 ms ±20%, 2.19× slower |
-| 2,000 dict and list operations | `total += d[key]` | 35.9 µs ±6%, baseline | 44.2 µs ±10%, 1.23× slower |
-| 2,000 dict and list operations | `total += d.get(key)` | 50.1 µs ±11%, baseline | 33.9 µs ±3%, 1.48× faster |
-| 2,000 dict and list operations | `if key in d` | 39.5 µs ±10%, baseline | 25.5 µs ±24%, 1.55× faster |
-| 2,000 dict and list operations | `d[key] = value` | 26.5 µs ±6%, baseline | 34.2 µs ±4%, 1.29× slower |
-| 2,000 dict and list operations | `total += list[i]` | 35.9 µs ±15%, baseline | 19.3 µs ±3%, 1.86× faster |
+| the same work in more functions | `1 hot function` | 1.73 ms ±6%, baseline | 1.33 ms ±1%, 1.30× faster |
+| the same work in more functions | `10 hot functions` | 1.78 ms ±0%, baseline | 1.55 ms ±4%, 1.15× faster |
+| the same work in more functions | `30 hot functions` | 1.78 ms ±0%, baseline | 1.88 ms ±3%, 1.05× slower |
+| the same work in more functions | `100 hot functions` | 1.78 ms ±1%, baseline | 2.7 ms ±3%, 1.51× slower |
+| the same work in more functions | `300 hot functions` | 1.79 ms ±1%, baseline | 4.19 ms ±3%, 2.34× slower |
+| 2,000 dict and list operations | `total += d[key]` | 41.6 µs ±1%, baseline | 51.1 µs ±1%, 1.23× slower |
+| 2,000 dict and list operations | `total += d.get(key)` | 51.4 µs ±3%, baseline | 43.4 µs ±24%, within noise |
+| 2,000 dict and list operations | `if key in d` | 41.6 µs ±1%, baseline | 28 µs ±1%, 1.49× faster |
+| 2,000 dict and list operations | `d[key] = value` | 28.3 µs ±3%, baseline | 41.2 µs ±7%, 1.46× slower |
+| 2,000 dict and list operations | `total += list[i]` | 31.1 µs ±11%, baseline | 24.6 µs ±19%, within noise |
 
 Every column is compared with the default build, after a warm-up. The rows of the first case do the same 6,000 calls, from 300 places in the program. The checks mentioned above were single runs and aren't part of the benchmark.
 
-With the JIT, the first case varies a lot from run to run. Two other runs, one of them with an earlier version of this benchmark, gave 2.06× and 1.90× for 300 copies. For 100 copies they gave 1.30× and no clear difference, and for a single one the JIT was 1.40× and 1.51× faster. In those runs, reading `d[key]` was 1.33× slower, and once within noise.
+With the JIT, the first case varies from run to run. Three earlier runs, one of them with an older version of this benchmark, gave 1.90× to 2.19× for 300 copies. For 100 copies they gave 1.30×, 1.63× and no clear difference. For a single copy the JIT was 1.40× and 1.51× faster, and once the difference was within noise. In those runs, reading `d[key]` was 1.23× and 1.33× slower, and once within noise. Writing it was 1.29× slower.
 
 ## Sources
 

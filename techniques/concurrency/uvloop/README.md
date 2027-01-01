@@ -1,6 +1,6 @@
 # Consider uvloop for a server with many small messages
 
-uvloop replaces the event loop of `asyncio` with one written in Cython on top of libuv. On 3.15 it saved less than its reputation promises. An echo server with 200 connections needed 20% less CPU time with streams (55 ms in place of 68.9 ms for 10,000 messages) and 23% less with a `Protocol`. Starting 10,000 tasks that yield once was 1.42× faster, and 10,000 sleeping tasks 1.58×. The saving is about 1.4 µs for each message. Once a handler does 12 µs of work with some JSON, that is about 7%, and it was within noise here.
+uvloop replaces the event loop of `asyncio` with one written in Cython on top of libuv. On 3.15 it saved less than its reputation promises. An echo server with 200 connections needed about 15 to 20% less CPU time, with streams (55 ms in place of 68.9 ms for 10,000 messages) as well as with a `Protocol`. Starting 10,000 tasks that yield once was 1.42× faster, and 10,000 sleeping tasks 1.58×. The saving is about 1.4 µs for each message. Once a handler does 12 µs of work with some JSON, that is about 7%, and it was within noise here.
 
 ```python
 import uvloop
@@ -39,7 +39,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 
 The times are the CPU time of the server process, so they say how many messages one core can handle. A message has 100 bytes. Two other processes on other CPUs create the load ([clients.py](clients.py)), over the loopback interface of the same machine. A real network, larger messages and TLS aren't measured. uvloop 0.24.0 kept the GIL off on the free-threaded build.
 
-A shorter second run on a busier machine gave smaller gains: 1.29× for the tasks, 1.47× for the timers, 1.31× for the `Protocol` and 1.15× for streams, where the last two were within noise.
+Two other runs on busier machines gave smaller gains: 1.29× and 1.35× for the tasks, 1.47× and 1.45× for the timers, 1.31× and 1.17× for the `Protocol`, and 1.15× twice for streams. In both, the echo servers were within noise, and most timings vary by more than 10% in all three runs. So take the gains as rough.
 
 ## Sources
 

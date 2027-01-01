@@ -18,7 +18,7 @@ context.set_forkserver_preload(["__main__", "pandas"])  # before the first worke
 pool = ProcessPoolExecutor(mp_context=context)
 ```
 
-**Preloading** can help in one case only: the tasks need a module that the main script doesn't import right away. With a lazy import that all four tasks used, it brought the start from 149 ms to 112 ms on the free-threaded build. On the default build the gain, from 119 ms to 103 ms, was within noise. The helper process imports the main module by itself, so modules imported at its top are shared already, and preloading them again changed nothing. Preloading a module that no task uses made the start slower, 108 ms against 71.1 ms. Call `set_forkserver_preload` before the first worker starts, because it does nothing afterwards. Don't preload a module that starts threads when it is imported.
+**Preloading** can help in one case only: the tasks need a module that the main script doesn't import right away. With a lazy import that all four tasks used, it brought the start from 119 to 103 ms on the default build, and from 134 to 116 ms in another run. On the free-threaded build it was 149 to 112 ms and 173 to 163 ms. So the gain is small, and hard to tell from the noise. The helper process imports the main module by itself, so modules imported at its top are shared already, and preloading them again changed nothing. Preloading a module that no task uses made the start slower, 108 ms against 71.1 ms. Call `set_forkserver_preload` before the first worker starts, because it does nothing afterwards. Don't preload a module that starts threads when it is imported.
 
 **`spawn` and interpreters** import everything again in every worker, and in every new pool. A second pool took them as long as the first one.
 
@@ -63,7 +63,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | second pool, import at the top | `InterpreterPoolExecutor` | 109 ms ±13%, 15.17× slower | 181 ms ±7%, 23.13× slower |
 | second pool, import at the top | `ThreadPoolExecutor` | 568 µs ±14%, 12.61× faster | 635 µs ±12%, 12.31× faster |
 
-Each measurement runs [app.py](app.py) in a new process. It times its own pool of four workers, from creating it to the end of the `with` block, without the start of the program. [heavy.py](heavy.py) stands for the imports of a real program. It loads 165 modules in about 57 ms. A second run gave the same picture, with 106 ms for the default, 71.4 ms with a lazy import and 20.8 ms for the second pool. [who_works.py](who_works.py) counts how many workers get one of the four tasks: nearly always all four processes or interpreters, but often only one or two of the threads, because they start so fast.
+Each measurement runs [app.py](app.py) in a new process. It times its own pool of four workers, from creating it to the end of the `with` block, without the start of the program. [heavy.py](heavy.py) stands for the imports of a real program. It loads 165 modules in about 57 ms. Two other runs gave the same picture, with 106 and 118 ms for the default, 71.4 and 78.5 ms with a lazy import, and 20.8 and 23.1 ms for the second pool. About half of the timings vary by more than 10%. [who_works.py](who_works.py) counts how many workers get one of the four tasks: nearly always all four processes or interpreters, but often only one or two of the threads, because they start so fast.
 
 ## Sources
 

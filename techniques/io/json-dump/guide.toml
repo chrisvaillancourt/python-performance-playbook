@@ -12,7 +12,7 @@ order = 40
 cells = [
     "Call `json.loads` or `json.dumps` with options in a loop",
     "[One `JSONDecoder` or `JSONEncoder`](README.md)",
-    "1.90× and 1.58×. Each call with an option creates a new one",
+    "1.99× and 1.51×. Each call with an option creates a new one",
     "",
 ]
 
@@ -22,6 +22,6 @@ order = 50
 cells = [
     "Call `json.dump(data, file)`",
     "[`file.write(json.dumps(data))`](README.md)",
-    "5.46×",
+    "5.62×",
     "The text doesn't fit in memory",
 ]

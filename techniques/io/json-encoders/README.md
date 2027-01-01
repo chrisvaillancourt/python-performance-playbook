@@ -77,7 +77,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | write one record | `msgspec Encoder` | 219 ns ±13%, 6.69× faster | 249 ns ±1%, 6.39× faster |
 | write one record | `msgspec Encoder, from Struct` | 191 ns ±1%, 7.68× faster | 212 ns ±6%, 7.53× faster |
 
-json from Python 3.15.3, orjson 3.13.0 and msgspec 0.23.0. A record has six fields, one of them a short list, and takes about 110 bytes. All variants that write return `bytes`. A second run gave ratios within 12% of these.
+json from Python 3.15.3, orjson 3.13.0 and msgspec 0.23.0. A record has six fields, one of them a short list, and takes about 110 bytes. All variants that write return `bytes`. A second run gave ratios within 12% of these. A third one, on a busy machine, gave the same order, with 1.90× and 1.86× for reading many records and 6.94× and 5.21× for writing them.
 
 [Tests](../../../tests/test_claims.py) check the differences in the table above.
 

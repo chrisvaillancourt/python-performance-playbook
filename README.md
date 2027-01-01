@@ -29,7 +29,7 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Startup | [Lazy imports](techniques/startup/lazy-imports/README.md) | A command or service imports modules that many runs never use |
 | Startup | [Every import lazy](techniques/startup/lazy-imports-everywhere/README.md) | You want to know what lazy imports would save before you edit code |
 | Startup | [`-X importtime`](techniques/startup/find-slow-imports/README.md) | A program starts slowly |
-| Startup | [Interpreter options](techniques/startup/interpreter-options/README.md) | You are thinking of running with `-O`, `-S` or `-I` for speed |
+| Startup | [Compiled files and interpreter options](techniques/startup/interpreter-options/README.md) | You build a container image, or think of running with `-O`, `-S` or `-I` for speed |
 | Interpreter | [Default, JIT or free-threaded](techniques/interpreter/choose-a-build/README.md) | You choose how to run a CPU-bound program |
 | Interpreter | [The JIT on real programs](techniques/interpreter/jit-real-programs/README.md) | You think of running with `PYTHON_JIT=1` |
 | Interpreter | [Why the JIT slows some programs down](techniques/interpreter/jit-slowdowns/README.md) | The JIT didn't help, or made things worse |
@@ -100,7 +100,7 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Files and data | [SQLite inserts](techniques/io/sqlite-inserts/README.md) | You write many rows |
 | Files and data | [SQLite's write-ahead log](techniques/io/sqlite-wal/README.md) | You commit many small transactions |
 | Files and data | [CSV rows](techniques/io/csv-rows/README.md) | You read large CSV files |
-| Files and data | [Timestamps](techniques/io/timestamps/README.md) | You parse or write ISO 8601 dates |
+| Files and data | [Timestamps](techniques/io/timestamps/README.md) | You parse or write many dates |
 | Files and data | [Disabled logging](techniques/io/disabled-logging/README.md) | Debug messages sit in busy code |
 | Old advice | [Hoisted methods](techniques/old-advice/hoisted-methods/README.md) | You see `append = items.append` before a loop |
 | Old advice | [Local copies of globals](techniques/old-advice/local-copies/README.md) | You see `_len = len` at the top of a function |

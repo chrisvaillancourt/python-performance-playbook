@@ -12,7 +12,7 @@ order = 130
 cells = [
     "Need many small SQLite commits",
     "[`PRAGMA journal_mode=WAL`](README.md)",
-    "8× with one row in each. With `synchronous=NORMAL` 60×, but a power failure can undo the last commits",
+    "8× with one row in each. With `synchronous=NORMAL` 60 to 80×, but a power failure can undo the last commits",
     "The file is on a network drive",
 ]
 
