@@ -65,7 +65,7 @@ class Document:
 
     @property
     def text(self) -> str:
-        """The text on one line, which is needed only for the few documents with an excerpt."""
+        """The text on one line."""
         return " ".join(self.raw_text.split())
 
     def __eq__(self, other: object) -> bool:
@@ -308,7 +308,7 @@ def look_up_terms(chunks: list[str]) -> Sequence[str | None]:
 
 
 def drop_stop_words(terms: Sequence[str | None]) -> list[str]:
-    if "" in terms:
+    if not isinstance(terms, tuple):  # There can be empty terms, which have to stay.
         return [term for term in terms if term is not None]
     return list(filter(None, terms))
 
@@ -572,6 +572,7 @@ def make_excerpt(text: str, wanted: set[str], terms: Sequence[str | None] | None
     """Return the best part of the text on one line, with the wanted words in square brackets.
 
     The terms of all words, with None for stop words, can be given if they are already known.
+    The text may contain any whitespace. Only that in the excerpt is put into order.
     """
     simple = simplify(text)
     if terms is None:
@@ -606,7 +607,8 @@ def make_excerpt(text: str, wanted: set[str], terms: Sequence[str | None] | None
             pieces.append(f"[{word}]" if is_wanted else word)
             done = word_stop
         position += len(chunk)
-    return ("… " if start > 0 else "") + "".join(pieces) + (" …" if stop < len(terms) else "")
+    excerpt = " ".join("".join(pieces).split())
+    return ("… " if start > 0 else "") + excerpt + (" …" if stop < len(terms) else "")
 
 
 def describe_match(index: Index, number: int, wanted: set[str]) -> tuple[str, str]:
@@ -614,7 +616,7 @@ def describe_match(index: Index, number: int, wanted: set[str]) -> tuple[str, st
     document = index.documents[number]
     title, author = document.title or "(untitled)", document.author or "(unknown)"
     day = document.date.isoformat() if document.date else "no date"
-    excerpt = make_excerpt(document.text, wanted, index.text_terms[number])
+    excerpt = make_excerpt(document.raw_text, wanted, index.text_terms[number])
     return f"{document.id} | {title} | {author} | {day}", excerpt
 
 

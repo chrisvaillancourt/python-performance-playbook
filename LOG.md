@@ -6,3 +6,6 @@ Times are the median of 10-20 runs of the whole command including `uv run`; `pyt
 4. Excerpts from the split text, lower bound for the top 5 from the documents with several terms, prefilled postings: 182 -> 172 ms, kept.
 5. Text simplified with bytes.translate (lower case, punctuation to spaces) before splitting, so fewer different chunks; text on one line made only for excerpts; scores merged in place: 172 -> 178 ms at first, because excerpts became slower.
 6. Terms of the index reused for excerpts and only the window split: 178 -> 168 ms, kept together with 5. Compared with the original on 60 random odd inputs as well: same output.
+7. Options and environment (-S, -I -S, PYTHON_JIT=1, PYTHONMALLOC=mimalloc, PYTHON_PYMALLOC_HUGEPAGES=1): 174 -> 171-175 ms, within the noise, not kept (no RUN.txt).
+8. Sets of documents as integer bit masks and a ranked list for each term, so that only documents with several terms are scored one by one: 172 -> 175 ms, not kept.
+9. Excerpts cut from the raw text, with only their own whitespace put into order, and no search for empty terms in each text: 177 -> 168 ms, kept.
