@@ -5,3 +5,5 @@ Times are the median of 10 runs of the whole program, with `uv run`. The origina
 | Change | Why | Before | After | Kept |
 |---|---|---|---|---|
 | Rewrite: four forked processes parse and compute distances, and send columns with `marshal`; named tuples in place of dataclasses; warehouses tried from the nearest, stopping when no other can win; waiting orders indexed by product; no slow imports; GC off and `os._exit` at the end | The profile: simulation 1.0 s, parsing 0.3 s, report 0.08 s, imports 0.02 s | 1.467 | 0.465 | yes |
+| Integer microseconds in the simulation, arrival and delay computed only where they are read, interned product names, hours summed by slices found with `bisect` | `datetime` arithmetic and the report showed up in the profile | 0.465 | 0.414 | yes |
+| `PYTHON_JIT=1`, `PYTHON_PYMALLOC_HUGEPAGES=1`, `PYTHONMALLOC=mimalloc`, `-I -S` | Cheap to try | 0.465 | 0.448, 0.462, 0.455, 0.453 | not yet: within noise |
