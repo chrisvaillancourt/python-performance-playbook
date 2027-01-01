@@ -9,3 +9,5 @@ Times are the median of 10 runs of the whole program, `uv run` included. Origina
 - Decide from bounds of the distances by cells of half a degree, and compute exact distances only for close calls and for the shipments, which are now evaluated in three parts by three processes. 0.418 s -> 0.385 s. Kept.
 - Estimate the backlog with float seconds instead of dividing timedeltas: 0.385-0.397 s -> 0.398 s, no gain. Dropped.
 - Each process reads its own part of events.jsonl, CSV rows are picked with itemgetter, uneven shares in the evaluation. 0.376 s -> 0.368 s (taking turns on a now quieter machine). Kept.
+- Cheaper estimate of the backlog from the days and seconds of a timedelta, and one call less for each order. 0.370 s -> 0.368 s, within noise. Dropped.
+- Start evaluating the history in other processes while the simulation still runs. 0.371 s -> 0.362 s. Kept.

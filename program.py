@@ -38,7 +38,10 @@ CHANGE_KINDS = ("delivery", "return", "correction")
 ROWS_SHOWN = 10
 BLOCKS = 4  # as many as there are CPUs
 SMALLEST_BLOCK = 200_000  # bytes for which it is worth starting a process
-NOTES_FOR_PROCESSES = 10_000  # so much history that it is worth starting some for the report
+EVENTS_FOR_PROCESSES = 10_000  # so many that it is worth starting processes for the report
+# The parts of the events after which another process starts to evaluate them. The last part is
+# left to the main process, and the others are so large that they are finished at about that time.
+SHARES = (0, 0.5, 0.8, 0.92, 1)
 # The simulation first estimates distances for cells of half a degree by half a degree. No place is
 # farther than this from the center of its cell: half the diagonal is 39.4 km at the equator. The
 # rest is a margin for rounding.
@@ -188,9 +191,17 @@ class Simulation:
 
     @property
     def movements(self) -> list[StockChange | tuple[datetime, str, str, str, int]]:
-        """Those of shipments are plain tuples with the fields of a StockChange, for speed."""
+        return self.make_movements(self.history)
+
+    def make_movements(
+        self, history: list[Any]
+    ) -> list[StockChange | tuple[datetime, str, str, str, int]]:
+        """Return the movements in a part of the history.
+
+        Those of shipments are plain tuples with the fields of a StockChange, for speed.
+        """
         movements = []
-        for note in self.history:
+        for note in history:
             if type(note) is tuple:
                 order, warehouse, time, _ = note
                 warehouse_id = warehouse.id
@@ -574,15 +585,17 @@ def read_warehouses(folder: Path) -> dict[str, Warehouse]:
     return warehouses
 
 
-def review_shipments(simulation: Simulation, start: int, stop: int) -> tuple[Any, ...]:
-    """Evaluate the shipments in a part of the history.
+def review_history(simulation: Simulation, start: int, stop: int) -> tuple[Any, ...]:
+    """Evaluate the shipments and movements in a part of the history.
 
-    Return the minutes from the order to its arrival by warehouse, the number of late orders, and
-    those that are latest as sortable tuples, all in values that marshal can store.
+    Return the minutes from the order to its arrival by warehouse, the number of late orders,
+    those that are latest as sortable tuples, the units by warehouse and kind, and the units by
+    hour, all in values that marshal can store.
     """
     minutes: dict[str, list[float]] = {warehouse_id: [] for warehouse_id in simulation.warehouses}
     late = []
-    for shipment in simulation.make_shipments(simulation.history[start:stop]):
+    history = simulation.history[start:stop]
+    for shipment in simulation.make_shipments(history):
         order, warehouse_id, arrival, delay = shipment
         minutes[warehouse_id].append((arrival - order.time) / MINUTE)
         if delay > NO_TIME:
@@ -594,7 +607,8 @@ def review_shipments(simulation: Simulation, start: int, stop: int) -> tuple[Any
         (-(delay // MICROSECOND), order.id, order.customer, warehouse_id, delay // MINUTE)
         for order, warehouse_id, _, delay in late[:ROWS_SHOWN]
     ]
-    return minutes, len(late), latest
+    movements = simulation.make_movements(history)
+    return minutes, len(late), latest, dict(count_units(movements)), count_hours(movements)
 
 
 def describe_orders(
@@ -602,10 +616,10 @@ def describe_orders(
 ) -> list[str]:
     """Describe the orders, if possible from reviews that cover the whole history."""
     if reviews is None:
-        reviews = [review_shipments(simulation, 0, len(simulation.history))]
-    shipped = sum([len(values) for minutes, _, _ in reviews for values in minutes.values()])
-    late = sum([count for _, count, _ in reviews])
-    latest = sorted([row for _, _, rows in reviews for row in rows], key=itemgetter(0, 1))
+        reviews = [review_history(simulation, 0, len(simulation.history))]
+    shipped = sum([len(values) for minutes, *_ in reviews for values in minutes.values()])
+    late = sum([count for _, count, *_ in reviews])
+    latest = sorted([row for _, _, rows, *_ in reviews for row in rows], key=itemgetter(0, 1))
     waiting = sum([len(warehouse.waiting) for warehouse in simulation.warehouses.values()])
     return [
         f"Orders: {shipped} shipped, {late} of them late, "
@@ -635,62 +649,42 @@ def count_units(movements: list[StockChange]) -> dict[str, dict[str, int]]:
     return units
 
 
-def describe_movements(simulation: Simulation) -> tuple[dict[str, dict[str, int]], list[str]]:
-    movements = simulation.movements
-    return dict(count_units(movements)), describe_hours(movements)
-
-
 def describe_warehouses(
-    simulation: Simulation, reviews: list[tuple[Any, ...]], units: dict[str, dict[str, int]]
+    simulation: Simulation, reviews: list[tuple[Any, ...]]
 ) -> list[str]:
     lines = ["Warehouses"]
     for warehouse_id, warehouse in sorted(simulation.warehouses.items()):
-        moved_units = units.get(warehouse_id, {})
-        kinds = (*CHANGE_KINDS, "shipment")
-        moved = ", ".join([f"{kind} {moved_units.get(kind, 0):+}" for kind in kinds])
+        moved = []
+        for kind in (*CHANGE_KINDS, "shipment"):
+            units = sum([review[3].get(warehouse_id, {}).get(kind, 0) for review in reviews])
+            moved.append(f"{kind} {units:+}")
         minutes = [value for review in reviews for value in review[0][warehouse_id]]
         typical = f"{median(minutes):.0f} min" if minutes else "-"
         lines.append(f"  {warehouse_id}: {len(minutes)} orders, median {typical}")
-        lines.append(f"    {moved}, stock at the end {warehouse.stock.total()}")
+        lines.append(f"    {", ".join(moved)}, stock at the end {warehouse.stock.total()}")
     return lines
 
 
-def describe_hours(movements: list[StockChange]) -> list[str]:
-    """Describe the hours with the most units. The movements are in the order of their time."""
-    units: dict[datetime, int] = {}
+def count_hours(movements: list[StockChange]) -> dict[str, int]:
+    """Return the units that were moved in each hour, in either direction. The movements are in the order of their time."""
+    units: dict[str, int] = {}
     quantities = list(map(abs, map(itemgetter(4), movements)))
     start = 0
     while start < len(movements):
         hour = movements[start][0].replace(minute=0, second=0, microsecond=0)
         last = hour + timedelta(minutes=59, seconds=59, microseconds=999_999)
         end = bisect_right(movements, last, lo=start, key=itemgetter(0))
-        units[hour] = sum(quantities[start:end])
+        units[hour.isoformat(" ", "minutes")[:16]] = sum(quantities[start:end])
         start = end
+    return units
+
+
+def describe_hours(reviews: list[tuple[Any, ...]]) -> list[str]:
+    units: Counter[str] = Counter()
+    for *_, hours in reviews:
+        units.update(hours)
     busiest = sorted(units.items(), key=lambda item: (-item[1], item[0]))[:ROWS_SHOWN]
-    return ["Busiest hours", *(f"  {hour:%Y-%m-%d %H:%M}: {n} units" for hour, n in busiest)]
-
-
-def evaluate(simulation: Simulation) -> list[str]:
-    """Return the report without its first line. Its parts are computed at the same time."""
-    length = len(simulation.history)
-    if length > NOTES_FOR_PROCESSES and hasattr(os, "fork"):
-        # The copies are slower, because memory that they share with this process must be copied.
-        first, second = length * 42 // 100, length * 71 // 100
-        processes = [
-            start_process(describe_movements, simulation),
-            start_process(review_shipments, simulation, first, second),
-            start_process(review_shipments, simulation, second, length),
-        ]
-        own_review = review_shipments(simulation, 0, first)
-        (units, hours), *reviews = [marshal.loads(pipe.readall()) for _, pipe in processes]
-        reviews.append(own_review)
-        for process, _ in processes:
-            os.waitpid(process, 0)
-    else:
-        units, hours = describe_movements(simulation)
-        reviews = [review_shipments(simulation, 0, length)]
-    warehouses = describe_warehouses(simulation, reviews, units)
-    return [*describe_orders(simulation, reviews), *warehouses, *hours]
+    return ["Busiest hours", *[f"  {hour}: {n} units" for hour, n in busiest]]
 
 
 def main() -> None:
@@ -698,9 +692,26 @@ def main() -> None:
     folder = sys.argv[1]
     simulation = Simulation(read_warehouses(folder))
     events, malformed = read_events(f"{folder}/events.jsonl", simulation.warehouses)
-    for event in events:
-        simulation.handle(event)
-    report = [f"Events: {len(events)}, and {malformed} malformed", *evaluate(simulation)]
+    # While the simulation goes on, other processes already evaluate what has happened so far.
+    use_processes = len(events) > EVENTS_FOR_PROCESSES and hasattr(os, "fork")
+    shares = SHARES if use_processes else (0, 1)
+    processes = []
+    reviewed = 0
+    for begin, end in pairwise([round(len(events) * share) for share in shares]):
+        for event in events[begin:end]:
+            simulation.handle(event)
+        if end < len(events):
+            length = len(simulation.history)
+            processes.append(start_process(review_history, simulation, reviewed, length))
+            reviewed = length
+    reviews = [review_history(simulation, reviewed, len(simulation.history))]
+    for process, pipe in processes:
+        with pipe:
+            reviews.append(marshal.loads(pipe.readall()))
+        os.waitpid(process, 0)
+    report = [f"Events: {len(events)}, and {malformed} malformed"]
+    report += describe_orders(simulation, reviews)
+    report += describe_warehouses(simulation, reviews) + describe_hours(reviews)
     print("\n".join(report))
     sys.stdout.flush()
     os._exit(0)  # Skip freeing hundreds of thousands of objects one by one.
