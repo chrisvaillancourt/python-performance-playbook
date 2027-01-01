@@ -7,6 +7,7 @@ share of the documents, and the processes exchange the few numbers that concern 
 as a whole. Process 0 puts the results together.
 """
 
+import gc
 import marshal
 import os
 import sys
@@ -259,7 +260,11 @@ class TokenTerms(dict):
         self.irregular: set[tuple[str | None, ...]] = set()
 
     def __missing__(self, token: str) -> str | None | tuple[str | None, ...]:
-        word = strip_word(token)
+        word = token.strip(PUNCTUATION)
+        if word != token and word:
+            self[token] = term = self[word]
+            return term
+        word = strip_word(word)
         if word.isalnum() or all(map(str.isalnum, word.replace("’", "'").split("'"))):
             term = to_term(word)
         else:
@@ -651,6 +656,8 @@ def describe_terms(team: Team, index: Index) -> tuple[int, list[str]]:
 
 
 def main() -> None:
+    # The program makes many objects, no cycles worth collecting, and ends soon.
+    gc.disable()
     folder = sys.argv[1]
     team = Team(PROCESSES)
     index, left_out = build_index(f"{folder}/documents", team)
