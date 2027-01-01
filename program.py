@@ -32,7 +32,10 @@ STOPWORDS = frozenset(
 )
 # The first ending that fits is replaced, if at least MIN_STEM letters stay in front of it.
 ENDINGS = {"'s": "", "ies": "y", "ings": "", "ing": "", "ed": "", "ss": "ss", "s": ""}
-LAST_LETTERS = frozenset(ending[-1] for ending in ENDINGS)
+ENDINGS_BY_LETTER = {
+    letter: [(ending, new) for ending, new in ENDINGS.items() if ending[-1] == letter]
+    for letter in {ending[-1] for ending in ENDINGS}
+}
 MIN_STEM = 3
 
 K1, B = 1.2, 0.75
@@ -44,6 +47,7 @@ LEAD_WORDS = 4
 ROUNDING = 2e-6  # More than rounding to 6 decimals can change the difference of two scores.
 MAX_PROCESSES = 4
 BYTES_PER_PROCESS = 200_000  # With less to read than this, another process doesn't pay off.
+FIRST_SHARE = 0.95  # The share of process 0, compared with equal shares.
 COUNTS_SENT = 60  # So many of the highest counts are sent at first, see merge_highest.
 
 
@@ -205,6 +209,10 @@ class Index:
         _count_elements(self.year_counts[year], text_terms)
         self.numbers_by_author[document.author].append(number)
 
+    def count_documents(self) -> dict[str, int]:
+        """Return for each term how many documents of this process have it."""
+        return dict(zip(self.postings, map(len, self.postings.values())))
+
     def use_totals(self, count: int, length: int, document_counts: dict[str, int]) -> None:
         """Set what the scores need to know about the documents of all processes."""
         self.document_count = count
@@ -244,16 +252,21 @@ class Index:
 class TermWeights:
     """What one term adds to the BM25 score of each document that contains it."""
 
-    __slots__ = ("by_number", "highest", "members")
+    __slots__ = ("by_number", "highest", "last_shown", "members")
 
     def __init__(
         self, postings: dict[int, int], rarity: float, length_parts: list[float]
     ) -> None:
+        # The numerator of BM25 for each frequency. Most postings have the same few frequencies.
+        tops = {frequency: rarity * frequency * (K1 + 1) for frequency in set(postings.values())}
         self.by_number = {
-            number: rarity * frequency * (K1 + 1) / (frequency + length_parts[number])
+            number: tops[frequency] / (frequency + length_parts[number])
             for number, frequency in postings.items()
         }
-        self.highest = max(self.by_number.values())
+        # At least RESULTS_PER_QUERY documents have a score of last_shown or more.
+        best = sorted(self.by_number.values(), reverse=True)
+        self.highest = best[0]
+        self.last_shown = best[RESULTS_PER_QUERY - 1] if len(best) >= RESULTS_PER_QUERY else 0.0
         self.members = pack_numbers(postings, len(length_parts))
 
 
@@ -277,9 +290,7 @@ def fold(text: str) -> str:
 
 
 def stem(word: str) -> str:
-    if word[-1:] not in LAST_LETTERS:
-        return word
-    for ending, replacement in ENDINGS.items():
+    for ending, replacement in ENDINGS_BY_LETTER.get(word[-1:], ()):
         if word.endswith(ending) and len(word) - len(ending) >= MIN_STEM:
             return word.removesuffix(ending) + replacement
     return word
@@ -489,8 +500,13 @@ def read_share(folder: Path | str, team: Team) -> Iterator[dict[str, Any]]:
     """Yield the records in this process's share of the bytes of all files."""
     files = list_files(folder)
     total = sum(size for _, size in files)
-    start = total * team.number // team.size
-    stop = total * (team.number + 1) // team.size
+    # Process 0 gets less than the others, because it also puts the results together.
+    others = int(total * (1 - FIRST_SHARE / team.size)) if team.size > 1 else 0
+    first = total - others
+    start, stop = 0, first
+    if team.number:
+        start = first + others * (team.number - 1) // (team.size - 1)
+        stop = first + others * team.number // (team.size - 1)
     for path, size in files:
         if start < size and stop > 0:
             yield from read_records(path, start, stop)
@@ -507,8 +523,13 @@ def add_counts(tables: list[dict[str, int]]) -> dict[str, int]:
     return totals
 
 
-def build_index(folder: Path | str, team: Team | None = None) -> tuple[Index, dict[str, int]]:
-    """Index this process's share of a folder and count the records that were left out."""
+def build_index(
+    folder: Path | str, team: Team | None = None, wanted: list[str] | None = None
+) -> tuple[Index, dict[str, int]]:
+    """Index this process's share of a folder and count the records that were left out.
+
+    With a list of wanted terms, the index can score only these.
+    """
     team = team or Team(1)
     records = list(map(parse_document, read_share(folder, team)))
     valid = [document for document in records if document is not None]
@@ -521,7 +542,9 @@ def build_index(folder: Path | str, team: Team | None = None) -> tuple[Index, di
             known_ids.add(document.id)
             documents.append(document)
     index = Index(documents)
-    counts = {term: len(found) for term, found in index.postings.items()}
+    counts = index.count_documents()
+    if wanted is not None:
+        counts = {term: counts[term] for term in wanted if term in counts}
     shares = team.gather((len(documents), sum(index.lengths), counts))
     index.use_totals(
         *team.broadcast(
@@ -551,42 +574,52 @@ def count_matches(index: Index, query: Query) -> int:
     return (members >> 8 * start & (1 << 8 * (stop - start)) - 1).bit_count()
 
 
-def search(index: Index, query: Query, limit: int | None = None) -> list[tuple[Document, float]]:
-    """Return the documents that match the query with their scores, the best first.
+def search(
+    index: Index, query: Query, only_best: bool = False
+) -> list[tuple[Document, float]]:
+    """Return all documents that match the query with their scores, the best first.
 
-    With a limit, only so many are returned.
+    With only_best, return no more than the report shows.
     """
     weights = [found for term in query.terms if (found := index.get_weights(term))]
+    if not weights:
+        return []
     start, stop = index.find_dates(query.earliest, query.latest)
-    filtered = stop - start < len(index.documents)
+    has_dates = stop - start < len(index.documents)
     authors = set(index.find_author(query.author)) if query.author else None
-    scores: dict[int, float] = {}
     lowest = 0.0  # A document with a lower score can't be among the best.
-    remaining = sum(term.highest for term in weights)
-    # Begin with the terms that can add most. Once the documents that have none of these can't
-    # reach the best ones any more, the other terms need no search.
+    if only_best and not has_dates and authors is None:
+        lowest = max([term.last_shown for term in weights]) - ROUNDING
+    scores: dict[int, float] = {}
+    get_weights = [term.by_number.get for term in weights]
+    remaining = sum([term.highest for term in weights])
+    # Begin with the terms that can add most. A document that has none of the terms before can
+    # only reach the weight of this term and the highest weights of the remaining ones.
     for term in sorted(weights, key=lambda term: term.highest, reverse=True):
         if remaining + ROUNDING < lowest:
             break
         remaining -= term.highest
-        numbers = term.by_number.keys()
+        needed = lowest - remaining - ROUNDING
+        numbers = [number for number, weight in term.by_number.items() if weight >= needed]
         if authors is not None:
-            numbers = numbers & authors
-        if filtered:
+            numbers = [number for number in numbers if number in authors]
+        if has_dates:
             numbers = [number for number in numbers if start <= number < stop]
         if scores:
             numbers = [number for number in numbers if number not in scores]
         # Add in the order of the query, because the order can change the last digits.
-        totals = [other.by_number.get for other in weights]
-        sums = [totals[0](number, 0.0) for number in numbers]
-        for get_weight in totals[1:]:
+        sums = [get_weights[0](number, 0.0) for number in numbers]
+        for get_weight in get_weights[1:]:
             sums = [score + get_weight(number, 0.0) for score, number in zip(sums, numbers)]
         scores.update(zip(numbers, sums))
-        if limit is not None and len(scores) > limit:
-            lowest = sorted(scores.values(), reverse=True)[limit - 1] - ROUNDING
+        if only_best and len(scores) > RESULTS_PER_QUERY:
+            last_shown = sorted(scores.values(), reverse=True)[RESULTS_PER_QUERY - 1]
+            lowest = max(lowest, last_shown - ROUNDING)
     best = [(-round(score, 6), number) for number, score in scores.items() if score >= lowest]
     best.sort()
-    return [(index.documents[number], -score) for score, number in best[:limit]]
+    if only_best:
+        del best[RESULTS_PER_QUERY:]
+    return [(index.documents[number], -score) for score, number in best]
 
 
 def find_best_window(terms: list[str | None], wanted: set[str]) -> tuple[int, list[int]]:
@@ -602,9 +635,11 @@ def find_best_window(terms: list[str | None], wanted: set[str]) -> tuple[int, li
             first += 1
         while after < len(hits) and hits[after] < start + EXCERPT_WORDS:
             after += 1
-        quality = (len({terms[hit] for hit in hits[first:after]}), after - first)
-        if quality > best_quality:
-            best_start, best_quality = start, quality
+        found = after - first
+        if (min(found, len(wanted)), found) > best_quality:  # Else the window can't win.
+            quality = (len({terms[hit] for hit in hits[first:after]}), found)
+            if quality > best_quality:
+                best_start, best_quality = start, quality
     return best_start, hits
 
 
@@ -673,7 +708,7 @@ def describe_match(rank: int, document: Document, score: float, wanted: set[str]
 
 def answer(index: Index, queries: list[Query], team: Team) -> list[str]:
     """Return the lines of the report for all queries, in process 0."""
-    found = [search(index, query, RESULTS_PER_QUERY) for query in queries]
+    found = [search(index, query, only_best=True) for query in queries]
     counts = [count_matches(index, query) for query in queries]
     keys = [
         [
@@ -748,49 +783,59 @@ def merge_highest(
     return best
 
 
-def describe_years(index: Index, team: Team) -> list[str]:
-    counts = index.year_counts
-    shares = team.gather(
-        {year: (sum(used.values()), select_highest(used)) for year, used in counts.items()}
-    )
-    years = sorted({year for share in shares for year in share})
-    best = {
-        year: merge_highest([share[year][1] for share in shares if year in share], 5)
-        for year in years
-    }
-    # It is rare that the highest counts of each process aren't enough. Then send all of them.
-    unclear = team.broadcast([year for year in years if best[year] is None])
-    if unclear:
-        complete = team.gather([counts.get(year, {}) for year in unclear])
-        for year, tables in zip(unclear, zip(*complete)):
-            best[year] = most_common(add_counts(tables), 5)
-    return [
-        f"  {year}: {sum(share[year][0] for share in shares if year in share)} terms, most often "
-        + ", ".join([f"{term} ({n})" for term, n in best[year]])
-        for year in years
-    ]
+class Statistics:
+    """The statistics of the whole collection. Only process 0 gets to know them.
 
+    They are collected before the search, so that process 0 adds them up while the others search.
+    """
 
-def describe_collection(index: Index, left_out: dict[str, int], team: Team) -> list[str]:
-    """Return the lines about the whole collection, in process 0."""
-    years = describe_years(index, team)
-    authors = add_counts(
-        team.gather({name: len(found) for name, found in index.numbers_by_author.items() if name})
-    )
-    if team.number:
-        return []
-    return [
-        f"Collection of {index.document_count} documents",
-        f"  left out: {left_out['malformed']} malformed, {left_out['duplicate']} duplicate",
-        f"  different terms: {len(index.document_counts)}",
-        f"  average length: {index.average_length:.2f}",
-        "Years",
-        *years,
-        "Authors",
-        *(f"  {name}: {n}" for name, n in most_common(authors, 10)),
-        "Terms by number of documents",
-        *(f"  {term}: {n}" for term, n in most_common(index.document_counts, 10)),
-    ]
+    def __init__(self, index: Index, left_out: dict[str, int], team: Team) -> None:
+        self.index = index
+        self.left_out = left_out
+        author_counts = {name: len(found) for name, found in index.numbers_by_author.items() if name}
+        years = {
+            year: (sum(used.values()), select_highest(used))
+            for year, used in index.year_counts.items()
+        }
+        shares = team.gather((index.count_documents(), author_counts, years))
+        self.document_counts = add_counts([counts for counts, _, _ in shares])
+        self.author_counts = add_counts([counts for _, counts, _ in shares])
+        self.year_totals = add_counts(
+            [{year: total for year, (total, _) in years.items()} for _, _, years in shares]
+        )
+        self.year_terms = {
+            year: merge_highest([years[year][1] for _, _, years in shares if year in years], 5)
+            for year in sorted(self.year_totals)
+        }
+
+    def complete_years(self, team: Team) -> None:
+        """Add up all counts of the years for which the highest ones of each process, which were
+        sent at first, aren't enough. This is rare."""
+        unclear = team.broadcast([year for year, best in self.year_terms.items() if best is None])
+        if unclear:
+            shares = team.gather([self.index.year_counts.get(year, {}) for year in unclear])
+            for year, tables in zip(unclear, zip(*shares)):
+                self.year_terms[year] = most_common(add_counts(tables), 5)
+
+    def describe(self) -> list[str]:
+        years = [
+            f"  {year}: {self.year_totals[year]} terms, most often "
+            + ", ".join([f"{term} ({n})" for term, n in best])
+            for year, best in self.year_terms.items()
+        ]
+        return [
+            f"Collection of {self.index.document_count} documents",
+            f"  left out: {self.left_out['malformed']} malformed, "
+            f"{self.left_out['duplicate']} duplicate",
+            f"  different terms: {len(self.document_counts)}",
+            f"  average length: {self.index.average_length:.2f}",
+            "Years",
+            *years,
+            "Authors",
+            *(f"  {name}: {n}" for name, n in most_common(self.author_counts, 10)),
+            "Terms by number of documents",
+            *(f"  {term}: {n}" for term, n in most_common(self.document_counts, 10)),
+        ]
 
 
 def main() -> None:
@@ -802,11 +847,14 @@ def main() -> None:
 
     size = sum(size for _, size in list_files(documents))
     team = Team(min(MAX_PROCESSES, os.process_cpu_count() or 1, 1 + size // BYTES_PER_PROCESS))
-    index, left_out = build_index(documents, team)
+    wanted = list(dict.fromkeys(term for query in queries for term in query.terms))
+    index, left_out = build_index(documents, team, wanted)
+    statistics = Statistics(index, left_out, team)
     report = answer(index, queries, team)
-    report.append(f"Malformed queries: {len(parsed) - len(queries)}")
-    report += describe_collection(index, left_out, team)
+    statistics.complete_years(team)
     team.leave()
+    report.append(f"Malformed queries: {len(parsed) - len(queries)}")
+    report += statistics.describe()
     sys.stdout.write("\n".join(report) + "\n")
     sys.stdout.flush()
     os._exit(0)  # Without taking apart all objects first.
