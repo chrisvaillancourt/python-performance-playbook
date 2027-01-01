@@ -38,14 +38,21 @@ If you tuned the collector for 3.14, look again. Python 3.14.0 to 3.14.4 had an 
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 26 of 33 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| build 50,000 records | `gc on` | 10.4 ms ±3%, baseline | 10.3 ms ±3%, baseline | 13.4 ms ±1%, baseline |
-| build 50,000 records | `gc.disable()` | 5.75 ms ±2%, 1.81× faster | 5.58 ms ±1%, 1.85× faster | 4.33 ms ±1%, 3.08× faster |
-| collect with 500,000 live lists | `gc.collect()` | 13.3 ms ±2%, baseline | 13.4 ms ±3%, baseline | 7.84 ms ±3%, baseline |
-| collect with 500,000 live lists | `after gc.freeze()` | 1.99 ms ±6%, 6.65× faster | 2.06 ms ±5%, 6.51× faster | 5.29 ms ±1%, 1.48× faster |
+| build 50,000 records | `gc on` | 12.6 ms ±14%, baseline | 14.5 ms ±26%, baseline | 21.6 ms ±18%, baseline |
+| build 50,000 records | `gc.disable()` | 6.16 ms ±2%, 2.05× faster | 6.59 ms ±14%, 2.20× faster | 5.99 ms ±16%, 3.60× faster |
+| build 50,000 records | `gc.disable(), then collect and freeze` | 9.65 ms ±2%, 1.31× faster | 11.3 ms ±15%, within noise | 9.09 ms ±8%, 2.38× faster |
+| json.loads, 50,000 records | `gc on` | 28.4 ms ±7%, baseline | 32.9 ms ±16%, baseline | 41.8 ms ±16%, baseline |
+| json.loads, 50,000 records | `gc.disable()` | 23.8 ms ±19%, within noise | 25.1 ms ±16%, within noise | 29.3 ms ±20%, within noise |
+| json.loads, 50,000 records | `gc.disable(), then collect and freeze` | 26.5 ms ±8%, within noise | 31.1 ms ±21%, within noise | 42.3 ms ±21%, within noise |
+| json.loads, 1,000 records | `gc on` | 373 µs ±23%, baseline | 350 µs ±22%, baseline | 536 µs ±21%, baseline |
+| json.loads, 1,000 records | `gc.disable()` | 419 µs ±23%, within noise | 317 µs ±16%, within noise | 504 µs ±23%, within noise |
+| json.loads, 1,000 records | `gc.disable(), then collect and freeze` | 356 µs ±4%, within noise | 377 µs ±14%, within noise | 1.41 ms ±11%, 2.62× slower |
+| collect with 500,000 live lists | `gc.collect()` | 17.6 ms ±8%, baseline | 20.4 ms ±17%, baseline | 18.6 ms ±24%, baseline |
+| collect with 500,000 live lists | `after gc.freeze()` | 2.76 ms ±36%, 6.36× faster | 3.88 ms ±55%, 5.26× faster | 6.99 ms ±25%, 2.66× faster |
 
 ## Sources
 
