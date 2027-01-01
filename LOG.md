@@ -13,3 +13,9 @@ Times are for the whole program on data/, median of 15 runs unless noted.
 | Split the text of an excerpt only up to the end of its window | The rest isn't shown | min 143.3 ms, CPU 481 ms | min 138.5 ms, CPU 468 ms (minimum, as the machine got noisier) | yes |
 | MaxScore-free adding of scores in other orders (count all terms of documents with several at once) | Saves copies of dicts | 11 ms for all queries | 12 to 16 ms | no |
 | Filter by author with sets of document numbers, and by both dates in one pass | Filters took as long as scoring | min 138.5 ms, CPU 468 ms | min 135.2 ms, CPU 455 ms | yes |
+| Look up endings by their last letter | Saves tests in stem() | 132.9 ms | 134.9 ms | no: within noise |
+| Send only the places of the chosen results back to the processes | Smaller message | 134.8 ms | 140.9 ms | no: within noise |
+| Remove the type annotations | Compiling program.py takes about 7 ms at each start | 134.9 ms | 135.3 ms | no: within noise |
+
+Final, with the machine quiet: original 1739.5 ms (minimum 1739.5), final version 132.9 ms (minimum 129.7).
+Checked against the original on about 150 random folders with strange input (with one and with several processes) and on data of other seeds and sizes.
