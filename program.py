@@ -14,6 +14,7 @@ import sys
 from _csv import reader as csv_reader  # csv itself would import re
 from _json import make_scanner  # so would json
 from collections import Counter, namedtuple
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from heapq import heappop, heappush
 from io import StringIO
@@ -31,7 +32,7 @@ ROUNDING_SLACK_KM = 0.002  # costs that differ by more also differ when rounded 
 
 type Place = tuple[float, float]  # latitude and longitude in degrees
 type Event = Order | StockChange
-type Ranking = tuple[tuple[float, int], ...]  # distances and positions of warehouses, nearest first
+type Ranking = tuple[tuple[float, ...], tuple[int, ...]]  # see rank_warehouses
 
 # The rules for one kind of shipping:
 #   promise: time from the order to its arrival
@@ -43,6 +44,17 @@ EXPRESS = Service(timedelta(hours=8), timedelta(minutes=30), 2.0, 0)
 STANDARD = Service(timedelta(hours=24), timedelta(minutes=90), 0.5, 2)
 
 StockChange = namedtuple("StockChange", "time kind warehouse sku quantity")
+
+
+class DurationCache(dict[int, timedelta]):
+    """Durations by their number of seconds, which takes less time than to make them anew."""
+
+    def __missing__(self, seconds: int) -> timedelta:
+        duration = self[seconds] = timedelta(seconds=seconds)
+        return duration
+
+
+SECONDS = DurationCache()
 
 
 class Order:
@@ -129,15 +141,44 @@ def distance_km(start: Place, end: Place) -> float:
     return 2 * EARTH_RADIUS_KM * asin(sqrt(a))
 
 
-def rank_warehouses(starts: list[Place], end: Place) -> Ranking:
-    """Return the distance and the position in the list for each warehouse, the nearest first."""
-    return tuple(sorted([(distance_km(start, end), i) for i, start in enumerate(starts)]))
+def make_ranker(starts: list[Place]) -> Callable[[float, float], Ranking]:
+    """Return a function that ranks the warehouses at the given places for a customer.
+
+    It returns the distances in ascending order, and the positions of the warehouses in the list.
+    """
+    # The formula is that of distance_km. What depends only on the warehouse is computed once.
+    origins = [(radians(phi), radians(lam), cos(radians(phi))) for phi, lam in starts]
+    everyone = range(len(starts))
+    known_positions: dict[tuple[int, ...], tuple[int, ...]] = {}
+
+    def rank_warehouses(latitude: float, longitude: float) -> Ranking:
+        phi2, lambda2 = radians(latitude), radians(longitude)
+        cos_phi2 = cos(phi2)
+        distances = [
+            2
+            * EARTH_RADIUS_KM
+            * asin(
+                sqrt(
+                    sin((phi2 - phi1) / 2) ** 2
+                    + cos_phi1 * cos_phi2 * sin((lambda2 - lambda1) / 2) ** 2
+                )
+            )
+            for phi1, lambda1, cos_phi1 in origins
+        ]
+        positions = tuple(sorted(everyone, key=distances.__getitem__))
+        # There are few different orders. marshal writes a shared object only once.
+        positions = known_positions.setdefault(positions, positions)
+        distances.sort()
+        return tuple(distances), positions
+
+    return rank_warehouses
 
 
 class Simulation:
     def __init__(self, warehouses: dict[str, Warehouse]) -> None:
         self.warehouses = warehouses
         self.warehouse_list = list(warehouses.values())  # Ranking refers to these positions
+        self.rank_warehouses = make_ranker([w.place for w in self.warehouse_list])
         self.order_ids: set[str] = set()
         # Plain tuples with the fields of StockChange, which take a fraction of the time to make
         self.movements: list[tuple[datetime, str, str, str, int]] = []
@@ -154,8 +195,7 @@ class Simulation:
         elif event.id not in self.order_ids:
             self.order_ids.add(event.id)
             if event.ranking is None:
-                starts = [warehouse.place for warehouse in self.warehouse_list]
-                event.ranking = rank_warehouses(starts, event.place)
+                event.ranking = self.rank_warehouses(*event.place)
             if not self.ship_from_best(event, event.time):
                 self.reserve(event)
 
@@ -170,7 +210,7 @@ class Simulation:
         lines = order.lines.items()
         best = None
         best_cost = best_distance = 0.0
-        for distance, position in order.ranking:
+        for distance, position in zip(*order.ranking):
             if best is not None and distance > best_cost + ROUNDING_SLACK_KM:
                 break
             warehouse = warehouses[position]
@@ -206,9 +246,9 @@ class Simulation:
         start = warehouse.busy_until
         if start < now:
             start = now
-        ready = start + timedelta(0, warehouse.seconds_per_line * len(lines))
+        ready = start + SECONDS[warehouse.seconds_per_line * len(lines)]
         warehouse.busy_until = ready
-        arrival = ready + timedelta(0, 60 * round(distance / TRUCK_KM_PER_HOUR * 60))
+        arrival = ready + SECONDS[60 * round(distance / TRUCK_KM_PER_HOUR * 60)]
         delay = arrival - order.time - order.service.promise
         self.shipments.append(Shipment(order, warehouse_id, arrival, delay))
 
@@ -216,7 +256,7 @@ class Simulation:
         """Let the order wait in the warehouse that has the most of it."""
         now, km_per_backlog_minute = order.time, order.service.km_per_backlog_minute
         choices = []
-        for distance, position in order.ranking:
+        for distance, position in zip(*order.ranking):
             warehouse = self.warehouse_list[position]
             backlog = max(warehouse.busy_until - now, timedelta()) / MINUTE
             cost = round(distance + backlog * km_per_backlog_minute, 3)
@@ -240,8 +280,7 @@ class Simulation:
                 warehouse.reserved[sku] += quantity
                 if held == order.lines:
                     warehouse.stop_waiting(order)
-                    position = self.warehouse_list.index(warehouse)
-                    distance = next(km for km, i in order.ranking if i == position)
+                    distance = distance_km(warehouse.place, order.place)
                     self.ship(order, warehouse, distance, now)
 
     def expire_reservations(self, now: datetime) -> None:
@@ -293,7 +332,7 @@ def parse_lines(
     """Return the times of the events in ascending order, their other fields, and the number of
     malformed lines. The fields are those that make_events expects."""
     scan = make_scanner(JsonOptions)
-    starts = [warehouse.place for warehouse in warehouses.values()]
+    rank_warehouses = make_ranker([warehouse.place for warehouse in warehouses.values()])
     rankings: dict[Place, Ranking] = {}
     # One string object for each product: marshal writes it once, and its hash is computed once.
     skus: dict[str, str] = {}
@@ -321,7 +360,7 @@ def parse_lines(
                 place = float(record["latitude"]), float(record["longitude"])
                 ranking = rankings.get(place)
                 if ranking is None:
-                    ranking = rankings[place] = rank_warehouses(starts, place)
+                    ranking = rankings[place] = rank_warehouses(*place)
                 customer = record.get("customer") or "(unknown)"
                 is_express = bool(record.get("express"))
                 fields = record["id"], customer, place, is_express, units, ranking
