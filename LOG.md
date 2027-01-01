@@ -4,3 +4,6 @@ Times are medians of whole runs, started with `uv run` as in INSTRUCTIONS.md.
 
 - Rewrote the program: 4 processes parse the events and compute distances, no heavy imports, routes sorted by distance so that the choice stops early, waiting orders indexed by product, totals instead of Counters. 2252 ms -> 573 ms. Kept.
 - Replay the events while 3 other processes still parse the rest of the file (start again if an event is late by more than 20 minutes), send each place and its routes only once, count units and minutes while shipping. 573 ms -> 466 ms (noisy, best 381). Kept.
+- Look up timedeltas instead of multiplying them, a fast path for the nearest warehouse, fork before the stock is read, parts of 200 KB. 466 ms -> 397 ms (best 381 -> 354). Kept.
+- PYTHON_JIT=1, PYTHON_PYMALLOC_HUGEPAGES=1, PYTHONMALLOC=mimalloc: within noise (best 361, 366 and 373 against 369 ms). Not kept.
+- 4 parsers next to the main process: 397 ms -> 446 ms, the CPUs are overcommitted. Parts of 120 KB: 417 ms. Parts of 400 KB: 398 ms. Not kept.

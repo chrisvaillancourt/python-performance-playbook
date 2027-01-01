@@ -17,7 +17,6 @@ from _csv import reader as csv_reader
 from _json import make_scanner
 from bisect import bisect_right
 from collections import Counter, namedtuple
-from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from fcntl import F_SETPIPE_SZ, fcntl
 from heapq import heappop, heappush
@@ -34,7 +33,7 @@ CHANGE_KINDS = ("delivery", "return", "correction")
 ROWS_SHOWN = 10
 ROUNDING_KM = 0.002  # costs that differ by more than this also differ after rounding
 PARSERS = 3  # processes that parse events, next to the main process
-PART_BYTES = 400_000  # how much of the file they parse at a time
+PART_BYTES = 200_000  # how much of the file they parse at a time
 PIPE_BYTES = 1 << 20  # the most that Linux allows by default
 # The events are replayed while the rest of the file is still read. An event may stand in the file
 # this much behind later ones. If there is a larger delay, the replay has to start again.
@@ -124,6 +123,23 @@ class WaitingOrder:
         self.missing = sum(order.lines.values())
 
 
+class WorkTimes(dict):
+    """The time that a warehouse works on an order, by its number of lines.
+
+    Looking up a timedelta is several times faster than a multiplication with one.
+    """
+
+    def __init__(self, seconds_per_line: int) -> None:
+        self.seconds_per_line = seconds_per_line
+
+    def __missing__(self, line_count: int) -> timedelta:
+        time = self[line_count] = timedelta(seconds=self.seconds_per_line * line_count)
+        return time
+
+
+TRUCK_TIMES = WorkTimes(60)  # the same for a number of minutes
+
+
 class Warehouse:
     def __init__(
         self, id: str, place: Place, seconds_per_line: int, stock: dict[str, int] | None = None
@@ -131,7 +147,7 @@ class Warehouse:
         self.id = id
         self.place = place
         self.seconds_per_line = seconds_per_line
-        self.time_per_line = timedelta(seconds=seconds_per_line)
+        self.work_times = WorkTimes(seconds_per_line)
         self.busy_until = EARLIEST
         self.unreserved: dict[str, int] = dict(stock or {})  # what is in stock and not reserved
         self.reserved: dict[str, int] = Counter()
@@ -205,9 +221,26 @@ class Simulation:
         units_left = service.units_left
         lines = order.lines.items()
         warehouses = self.warehouses
+        distances, warehouse_ids = order.routes
+
+        # Most orders go to the nearest warehouse. Often the next one is too far to be compared.
+        warehouse = warehouses[warehouse_ids[0]]
+        unreserved = warehouse.unreserved
+        for sku, quantity in lines:
+            if unreserved.get(sku, 0) - units_left < quantity:
+                break
+        else:
+            cost = distance = distances[0]
+            if warehouse.busy_until > now:
+                backlog = (warehouse.busy_until - now) / MINUTE
+                cost += backlog * service.km_per_backlog_minute
+            if len(distances) == 1 or distances[1] > cost + ROUNDING_KM:
+                self.ship(order, warehouse, distance, now)
+                return True
+
         best = None
         best_cost = limit = float("inf")
-        for distance, warehouse_id in zip(*order.routes):
+        for distance, warehouse_id in zip(distances, warehouse_ids):
             if distance > limit:
                 break  # The rest is even farther away, and a backlog only adds to the cost.
             warehouse = warehouses[warehouse_id]
@@ -220,14 +253,14 @@ class Simulation:
                 if warehouse.busy_until > now:
                     backlog = (warehouse.busy_until - now) / MINUTE
                     cost += backlog * service.km_per_backlog_minute
+                    if cost > limit:
+                        continue
                 # Rounding is slow, and only matters if the costs are nearly the same.
-                if best is None or cost < best_cost - ROUNDING_KM:
-                    is_better = True
-                elif cost > limit:
-                    is_better = False
-                else:
-                    is_better = (round(cost, 3), warehouse_id) < (round(best_cost, 3), best.id)
-                if is_better:
+                if (
+                    best is None
+                    or cost < best_cost - ROUNDING_KM
+                    or (round(cost, 3), warehouse_id) < (round(best_cost, 3), best.id)
+                ):
                     best, best_distance, best_cost = warehouse, distance, cost
                     limit = cost + ROUNDING_KM
         if best is None:
@@ -240,15 +273,18 @@ class Simulation:
         warehouse_id = warehouse.id
         unreserved = warehouse.unreserved
         lines = order.lines
+        movements = self.movements
+        units = 0
         for sku, quantity in lines.items():
             unreserved[sku] -= quantity
-            warehouse.units_shipped += quantity
-            self.movements.append((now, "shipment", warehouse_id, sku, -quantity))
+            units += quantity
+            movements.append((now, "shipment", warehouse_id, sku, -quantity))
+        warehouse.units_shipped += units
         start = warehouse.busy_until
         if start < now:
             start = now
-        warehouse.busy_until = done = start + warehouse.time_per_line * len(lines)
-        arrival = done + MINUTE * round(distance / TRUCK_KM_PER_HOUR * 60)
+        warehouse.busy_until = done = start + warehouse.work_times[len(lines)]
+        arrival = done + TRUCK_TIMES[round(distance / TRUCK_KM_PER_HOUR * 60)]
         duration = arrival - order.time
         warehouse.minutes.append(duration / MINUTE)
         delay = duration - order.service.promise
@@ -555,31 +591,44 @@ def start_parser(
         os._exit(status)  # without the cleanup, which belongs to the main process
 
 
-def read_parts(path: str, warehouses: dict[str, Warehouse]) -> Iterator[tuple[list[Event], int]]:
-    """Yield the events of each part of the file, sorted by time, and the number of malformed lines."""
-    file = os.open(path, os.O_RDONLY)
-    parts = split_file(file)
-    if len(parts) <= 1:
-        for start, end in parts:
-            malformed, *columns = parse_events(read_part(file, start, end), warehouses, Memo())
-            yield EventBuilder().build(*columns), malformed
-        os.close(file)
-        return
-    # Each process gets every third part, so that the first parts are ready early.
-    parsers = [start_parser(file, parts[n::PARSERS], warehouses) for n in range(PARSERS)]
-    os.close(file)
-    builders = [EventBuilder() for _ in parsers]
-    try:
-        for number in range(len(parts)):
-            _, pipe = parsers[number % PARSERS]
+class EventReader:
+    """Parses a file in several processes, which start at once and go on in the background."""
+
+    def __init__(self, path: str, warehouses: dict[str, Warehouse]) -> None:
+        self.warehouses = warehouses
+        self.parsers: list[tuple[int, BinaryIO]] = []
+        self.file = os.open(path, os.O_RDONLY)
+        self.parts = split_file(self.file)
+        if len(self.parts) > 1:
+            # Each process gets every third part, so that the first parts are ready early.
+            self.parsers = [
+                start_parser(self.file, self.parts[number::PARSERS], warehouses)
+                for number in range(PARSERS)
+            ]
+
+    def read_parts(self) -> Iterator[tuple[list[Event], int]]:
+        """Yield the events of each part, sorted by time, and the number of malformed lines."""
+        if not self.parsers:
+            for start, end in self.parts:
+                data = read_part(self.file, start, end)
+                malformed, *columns = parse_events(data, self.warehouses, Memo())
+                yield EventBuilder().build(*columns), malformed
+            return
+        builders = [EventBuilder() for _ in self.parsers]
+        for number in range(len(self.parts)):
+            _, pipe = self.parsers[number % PARSERS]
             result = pipe.read(int.from_bytes(pipe.read(8)))
             if not result:
                 raise RuntimeError("a process that parses events has failed")
             malformed, *columns = marshal.loads(result)
             yield builders[number % PARSERS].build(*columns), malformed
-    finally:
-        for process, pipe in parsers:
+
+    def close(self) -> None:
+        """Stop the processes, and wait for their end."""
+        os.close(self.file)
+        for _, pipe in self.parsers:
             pipe.close()
+        for process, _ in self.parsers:
             os.waitpid(process, 0)
 
 
@@ -587,14 +636,16 @@ def read_events(path: str, warehouses: dict[str, Warehouse]) -> tuple[list[Event
     """Return the events in the order of their time, and the number of malformed lines."""
     events: list[Event] = []
     malformed = 0
-    for more_events, more_malformed in read_parts(path, warehouses):
+    reader = EventReader(path, warehouses)
+    for more_events, more_malformed in reader.read_parts():
         events += more_events
         malformed += more_malformed
+    reader.close()
     events.sort(key=attrgetter("time"))  # Equal times stay in the order of the file.
     return events, malformed
 
 
-def replay_while_reading(path: str, simulation: Simulation) -> tuple[int, int] | None:
+def replay_while_reading(reader: EventReader, simulation: Simulation) -> tuple[int, int] | None:
     """Replay the events of a file that is roughly in the order of time, while it is read.
 
     Return the number of events and of malformed lines, or None if an event turned up too late.
@@ -603,23 +654,22 @@ def replay_while_reading(path: str, simulation: Simulation) -> tuple[int, int] |
     count = malformed = 0
     replayed_until = EARLIEST
     pending: list[Event] = []  # sorted by time, and in the order of the file for equal times
-    with closing(read_parts(path, simulation.warehouses)) as parts:
-        for events, more_malformed in parts:
-            malformed += more_malformed
-            if not events:
-                continue
-            count += len(events)
-            if events[0].time < replayed_until:
-                return None
-            pending += events
-            pending.sort(key=get_time)
-            horizon = max(pending[-1].time, EARLIEST + HOLD_BACK) - HOLD_BACK
-            ready = bisect_right(pending, horizon, key=get_time)
-            if ready:
-                for event in pending[:ready]:
-                    simulation.handle(event)
-                replayed_until = pending[ready - 1].time
-                del pending[:ready]
+    for events, more_malformed in reader.read_parts():
+        malformed += more_malformed
+        if not events:
+            continue
+        count += len(events)
+        if events[0].time < replayed_until:
+            return None
+        pending += events
+        pending.sort(key=get_time)
+        horizon = max(pending[-1].time, EARLIEST + HOLD_BACK) - HOLD_BACK
+        ready = bisect_right(pending, horizon, key=get_time)
+        if ready:
+            for event in pending[:ready]:
+                simulation.handle(event)
+            replayed_until = pending[ready - 1].time
+            del pending[:ready]
     for event in pending:
         simulation.handle(event)
     return count, malformed
@@ -641,20 +691,31 @@ def read_rows(path: str, *names: str) -> list[list[str | None]]:
     return result
 
 
-def read_warehouses(folder: str) -> dict[str, Warehouse]:
-    """Return the warehouses with their stock at the start of the day."""
+def read_empty_warehouses(folder: str) -> dict[str, Warehouse]:
+    """Return the warehouses without their stock."""
     warehouses: dict[str, Warehouse] = {}
     for warehouse_id, latitude, longitude, seconds_per_line in read_rows(
         os.path.join(folder, "warehouses.csv"), "id", "latitude", "longitude", "seconds_per_line"
     ):
         place = float(latitude), float(longitude)
         warehouses[warehouse_id] = Warehouse(warehouse_id, place, int(seconds_per_line))
+    return warehouses
+
+
+def read_stock(folder: str, warehouses: dict[str, Warehouse]) -> None:
+    """Add the stock at the start of the day to the warehouses."""
     for warehouse_id, sku, quantity in read_rows(
         os.path.join(folder, "stock.csv"), "warehouse", "sku", "quantity"
     ):
         if warehouse_id in warehouses and quantity and quantity.isdecimal():
             stock = warehouses[warehouse_id].unreserved
             stock[sku] = stock.get(sku, 0) + int(quantity)
+
+
+def read_warehouses(folder: str) -> dict[str, Warehouse]:
+    """Return the warehouses with their stock at the start of the day."""
+    warehouses = read_empty_warehouses(folder)
+    read_stock(folder, warehouses)
     return warehouses
 
 
@@ -712,8 +773,12 @@ def main() -> None:
     gc.disable()  # The program ends soon, and makes no cycles worth collecting.
     folder = sys.argv[1]
     path = os.path.join(folder, "events.jsonl")
-    simulation = Simulation(read_warehouses(folder))
-    counts = replay_while_reading(path, simulation)
+    warehouses = read_empty_warehouses(folder)
+    reader = EventReader(path, warehouses)
+    read_stock(folder, warehouses)  # The other processes don't need it, and have started already.
+    simulation = Simulation(warehouses)
+    counts = replay_while_reading(reader, simulation)
+    reader.close()
     if counts is None:  # Start again, and sort all events first.
         simulation = Simulation(read_warehouses(folder))
         events, malformed = read_events(path, simulation.warehouses)
