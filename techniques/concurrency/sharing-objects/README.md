@@ -1,6 +1,6 @@
 # Know which objects threads can share
 
-On the free-threaded build, four threads that read the same objects can be much slower than one thread. Taking the same floats out of one list took four threads 7.69× as long as one, for the same total work. Adding a global float took them 5.20× as long, and calling functions from a shared dict 3.20×. The default build doesn't have this problem, because only one thread runs at a time.
+On the free-threaded build, four threads that read the same objects can be much slower than one thread. Adding a global float took four threads @@ratio: add a global float, 4 threads@@ as long as one, for the same total work. Reading floats from a shared dict took them @@ratio: read floats from a dict, 4 threads, the same dict@@ as long, and calling functions from one @@ratio: call a handler, 4 threads, HANDLERS[name](x)@@. The default build doesn't have this problem, because only one thread runs at a time.
 
 The reason is the reference count. Taking an object out of a list adds a reference to it, and threads that do this to the same object fight over the memory that holds the count. Whether an object is counted depends on what it is and on how you reach it. This table shows how much four threads get done against one. 4.0 is perfect, and below 1.0 four threads do less than one:
 
@@ -43,13 +43,13 @@ def work(rows):
 
 In order of preference:
 
-1. **Copy the value to a local variable** before the loop. For the global float, that turned 5.20× slower than one thread into 1.90× faster.
-2. **Intern the keys** of a dict or set that threads share. Looking up names went from 3.52× slower to 2.50× faster, and even one thread was 1.16× faster. This is enough only if the values are small integers, `None` or constants from the source code. Floats and strings made at run time are counted when they come out of the dict, whatever its keys are. Data from `json.loads` or a file has no interned keys. On this build an interned string is never freed, so don't do this to millions of keys that come and go.
-3. **Replace a table of handlers** with `if`/`elif` on function names, or with a tuple of functions. Both were more than 3× faster than one thread that uses the dict. With many handlers, a chain of `if` gets slow, so use the tuple and number the commands. The tuple works only for functions that are defined at the top level of a module. Most decorators return a function made in a function, which is counted in a tuple too.
-4. **Let each thread make its own objects.** They are also cheaper to read: a thread that reads instances made by another one took 1.31× as long as the thread that made them, even with nobody else around.
-5. **`PyUnstable_SetImmortal`** (3.15) is a function of the C API that turns off counting for one object, which is then never freed. Through `ctypes` it made shared instances 1.75× faster to read than with one thread. It refuses strings and anything that has more than one reference, and refused functions in a test here. Treat it as a last resort.
+1. **Copy the value to a local variable** before the loop. For the global float, that turned @@ratio: add a global float, 4 threads@@ slower than one thread into @@ratio: add a global float, copied to a local first@@ faster.
+2. **Intern the keys** of a dict or set that threads share. Looking up names went from @@ratio: look up a name in a dict, 4 threads@@ slower to @@ratio: look up a name in a dict, keys interned@@ faster. This is enough only if the values are small integers, `None` or constants from the source code. Floats and strings made at run time are counted when they come out of the dict, whatever its keys are (see 4). Data from `json.loads` or a file has no interned keys. On this build an interned string is never freed, so don't do this to millions of keys that come and go.
+3. **Replace a table of handlers** with `if`/`elif` on function names, or with a tuple of functions. They were @@ratio: call a handler, if name == ...@@ and @@ratio: call a handler, a tuple of functions@@ faster than one thread that uses the dict. With many handlers, a chain of `if` gets slow, so use the tuple and number the commands. The tuple works only for functions that are defined at the top level of a module. Most decorators return a function made in a function, which is counted in a tuple too.
+4. **Let each thread make its own objects**, for example by parsing the file again. For a dict of floats, that was @@ratio: read floats from a dict, json.loads in each@@ faster than one thread. A copy doesn't help: with `copy.deepcopy(rates)` in each thread, four threads were still @@ratio: read floats from a dict, a copy of the dict in each@@ slower than one. `dict(rates)` and `deepcopy` make a new dict that holds the same floats and strings.
+5. **`PyUnstable_SetImmortal`** (3.15) is a function of the C API that turns off counting for one object, which is then never freed. It refuses strings and anything that has more than one reference, and refused functions in [storing.py](storing.py). Treat it as a last resort.
 
-`frozenset` instead of `set` also avoids counting the keys, as long as you reach it through a local variable. It has a price on the default build, where four threads took 4.54 ms with it and 3.35 ms with a `set`.
+`frozenset` instead of `set` also avoids counting the keys, as long as you reach it through a local variable. Four threads took @@time: find a name in a set, frozenset, free-threaded@@ with it and @@time: find a name in a set, set, free-threaded@@ with a `set`. On the default build a `set` was faster: @@time: set, default@@ against @@time: frozenset, default@@.
 
 ## Use it when
 
@@ -103,7 +103,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | add up 1,000 instances | `4 threads, a quarter each` | 3.6 ms ±7%, 1.31× slower | 2.02 ms ±12%, 1.64× faster |
 | add up 1,000 instances | `4 threads, all of them` | 3.74 ms ±14%, 1.36× slower | 3.6 ms ±9%, within noise |
 
-Each variant does 200,000 steps in total. The times include starting the threads. The results of four threads that fight over an object vary a lot. Two other runs gave 8.31× and 6.66× for the floats, 5.41× and 5.37× for the global float, and 2.95× for the interned keys.
+Each variant does 200,000 steps in total. The times include starting the threads. The results of four threads that fight over an object vary a lot.
 
 The table at the top comes from [matrix.py](matrix.py), which does nothing but reads. Every value from 1.9 up means that sharing works. The differences between those are noise, because other virtual machines use the same processor. An earlier run had 3.5 to 4.0 in nearly all of these places, and 0.2 in the same places as here. The JIT isn't part of the free-threaded build, so it isn't measured.
 

@@ -1,5 +1,6 @@
 """Check statements in the notes that are about behavior, not speed."""
 
+import copy
 import datetime
 import decimal
 import dis
@@ -19,9 +20,10 @@ import weakref
 import zlib
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from itertools import batched
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple, Protocol, runtime_checkable
 
 import pytest
 
@@ -331,3 +333,57 @@ def test_a_for_loop_reaches_items_that_are_appended_on_the_way() -> None:
     for node in nodes:
         nodes.extend([node - 1] if node else [])
     assert nodes == [3, 2, 1, 0]
+
+
+def test_named_tuples_of_different_types_are_the_same_key() -> None:
+    class UserKey(NamedTuple):
+        id: int
+
+    class OrderKey(NamedTuple):
+        id: int
+
+    @dataclass(frozen=True)
+    class FrozenUserKey:
+        id: int
+
+    @dataclass(frozen=True)
+    class FrozenOrderKey:
+        id: int
+
+    names: dict[tuple, str] = {OrderKey(1): "order"}
+    assert names[UserKey(1)] == "order"
+    assert FrozenUserKey(1) not in {FrozenOrderKey(1): "order"}
+
+
+def test_copies_of_a_dict_share_its_values() -> None:
+    rates = json.loads('{"de": 0.19}')
+    for copied in (dict(rates), copy.deepcopy(rates)):
+        assert copied["de"] is rates["de"]
+    assert json.loads('{"de": 0.19}')["de"] is not rates["de"]
+
+
+def test_a_protocol_looks_at_each_object_that_does_not_match() -> None:
+    @runtime_checkable
+    class HasTotal(Protocol):
+        def total(self) -> float: ...
+
+    class Order:
+        total: Callable[[], float]
+
+    first, second = Order(), Order()
+    assert not isinstance(first, HasTotal)
+    second.total = lambda: 1.0  # so Python can't remember the no for the class
+    assert isinstance(second, HasTotal)
+
+
+def test_zstandard_needs_a_size_and_reads_one_frame() -> None:
+    zstd, zstandard = pytest.importorskip("compression.zstd"), pytest.importorskip("zstandard")
+    decompress = zstandard.ZstdDecompressor().decompress
+    compressor = zstd.ZstdCompressor()
+    first, second = [compressor.compress(text, compressor.FLUSH_FRAME) for text in (b"a", b"b")]
+    assert zstd.decompress(first + second) == b"ab"
+    assert decompress(first + second) == b"a"
+    stream = compressor.compress(b"a") + compressor.flush()
+    with pytest.raises(zstandard.ZstdError):
+        decompress(stream)
+    assert decompress(stream, max_output_size=10) == b"a"

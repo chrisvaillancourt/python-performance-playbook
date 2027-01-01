@@ -1,5 +1,12 @@
 # /// script
-# dependencies = ["cffi>=2.1", "cython>=3.3", "mypy[mypyc]>=2.5", "numpy>=2.0", "setuptools>=84"]
+# dependencies = [
+#     "cffi>=2.1",
+#     "cython>=3.3",
+#     "mypy[mypyc]>=2.5",
+#     "numpy>=2.0",
+#     "rapidfuzz>=4.0",
+#     "setuptools>=84",
+# ]
 # ///
 """Three functions in plain Python and compiled: two loops, and one call that does next to nothing.
 
@@ -17,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from rapidfuzz.distance import Levenshtein
 
 sys.path.insert(0, str(Path(__file__).parent))  # The runner loads this file by its path.
 import kernels  # noqa: E402  # ty: ignore[import-not-found]
@@ -68,10 +76,6 @@ def largest_drop_numpy(prices: np.ndarray) -> float:
 @cache
 def library() -> ctypes.CDLL:
     library = ctypes.CDLL(str(build("library.so")))
-    text = [ctypes.c_wchar_p, ctypes.c_size_t]
-    library.edit_distance.argtypes = [*text, *text]
-    library.largest_drop.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
-    library.largest_drop.restype = ctypes.c_double
     library.clamp.argtypes = [ctypes.c_long] * 3
     library.clamp.restype = ctypes.c_long
     return library
@@ -81,31 +85,10 @@ def edit_distance_cffi(a: str, b: str) -> int:
     return compiled("with_cffi").lib.edit_distance(a, len(a), b, len(b))
 
 
-def edit_distance_ctypes(a: str, b: str) -> int:
-    return library().edit_distance(a, len(a), b, len(b))
-
-
-def largest_drop_cffi(prices: array) -> float:
-    module = compiled("with_cffi")
-    return module.lib.largest_drop(module.ffi.from_buffer("double[]", prices), len(prices))
-
-
-def largest_drop_ctypes(prices: array) -> float:
-    address, count = prices.buffer_info()
-    return library().largest_drop(address, count)
-
-
 def call_each(clamp: Callable[[int, int, int], int]) -> int:
     total = 0
     for value in VALUES:
         total += clamp(value, 10, 90)
-    return total
-
-
-def clamp_inline() -> int:
-    total = 0
-    for value in VALUES:
-        total += 10 if value < 10 else 90 if value > 90 else value
     return total
 
 
@@ -125,7 +108,7 @@ def with_numba() -> dict[str, Any]:
                 diagonal = above
         return row[-1]
 
-    functions = [distance, kernels.largest_drop, kernels.clamp]
+    functions = [distance, kernels.largest_drop]
     return {function.__name__: numba.njit(function) for function in functions}
 
 
@@ -138,41 +121,32 @@ CASES: dict[str, dict[str, Callable[[], float]]] = {
     "edit distance, two 150-letter words": {
         "plain Python": lambda: kernels.edit_distance(A, B),
         "plain Python, tuned": lambda: edit_distance_tuned(A, B),
-        "mypyc, unchanged": lambda: compiled("mypyc_unchanged").edit_distance(A, B),
+        "rapidfuzz, a package": lambda: Levenshtein.distance(A, B),
         "mypyc, typed": lambda: compiled("mypyc_typed").edit_distance(A, B),
         "Cython, unchanged": lambda: compiled("cython_unchanged").edit_distance(A, B),
         "Cython, typed": lambda: compiled("cython_typed").edit_distance(A, B),
         "Numba": lambda: edit_distance_numba(A, B),
         "C with cffi": lambda: edit_distance_cffi(A, B),
-        "C with ctypes": lambda: edit_distance_ctypes(A, B),
     },
     "largest drop in 10,000 prices": {
         "plain Python": lambda: kernels.largest_drop(PRICES),
         "mypyc, unchanged": lambda: compiled("mypyc_unchanged").largest_drop(PRICES),
-        "Cython, unchanged": lambda: compiled("cython_unchanged").largest_drop(PRICES),
         "Cython, typed": lambda: compiled("cython_typed").largest_drop(PRICE_ARRAY),
         "Cython, typed, from a list": lambda: compiled("cython_typed").largest_drop(
             array("d", PRICES)
         ),
         "NumPy": lambda: largest_drop_numpy(NUMPY_PRICES),
-        "NumPy, from a list": lambda: largest_drop_numpy(np.array(PRICES)),
         "Numba": lambda: with_numba()["largest_drop"](NUMPY_PRICES),
-        "C with cffi": lambda: largest_drop_cffi(PRICE_ARRAY),
-        "C with ctypes": lambda: largest_drop_ctypes(PRICE_ARRAY),
     },
     "1,000 calls of a tiny function": {
         "plain Python": lambda: call_each(kernels.clamp),
-        "plain Python, written inline": clamp_inline,
-        "mypyc, unchanged": lambda: call_each(compiled("mypyc_unchanged").clamp),
-        "Cython, typed": lambda: call_each(compiled("cython_typed").clamp),
-        "Numba": lambda: call_each(with_numba()["clamp"]),
         "C with cffi": lambda: call_each(compiled("with_cffi").lib.clamp),
         "C with ctypes": lambda: call_each(library().clamp),
     },
 }
 if numba is None:
     for variants in CASES.values():
-        del variants["Numba"]
+        variants.pop("Numba", None)
 
 if __name__ == "__main__":
     import pyperf

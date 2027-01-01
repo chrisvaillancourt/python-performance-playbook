@@ -137,7 +137,6 @@ CASES = {
         "isinstance(item, Product), the class": count(
             SHIPPINGS, lambda item: isinstance(item, Product)
         ),
-        "hasattr for each member": count(SHIPPINGS, has_members),
     },
     "protocol with attributes, class with slots": {
         "isinstance(item, Priced)": count(SLOT_PRODUCTS, lambda item: isinstance(item, Priced)),
@@ -150,7 +149,13 @@ CASES = {
         "isinstance(item, Product), the class": count(
             PRODUCTS, lambda item: isinstance(item, Product)
         ),
-        'hasattr(item, "total")': count(PRODUCTS, lambda item: hasattr(item, "total")),
+    },
+    "protocol with only methods, none match": {
+        "isinstance(item, HasTotal)": count(SHIPPINGS, lambda item: isinstance(item, HasTotal)),
+        "isinstance(item, Product), the class": count(
+            SHIPPINGS, lambda item: isinstance(item, Product)
+        ),
+        'hasattr(item, "total")': count(SHIPPINGS, lambda item: hasattr(item, "total")),
     },
     "three types, one function each": {
         "singledispatch": lambda: sum([cost(item) for item in MIXED]),

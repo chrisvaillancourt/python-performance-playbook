@@ -2,16 +2,18 @@
 
 Comparing enum members with `is` costs no more than comparing two strings. Three other operations run Python code inside the `enum` module, and show up when they happen for every record:
 
-- **Combining and testing flags.** `(Access.READ | Access.WRITE) & Access.WRITE` took 0.54 µs, 28.21× as long as with integers. With `IntFlag` it was 36.15×. If the combination exists already, `Access.WRITE in READ_WRITE` took 57 ns, 4.45× as long as with integers, and `&` took 275 ns. For more than one flag the two mean different things: `(A | B) in flags` is true if both are set, `flags & (A | B)` if any of them is.
-- **Turning a value into a member.** `Status(text)` took 121 ns. A dict from values to members was 5.66× faster.
-- **Reading `status.value`** took 72 ns, so `status.value == "paid"` was 4.73× slower than comparing the text itself. Compare members in place of values.
+- **Combining and testing flags.** `(Access.READ | Access.WRITE) & Access.WRITE` took @@time for one: combine two flags and test one, Flag@@, @@ratio: Flag@@ as long as with integers. With `IntFlag` it was @@ratio: IntFlag@@. If the combination exists already, `Access.WRITE in READ_WRITE` took @@time for one: Access.WRITE in READ_WRITE@@, @@its ratio@@ as long as with integers, and `&` took @@time for one: READ_WRITE & Access.WRITE@@. For more than one flag the two mean different things: `(A | B) in flags` is true if both are set, `flags & (A | B)` if any of them is.
+- **Turning a value into a member.** `Status(text)` took @@time for one: text to member, Status(text)@@. A dict from values to members was @@ratio: text to member, BY_VALUE[text]@@ faster, and @@ratio: split a line, BY_VALUE[text]@@ with the time to split the texts from a line.
+- **Reading `status.value`** took @@time for one: member to text, status.value@@, so `status.value == "paid"` was @@ratio: status.value == 'paid'@@ slower than comparing the text itself. Compare members in place of values.
 
 ```python
 if status is Status.PAID:
     ...  # good
-status = BY_VALUE[text]  # instead of Status(text), in a hot loop. Raises KeyError, not ValueError
+status = BY_VALUE[text]  # instead of Status(text), in a hot loop. See below
 READ_WRITE = Access.READ | Access.WRITE  # once, not for every test
 ```
+
+For a text that is no value, the dict raises `KeyError` and not `ValueError`, and it doesn't call `_missing_`.
 
 ## Use it when
 
@@ -44,7 +46,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | combine two flags and test one | `Access.READ | Access.WRITE` | 538 µs ±4%, 28.21× slower | 540 µs ±12%, 42.21× slower | 604 µs ±19%, 29.45× slower |
 | combine two flags and test one | `IntFlag` | 690 µs ±5%, 36.15× slower | 784 µs ±18%, 61.28× slower | 859 µs ±22%, 41.92× slower |
 
-Each variant does its operation 1,000 times. `status._value_` avoids the Python code behind `value`. It is documented, but meant for code inside an enum class, so keep it for the rare case where a profile shows `value`.
+Each variant does its operation 1,000 times. In the case "text to member", the same strings are used again and again, and Python remembers the hash of each. `status._value_` avoids the Python code behind `value`. It is documented, but meant for code inside an enum class, so keep it for the rare case where a profile shows `value`.
 
 ## Sources
 

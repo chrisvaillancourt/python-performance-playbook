@@ -6,6 +6,12 @@ import zlib
 from collections.abc import Callable
 from compression import zstd
 
+try:
+    import zstandard
+except ImportError:
+    zstandard = None
+
+GIL_ONLY = ["zstandard>=0.26"]
 random_source = random.Random(1)
 KINDS = ["order.created", "order.paid", "order.shipped", "user.login", "user.logout"]
 
@@ -22,57 +28,27 @@ def message(i: int, kinds: list[str] = KINDS) -> bytes:
     return json.dumps(event).encode()
 
 
-def message_with_new_fields(i: int) -> bytes:
-    """The same service a year later: two fields were added and the events have new names."""
-    event = json.loads(message(i, ["cart.updated", "invoice.sent", "order.returned"]))
-    event |= {"region": random_source.choice(["eu-west-1", "us-east-2"]), "schema_version": 4}
-    return json.dumps(event).encode()
-
-
-def log_line(i: int) -> bytes:
-    """Another kind of data altogether."""
-    path = f"/api/items/{random_source.randrange(5000)}"
-    return f"10.0.{i % 256}.7 - GET {path} HTTP/1.1 200 {random_source.randrange(9999)}".encode()
-
-
 LATER = 10**6  # The measured messages come eleven days after the samples.
 SAMPLES = [message(i * 7) for i in range(5000)]
 MESSAGES = [message(LATER + i * 7) for i in range(2000)]
-CHANGED = [message_with_new_fields(LATER + i * 7) for i in range(2000)]
-OTHER = [log_line(i) for i in range(2000)]
-SMALL = zstd.train_dict(SAMPLES, 2**10)
-MEDIUM = zstd.train_dict(SAMPLES, 2**13)
-LARGE = zstd.train_dict(SAMPLES, 2**16)
+DICTIONARY = zstd.train_dict(SAMPLES, 2**13)
+ZLIB_DICTIONARY = b"".join(SAMPLES[:300])[-(2**15) :]  # Any bytes will do, so take messages.
 
 
 def share(packed: list[bytes], messages: list[bytes]) -> str:
     return f"{sum(map(len, packed)) / sum(map(len, messages)):.0%} of the size"
 
 
-def compress_each(messages: list[bytes], **options) -> Callable[[], list[bytes]]:
-    return lambda: [zstd.compress(item, **options) for item in messages]
+def compress_each(**options) -> list[bytes]:
+    return [zstd.compress(item, **options) for item in MESSAGES]
 
 
-def reuse_compressor(messages: list[bytes], **options) -> Callable[[], list[bytes]]:
-    def run() -> list[bytes]:
-        compress = zstd.ZstdCompressor(**options).compress
-        return [compress(item, zstd.ZstdCompressor.FLUSH_FRAME) for item in messages]
-
-    return run
+def reuse_compressor(**options) -> list[bytes]:
+    compress = zstd.ZstdCompressor(**options).compress
+    return [compress(item, zstd.ZstdCompressor.FLUSH_FRAME) for item in MESSAGES]
 
 
-ZLIB_DICTIONARY = b"".join(SAMPLES[:300])[-(2**15) :]  # Any bytes will do, so take messages.
-
-
-def zlib_compress() -> list[bytes]:
-    packed = []
-    for item in MESSAGES:
-        compressor = zlib.compressobj(zdict=ZLIB_DICTIONARY)
-        packed.append(compressor.compress(item) + compressor.flush())
-    return packed
-
-
-def zlib_copies() -> list[bytes]:
+def copy_zlib_compressor() -> list[bytes]:
     """Prepare the dictionary once, and copy the compressor for each message."""
     prepared = zlib.compressobj(zdict=ZLIB_DICTIONARY)
     packed = []
@@ -82,129 +58,71 @@ def zlib_copies() -> list[bytes]:
     return packed
 
 
-ZLIB_PACKED = zlib_compress()
-
-
-def zlib_decompress() -> int:
-    return len([zlib.decompressobj(zdict=ZLIB_DICTIONARY).decompress(item) for item in ZLIB_PACKED])
-
-
-def sized(name: str, run: Callable, messages: list[bytes]) -> dict[str, Callable[[], int]]:
-    return {f"{name}: {share(run(), messages)}": lambda: len(run())}
-
-
-def decompress_each(packed: list[bytes], **options) -> Callable[[], int]:
-    return lambda: len([zstd.decompress(item, **options) for item in packed])
-
-
 def one_frame() -> list[bytes]:
     return [zstd.compress(b"\n".join(MESSAGES))]
 
 
-def train(count: int, size: int) -> Callable[[], int]:
-    samples = SAMPLES[:count]
-    return lambda: zstd.train_dict(samples, size).dict_id > 0
+def sized(name: str, run: Callable[[], list[bytes]]) -> dict[str, Callable[[], bool]]:
+    """Put the size into the name, because every variant of a case has to return the same."""
+    return {f"{name}: {share(run(), MESSAGES)}": lambda: len(run()) > 0}
 
 
-def few_samples(count: int) -> zstd.ZstdDict:
-    return zstd.train_dict(SAMPLES[:count], 2**13)
+PLAIN = reuse_compressor()
+WITH_DICTIONARY = reuse_compressor(zstd_dict=DICTIONARY.as_digested_dict)
+WITH_ZLIB = copy_zlib_compressor()
 
 
-CASES: dict[str, dict[str, Callable[[], int]]] = {
+def decompress_each(packed: list[bytes], **options) -> list[bytes]:
+    return [zstd.decompress(item, **options) for item in packed]
+
+
+def reuse_decompressor(packed: list[bytes], **options) -> list[bytes]:
+    """The `zstandard` package reads any number of frames with one decompressor."""
+    assert zstandard is not None
+    decompress = zstandard.ZstdDecompressor(**options).decompress
+    return [decompress(item) for item in packed]
+
+
+def decompress_with_zlib() -> list[bytes]:
+    return [zlib.decompressobj(zdict=ZLIB_DICTIONARY).decompress(item) for item in WITH_ZLIB]
+
+
+DECOMPRESS: dict[str, Callable[[], object]] = {
+    "zstd.decompress(zstd_dict=d)": lambda: decompress_each(WITH_DICTIONARY, zstd_dict=DICTIONARY),
+    "zstd.decompress, no dictionary": lambda: decompress_each(PLAIN),
+    "zlib with zdict": decompress_with_zlib,
+}
+if zstandard:
+    SAME_DICTIONARY = zstandard.ZstdCompressionDict(DICTIONARY.dict_content)
+    DECOMPRESS |= {
+        "zstandard, one ZstdDecompressor(dict_data=d)": lambda: reuse_decompressor(
+            WITH_DICTIONARY, dict_data=SAME_DICTIONARY
+        ),
+        "zstandard, one ZstdDecompressor, no dictionary": lambda: reuse_decompressor(PLAIN),
+    }
+CASES: dict[str, dict[str, Callable[[], object]]] = {
     "compress": {
-        **sized("no dictionary", compress_each(MESSAGES), MESSAGES),
-        **sized("one ZstdCompressor, no dictionary", reuse_compressor(MESSAGES), MESSAGES),
-        **sized("zstd_dict=d, 8 KiB", compress_each(MESSAGES, zstd_dict=MEDIUM), MESSAGES),
+        **sized("zstd.compress", compress_each),
+        **sized("one ZstdCompressor", reuse_compressor),
+        **sized("zstd.compress(zstd_dict=d)", lambda: compress_each(zstd_dict=DICTIONARY)),
         **sized(
-            "zstd_dict=d.as_digested_dict, 8 KiB",
-            compress_each(MESSAGES, zstd_dict=MEDIUM.as_digested_dict),
-            MESSAGES,
+            "one ZstdCompressor(zstd_dict=d)",
+            lambda: reuse_compressor(zstd_dict=DICTIONARY.as_digested_dict),
         ),
-        **sized(
-            "one ZstdCompressor, 1 KiB",
-            reuse_compressor(MESSAGES, zstd_dict=SMALL.as_digested_dict),
-            MESSAGES,
-        ),
-        **sized(
-            "one ZstdCompressor, 8 KiB",
-            reuse_compressor(MESSAGES, zstd_dict=MEDIUM.as_digested_dict),
-            MESSAGES,
-        ),
-        **sized(
-            "one ZstdCompressor, 64 KiB",
-            reuse_compressor(MESSAGES, zstd_dict=LARGE.as_digested_dict),
-            MESSAGES,
-        ),
-        **sized("zlib with zdict, 32 KiB", zlib_compress, MESSAGES),
-        **sized("zlib with zdict, copies of one compressor", zlib_copies, MESSAGES),
-        f"all in one frame, no dictionary: {share(one_frame(), MESSAGES)}": lambda: (
-            len(one_frame()) * 2000
-        ),
+        **sized("zlib with zdict, copies of one compressor", copy_zlib_compressor),
+        **sized("all in one frame, no dictionary", one_frame),
     },
-    "decompress": {
-        "no dictionary": decompress_each(compress_each(MESSAGES)()),
-        "zstd_dict=d, 8 KiB": decompress_each(
-            compress_each(MESSAGES, zstd_dict=MEDIUM)(), zstd_dict=MEDIUM
-        ),
-        "zstd_dict=d, 64 KiB": decompress_each(
-            compress_each(MESSAGES, zstd_dict=LARGE)(), zstd_dict=LARGE
-        ),
-        "zlib with zdict, 32 KiB": zlib_decompress,
-    },
-    "messages with new fields": {
-        **sized("no dictionary", compress_each(CHANGED), CHANGED),
-        **sized(
-            "the old dictionary, 8 KiB",
-            reuse_compressor(CHANGED, zstd_dict=MEDIUM.as_digested_dict),
-            CHANGED,
-        ),
-        **sized(
-            "a new dictionary, 8 KiB",
-            reuse_compressor(
-                CHANGED,
-                zstd_dict=zstd.train_dict(
-                    [message_with_new_fields(i * 7) for i in range(5000)], 2**13
-                ).as_digested_dict,
-            ),
-            CHANGED,
-        ),
-    },
-    "dictionary from fewer samples": {
-        **sized(
-            "8 KiB from 5,000 messages",
-            reuse_compressor(MESSAGES, zstd_dict=MEDIUM.as_digested_dict),
-            MESSAGES,
-        ),
-        **sized(
-            "8 KiB from 1,000 messages",
-            reuse_compressor(MESSAGES, zstd_dict=few_samples(1000).as_digested_dict),
-            MESSAGES,
-        ),
-        **sized(
-            "8 KiB from 100 messages",
-            reuse_compressor(MESSAGES, zstd_dict=few_samples(100).as_digested_dict),
-            MESSAGES,
-        ),
-    },
-    "log lines": {
-        **sized("no dictionary", compress_each(OTHER), OTHER),
-        **sized(
-            "the dictionary for JSON, 8 KiB",
-            reuse_compressor(OTHER, zstd_dict=MEDIUM.as_digested_dict),
-            OTHER,
-        ),
-    },
-    "train a dictionary": {
-        "8 KiB from 1,000 messages": train(1000, 2**13),
-        "8 KiB from 5,000 messages": train(5000, 2**13),
-        "64 KiB from 5,000 messages": train(5000, 2**16),
+    "decompress": DECOMPRESS,
+    "train a dictionary of 8 KiB": {
+        "from 1,000 messages": lambda: zstd.train_dict(SAMPLES[:1000], 2**13).dict_id > 0,
+        "from 5,000 messages": lambda: zstd.train_dict(SAMPLES, 2**13).dict_id > 0,
     },
 }
 
 if __name__ == "__main__":
     import pyperf
 
-    runner = pyperf.Runner(processes=8)  # Each one trains the dictionaries first.
+    runner = pyperf.Runner(processes=8)  # Each one trains the dictionary first.
     for case, variants in CASES.items():
         for name, func in variants.items():
             runner.bench_func(f"{case}: {name}", func, metadata={"case": case, "variant": name})

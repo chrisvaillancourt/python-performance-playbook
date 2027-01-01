@@ -12,7 +12,7 @@ order = 80
 cells = [
     "Turn text into an enum member with `Status(text)`",
     "[A dict from value to member](README.md)",
-    "5.66×",
+    "@@ratio: text to member, BY_VALUE[text]@@, or @@ratio: split a line, BY_VALUE[text]@@ with splitting the line",
     "It runs a few times for each request",
 ]
 
@@ -22,6 +22,6 @@ order = 90
 cells = [
     'Combine enum flags with `\|` in a hot loop',
     "[Combine them once](README.md), and test with `in`",
-    "Combining and testing took 28.21× as long as with integers, `in` alone 4.45×",
+    "Combining and testing took @@ratio: combine two flags and test one, Flag@@ as long as with integers, `in` alone @@ratio: Access.WRITE in READ_WRITE@@",
     "You test for any of several flags: that is `&`, while `in` means all",
 ]

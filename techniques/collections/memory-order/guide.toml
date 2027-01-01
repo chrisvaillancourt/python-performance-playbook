@@ -12,6 +12,6 @@ order = 210
 cells = [
     "Make an object for each of 100,000 rows, only to add them up",
     "[Add up while you read](README.md)",
-    "7× to 9.6× without parsing, 1.15× for a whole program. Visiting a million objects in random order took 6.91× as long as in the order they were made",
+    "@@ratio: total by user, 100,000 records, added up while reading@@ without parsing, 1.15× for a whole program. Visiting a million objects in random order took @@ratio: 1,000,000 records, shuffled@@ as long as in the order they were made",
     "Later steps need the records",
 ]

@@ -1,17 +1,21 @@
 # Search a large file with `mmap`, or in large chunks
 
-Finding one line near the end of a log of 174 MiB took 0.3 to 0.4 s with a loop over the lines. Searching the bytes with `mmap` took 0.12 s, or 2.4× to 3.5× less in four runs, because Python no longer makes an object for each line. Reading the file in pieces of 1 MiB and searching those was as fast. For a file in the cache, `grep` was the fastest with 0.08 s, its start included.
+Finding one line near the end of a log of 174 MiB took @@time: one text, near the end, for line in file@@ with a loop over the lines. Searching the bytes with `mmap` was @@ratio: one text, near the end, mmap.find@@ faster, because Python no longer makes an object for each line. Reading the file in pieces of 1 MiB and searching those was @@ratio: one text, near the end, read 1 MiB at a time@@ faster. `grep` took @@time: one text, near the end, grep@@, its start included.
 
-If you look for several texts, call `find` for each. For ten texts, that was 2.07× to 3.11× faster than the loop, although it goes through the file several times. One regular expression for all of them can be much better or much worse:
+If you look for several texts, call `find` for each. For ten words, that was @@ratio: ten log words, mmap.find for each@@ faster than the loop, although it goes through the file several times. One regular expression for all of them can be much better or much worse, because `re` has to stop at every byte that one of the texts starts with:
 
-- **All texts start with the same characters**, such as `id=`: the expression took 0.18 s with `mmap`, against 0.61 s for ten times `find`.
-- **They start differently**: it took 1.91 s, against 0.65 s. Now the `re` module has to try the alternatives at every byte.
+- **All texts start with the same characters**, such as `id=`: the expression took @@time: ten texts that start the same, one pattern for all@@, against @@time: the same case, mmap.find for each@@ for ten times `find`.
+- **They start with characters that each line has few of**, such as the capital letters of `ERROR` in a log: @@time: ten log words, one pattern for all@@ against @@time: the same case, mmap.find for each@@.
+- **They start with common letters**: @@time: ten texts that start with common letters, one pattern for all@@ against @@time: the same case, mmap.find for each@@.
+
+The package `google-re2` took @@time: lowest of the three google-re2 rows@@ to @@time: highest of the three@@ for these three cases.
 
 ```python
 pattern = re.compile(b"|".join([re.escape(text) for text in texts]))
 with open(path, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
-    position = data.find(b"id=8f3a")  # one text, -1 if it is missing
-    line = data[data.rfind(b"\n", 0, position) + 1 : data.find(b"\n", position)]
+    position = data.find(b"id=8f3a")  # one text
+    if position >= 0:  # with -1, the next line would return the last line of the file
+        line = data[data.rfind(b"\n", 0, position) + 1 : data.find(b"\n", position)]
     positions = [match.start() for match in pattern.finditer(data)]  # only if they start the same
 ```
 
@@ -81,13 +85,12 @@ Peak memory allocated by one call, from `tracemalloc`:
 | one line, near the end, not in the cache | `read 1 MiB at a time, find` | 3 MiB |
 | one line, near the end, not in the cache | `grep -m 1 -F` | 366 KiB |
 
-The file has two million lines. The time of the loop over the lines varied between runs, from 298 to 417 ms for one text, while `mmap.find` always took 114 to 122 ms.
+The file has two million lines.
 
 "Not in the cache" means that Linux was told to forget the file before each search, and [page_cache.py](page_cache.py) shows that it did. The disk of this machine then delivered 2 GB/s, so little changed. On a slow disk, waiting for the data takes most of the time, and the way to search matters less.
-
-`tracemalloc` sees only what Python allocates. Mapped pages and the memory of `grep` aren't part of the second table, and the system can take back mapped pages whenever it needs the memory.
 
 ## Sources
 
 - [`mmap`](https://docs.python.org/3.15/library/mmap.html)
+- [`Lib/re/_compiler.py`](https://github.com/python/cpython/blob/3.15/Lib/re/_compiler.py), where `_compile_info` looks for a common start, or else for the set of first characters
 - [`Modules/mmapmodule.c`](https://github.com/python/cpython/blob/3.15/Modules/mmapmodule.c), where the search doesn't release the GIL

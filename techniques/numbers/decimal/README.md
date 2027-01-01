@@ -1,8 +1,8 @@
 # `Decimal` is fast enough for most money
 
-`Decimal` has been written in C since Python 3.3, and costs little. Reading a price from text, multiplying it by a quantity and adding it to a total took 0.23 µs. Integer cents were 2.20× faster at that, which saves 0.13 s for a million prices.
+`Decimal` has been written in C since Python 3.3, and costs little. Reading a price from text, multiplying it by a quantity and adding it to a total took @@time for one: read, multiply, add, write the total, Decimal@@. Integer cents were @@ratio: read, multiply, add, write the total, integer cents@@ faster at that, which saves @@seconds: the difference for a million prices@@ for a million prices.
 
-The gain is in the arithmetic, where cents were 4.74× faster. Reading took about as long with `round(float(text) * 100)` as with `Decimal(text)`. Writing a price was 2.04× slower with cents, because it takes several steps in Python. So a program that writes every price it reads gains nothing.
+The gain is in the arithmetic, where a loop over cents was @@ratio: multiply and add, integer cents@@ faster. If the prices are in a list of cents already, `math.sumprod` adds them up in C, @@ratio: multiply and add, math.sumprod(cents, quantities)@@ faster than the loop with `Decimal`. Given `Decimal` numbers, it gained only @@ratio: multiply and add, math.sumprod(Decimals, quantities)@@. Reading a price took @@time for one: read a price, Decimal(text)@@ with `Decimal(text)` and @@time for one: read a price, round(float(text) * 100)@@ with `round(float(text) * 100)`. Writing a price was @@ratio: write a price, integer cents@@ slower with cents, because it takes several steps in Python. So a program that writes every price it reads gains nothing.
 
 ```python
 def format_cents(cents):
@@ -10,13 +10,13 @@ def format_cents(cents):
     return f"{'-' if cents < 0 else ''}{units:,}.{rest:02}"
 
 
-total = sum([round(float(text) * 100) * quantity for text, quantity in lines])
-print(format_cents(total))
+cents = [round(float(text) * 100) for text in texts]  # drops a third decimal without an error
+print(format_cents(math.sumprod(cents, quantities)))
 ```
 
 ## Use it when
 
-- You add up many millions of prices, or calculate with them again and again, and all of them have two decimals.
+- You calculate with the same millions of prices again and again, and all of them have two decimals. Keep them as cents, and hand whole lists to `math.sumprod` or arrays to [NumPy](../numpy/README.md).
 
 ## Don't use it when
 
@@ -47,10 +47,11 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | prices in JSON | `json.loads(text), then round to cents` | 238 µs ±25%, within noise | 191 µs ±8%, within noise | 255 µs ±26%, within noise |
 | prices in JSON | `json.loads(text), floats` | 167 µs ±24%, within noise | 132 µs ±5%, 1.99× faster | 158 µs ±9%, 1.62× faster |
 
-Each variant handles 1,000 prices. `parse_float=Decimal` in `json.loads` cost about as much as rounding floats to cents. It leaves a whole number such as `5` as an `int`. An earlier run gave 5.33× in place of 4.74×, and 2.11× in place of 2.04×.
+Each variant handles 1,000 prices. Parsing prices in JSON took @@time: json.loads(text, parse_float=Decimal)@@ with `parse_float=Decimal` and @@time: json.loads(text), then round to cents@@ with rounding to cents. It leaves a whole number such as `5` as an `int`.
 
 ## Sources
 
 - [`decimal`](https://docs.python.org/3.15/library/decimal.html)
 - [What's New in Python 3.3: decimal](https://docs.python.org/3/whatsnew/3.3.html#decimal), on the version in C
+- [`math.sumprod`](https://docs.python.org/3.15/library/math.html#math.sumprod)
 - [`json.loads(parse_float=)`](https://docs.python.org/3.15/library/json.html#json.load)

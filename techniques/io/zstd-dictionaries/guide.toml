@@ -12,6 +12,16 @@ order = 80
 cells = [
     "Compress many small, similar messages",
     "[One `ZstdCompressor` with a trained dictionary](README.md)",
-    "42% of the size, where zstd alone kept 99%. 20.22× faster than `zstd.compress` for each",
+    "42% of the size, where zstd alone kept 99%. @@ratio: compress, one ZstdCompressor(zstd_dict=d)@@ faster than `zstd.compress` for each",
     "You can put many messages into one frame, which was smaller and faster still",
+]
+
+[[rows]]
+table = "Files and data formats"
+order = 85
+cells = [
+    "Read many small Zstandard messages",
+    "[One `ZstdDecompressor` of the package `zstandard`](README.md)",
+    "@@ratio: decompress, zstandard, one ZstdDecompressor(dict_data=d)@@ against `zstd.decompress` for each",
+    "You need the free-threaded build, which has no wheel yet",
 ]

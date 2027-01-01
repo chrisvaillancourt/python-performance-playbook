@@ -1,10 +1,10 @@
 # Compile the one loop that is still too slow
 
-First rewrite the loop in plain Python. For an edit distance, keeping one row in place of two and comparing in place of calling `min` made it 1.73× faster, as fast as compiling the original with Cython.
+Look for a package first. The example in this note is the edit distance of two texts, and for that problem the answer is [rapidfuzz](https://pypi.org/project/rapidfuzz/). It was @@ratio: rapidfuzz against plain Python, tuned@@ faster than the better of two Python versions here, and @@ratio: rapidfuzz against the fastest compiled loop@@ faster than the best loop that we compiled, because it uses a better algorithm. The rest is for loops that no package has.
 
-Then compile it with C types. Against that better Python version, typed Cython was 44× faster, C 53× and Numba 56×. A loop over 10,000 numbers ran 12.15× faster in Cython, 11.94× in C and 25.74× in Numba.
+Then rewrite the loop in plain Python. Keeping one row in place of two and comparing in place of calling `min` made it @@ratio: plain Python, tuned@@ faster. Compiling the original with Cython gave @@ratio: Cython, unchanged@@.
 
-Compiling Python code as it is gives far less: 6.55× with mypyc for the numbers, and next to nothing (1.07×) for the text.
+Then compile it with C types. Against that better Python version, typed Cython was @@ratio: Cython, typed against tuned@@ faster, C @@ratio: C with cffi against tuned@@ and Numba @@ratio: Numba against tuned@@. A loop over 10,000 numbers ran @@ratio: Cython, typed, prices@@ faster in Cython and @@ratio: Numba, prices@@ in Numba. mypyc gave far less: @@ratio: mypyc, unchanged, prices@@ for the numbers without a change to the code, and @@ratio: mypyc, typed against tuned@@ for the text with its native integers.
 
 | Tool | What it needs | What you write | Free-threaded 3.15 |
 |---|---|---|---|
@@ -17,7 +17,7 @@ Compiling Python code as it is gives far less: 6.55× with mypyc for the numbers
 **Which one?**
 
 - NumPy, if the loop can be written as operations on whole arrays.
-- Numba, for a loop over numbers in arrays, if your users can install it. It was the fastest here with the least work. Numba 0.68 needs NumPy below 2.6.
+- Numba, for a loop over numbers in arrays, if your users can install it. It was the fastest of these tools here, with the least work. Numba 0.68 needs NumPy below 2.6.
 - Cython, for text, for free-threaded Python, or if you ship a package anyway.
 - mypyc, if the slow code is typed Python in many functions and classes. That is what it is made for (mypy itself is compiled with it), and it isn't measured here.
 - cffi, if the C code exists already. Prefer it to ctypes for functions that you call often.
@@ -30,15 +30,15 @@ An extension that doesn't declare support for free threading turns the GIL back 
 
 ## Use it when
 
-- A profile still points at one small loop after a better algorithm, the standard library and NumPy.
-- The loop does a lot of work in each call. Calling into compiled code has a price of its own: about 0.1 µs with cffi and Numba, and 0.45 µs with ctypes. A function that only compares three numbers got 2.88× slower with cffi and 13.46× slower with ctypes. Move the loop into the compiled code, not the function that the loop calls.
+- A profile still points at one small loop, and neither a better algorithm, the standard library, NumPy nor another package solves it.
+- The loop does a lot of work in each call. Calling into compiled code has a price of its own. A function that only compares three numbers got @@ratio: C with cffi, tiny function@@ slower with cffi and @@ratio: C with ctypes, tiny function@@ slower with ctypes. Move the loop into the compiled code, not the function that the loop calls.
 
 ## Don't use it when
 
 - The time is spread over many functions. Then there is no one loop to compile.
-- The data has to be converted for each call. Turning a list into an array took more time than the loop: the typed Cython version fell from 12.15× to 1.34× faster, and NumPy became slower than plain Python.
+- The data has to be converted for each call. Turning a list into an array took more time than the loop: the typed Cython version fell from @@ratio: Cython, typed, prices@@ to @@ratio: Cython, typed, from a list@@ faster.
 - You can't build wheels for every platform you support, and your users have no compiler.
-- The input can be empty or wrong and nothing checks it. C, and Cython with `boundscheck=False`, read whatever lies in memory where Python raises `IndexError`, and C integers wrap around without an error. The loops here had that bug for an empty list until a reviewer found it.
+- The input can be empty or wrong and nothing checks it. C, Numba, and Cython with `boundscheck=False` read whatever lies in memory where Python raises `IndexError`, and their integers wrap around without an error. For an empty array, the Numba loop here returns 0.0 where plain Python raises. Test with `numba.njit(boundscheck=True)`, and with Cython's check on.
 
 ## Results
 
@@ -73,7 +73,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | 1,000 calls of a tiny function | `C with cffi` | 99.2 µs ±11%, 2.88× slower | 91.8 µs ±0%, 3.69× slower | 69.2 µs ±3%, 1.83× slower |
 | 1,000 calls of a tiny function | `C with ctypes` | 464 µs ±0%, 13.46× slower | 461 µs ±0%, 18.55× slower | 477 µs ±0%, 12.60× slower |
 
-"Unchanged" compiles [kernels.py](kernels.py) as it is, and "typed" is [typed_cython.pyx](typed_cython.pyx) or [typed_mypyc.py](typed_mypyc.py). The numbers are in an `array` or a NumPy array unless the row says otherwise, except for plain Python and mypyc, which use a list. [build.py](build.py) compiles everything with gcc 13, with `-O2`, or `-O3` for mypyc, which is its default. It takes 2 to 4 seconds for each Cython and mypyc module and half a second for cffi. `-O3 -march=native` didn't make the C loops faster in the same script. Building, importing and Numba's compilation are left out of the times. A shorter second run gave the same order, with 12.56× for Cython, 12.41× for cffi and 25.50× for Numba on the numbers. The typed text loops use the better algorithm, so compare them with "plain Python, tuned": 1.02 ms.
+"Unchanged" compiles [kernels.py](kernels.py) as it is, and "typed" is [typed_cython.pyx](typed_cython.pyx) or [typed_mypyc.py](typed_mypyc.py). The typed text loops also keep one row, so compare them with "plain Python, tuned". The numbers are in an `array` or a NumPy array unless the row says otherwise, except for plain Python and mypyc, which use a list. [build.py](build.py) compiles everything with gcc 13, with `-O2`, or `-O3` for mypyc, which is its default. It takes 2 to 4 seconds for each Cython and mypyc module and half a second for cffi. `-O3 -march=native` didn't make the C loops faster in [first_call.py](first_call.py). Building, importing and Numba's compilation are left out of the times.
 
 The Cython row for unchanged code on the free-threaded build ran with the GIL on, for the reason above.
 
@@ -82,6 +82,7 @@ The Cython row for unchanged code on the free-threaded build ran with the GIL on
 - [Cython: free threading](https://docs.cython.org/en/latest/src/userguide/freethreading.html)
 - [mypyc: native integers](https://mypyc.readthedocs.io/en/latest/int_operations.html), and [free threading](https://mypyc.readthedocs.io/en/latest/differences_from_python.html#free-threading)
 - [CFFI: overview](https://cffi.readthedocs.io/en/stable/overview.html), where the faster API mode used here is explained
+- [rapidfuzz: changelog](https://github.com/rapidfuzz/RapidFuzz/blob/main/CHANGELOG.rst), on its bit-parallel algorithm
 - [Numba: version support](https://numba.readthedocs.io/en/stable/user/installing.html#version-support-information)
 
 These sites were blocked where the note was written. The claims were checked against the documentation in the source packages on PyPI.

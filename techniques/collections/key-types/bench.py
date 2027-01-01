@@ -7,8 +7,10 @@ from typing import NamedTuple
 
 COUNTRIES = ["CA", "DE", "FR", "GB", "JP", "US"]
 PAIRS = [(COUNTRIES[i % 6], f"SKU-{i * 7}") for i in range(1000)]
-# What a file would give: equal strings, but other objects, so they have to be compared.
+# What a file would give: equal strings, but other objects, so they have to be compared. Python
+# remembers their hash after the first lookup. Those that are split from LINES have none yet.
 WANTED: list[tuple[str, str]] = [(country, sku) for country, sku in json.loads(json.dumps(PAIRS))]
+LINES = [f"{country},{sku}" for country, sku in PAIRS]
 
 
 @dataclass(frozen=True)
@@ -29,17 +31,26 @@ def existing_keys(make: Callable[[str, str], Hashable]) -> Callable[[], int]:
     return lambda: sum([table[key] for key in keys])
 
 
-CASES = {
-    "make a key, look it up": {
-        "(country, sku), a tuple": lambda: sum([TUPLES[country, sku] for country, sku in WANTED]),
-        "NamedTuple": lambda: sum([NAMED[Named(country, sku)] for country, sku in WANTED]),
+def split_lines() -> list[list[str]]:
+    return [line.split(",") for line in LINES]
+
+
+def make_and_look_up(rows: Callable[[], list]) -> dict[str, Callable[[], int]]:
+    return {
+        "(country, sku), a tuple": lambda: sum([TUPLES[country, sku] for country, sku in rows()]),
+        "NamedTuple": lambda: sum([NAMED[Named(country, sku)] for country, sku in rows()]),
         "@dataclass(frozen=True)": lambda: sum(
-            [FROZEN[Frozen(country, sku)] for country, sku in WANTED]
+            [FROZEN[Frozen(country, sku)] for country, sku in rows()]
         ),
         "PRICES[country][sku], nested dicts": lambda: sum(
-            [NESTED[country][sku] for country, sku in WANTED]
+            [NESTED[country][sku] for country, sku in rows()]
         ),
-    },
+    }
+
+
+CASES = {
+    "make a key, look it up": make_and_look_up(lambda: WANTED),
+    "split a line, make a key, look it up": make_and_look_up(split_lines),
     "look up with a key that exists": {
         "tuple": existing_keys(lambda country, sku: (country, sku)),
         "NamedTuple": existing_keys(Named),

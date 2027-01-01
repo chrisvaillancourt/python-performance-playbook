@@ -1,10 +1,10 @@
 # Don't make an object for each row if you only need totals
 
-Adding up waiting times by user for 100,000 records was 7× to 9.6× faster in the loop that reads them, in three runs, than by first making an object for each record, grouping the objects, and then going through the groups.
+Adding up waiting times by user for 100,000 records was @@ratio: total by user, 100,000 records, added up while reading@@ faster in the loop that reads them than by first making an object for each record, grouping the objects, and then going through the groups. For 1,000 records it was @@ratio: total by user, 1,000 records, added up while reading@@.
 
-At this size, most of that is the work of making and freeing the objects. The garbage collector, which looks through them again and again, is another part: without it, the slow version took 58 ms in place of 79 ms.
+The objects cost more the more of them there are. With 1,000 records, grouping them and adding up took @@time for one record: the steps, 1,000 records, group them and add up@@ for each record, and with 100,000 records @@time for one record: the steps, 100,000 records, group them and add up@@, with the same Python code. Making the objects went from @@time for one record: the steps, 1,000 records, make the objects@@ to @@time for one record: the steps, 100,000 records, make the objects@@. The garbage collector adds to that, because it looks through the objects again and again: without it, the slow version took @@time: total by user, 100,000 records, gc.disable()@@ in place of @@time: total by user, 100,000 records, an object for each@@.
 
-With more objects, a third thing matters: where they lie in memory. A loop over a million records took 6.91× as long when the same records were visited in random order, with exactly the same Python code. For 100,000 records it was 2.31×. For 1,000 records, which fit into the processor's cache, the order made next to no difference on the default build.
+The likely reason is where the objects lie in memory. A loop over a million records took @@ratio: 1,000,000 records, shuffled@@ as long when the same records were visited in random order. For 100,000 records it was @@ratio: 100,000 records, shuffled@@. For 1,000 records, which fit into the processor's cache, the order made @@compare: 1,000 records, shuffled, or "next to no difference" if within noise@@.
 
 ```python
 # An object for each request, spread over the memory, then visited again and again
@@ -56,7 +56,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | 1,000,000 records | `the same records, shuffled` | 138 ms ±18%, 6.91× slower | 93.4 ms ±5%, 5.48× slower | 162 ms ±30%, 4.98× slower |
 | 1,000,000 records | `a list with only the numbers` | 15.6 ms ±9%, 1.29× faster | 11.5 ms ±6%, 1.48× faster | 23.6 ms ±17%, 1.38× faster |
 
-The rows are ready-made tuples here. In a real program that parses text first, the gain is smaller: in the [case study](../../../case-studies/daily-report/README.md), the same step made the whole report 1.15× faster. The difference from `gc.disable()` is within noise in this table. In another run it was 1.38× with a smaller spread.
+The rows are ready-made tuples here. In a real program that parses text first, the gain is smaller: in the [case study](../../../case-studies/daily-report/README.md), the same step made the whole report 1.15× faster. "The steps" run without the garbage collector.
 
 The records are dataclasses with `slots=True` and three fields. This machine has 2 MiB of second-level cache for each core and 260 MiB of third-level cache, shared with other virtual machines. On a machine with less, the effect starts earlier.
 

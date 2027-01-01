@@ -8,11 +8,21 @@ order = 160
 
 [[rows]]
 table = "When one small loop is still too slow"
+order = 5
+cells = [
+    "Compares texts, or does something else that many programs need",
+    "Nothing. [Look for a package](README.md)",
+    "rapidfuzz computed an edit distance @@ratio: rapidfuzz against plain Python, tuned@@ faster than plain Python, and @@ratio: rapidfuzz against the fastest compiled loop@@ faster than the best loop compiled here",
+    "",
+]
+
+[[rows]]
+table = "When one small loop is still too slow"
 order = 10
 cells = [
     "Works on numbers in arrays",
     "[Numba](README.md)",
-    "25.74×, where NumPy gave 3.65×",
+    "@@ratio: Numba, prices@@, where NumPy gave @@ratio: NumPy, prices@@",
     "You need the free-threaded build, or NumPy 2.6",
 ]
 
@@ -22,7 +32,7 @@ order = 20
 cells = [
     "Works on text, or goes into a package",
     "[Cython with C types](README.md)",
-    "44× for text, 12.15× for numbers",
+    "@@ratio: Cython, typed against plain Python, tuned@@ for text, @@ratio: Cython, typed, prices@@ for numbers",
     "Users must build it and have no compiler",
 ]
 
@@ -32,7 +42,7 @@ order = 30
 cells = [
     "Exists in C already",
     "[cffi](README.md)",
-    "53× for text, 11.94× for numbers, like ctypes",
+    "@@ratio: C with cffi against plain Python, tuned@@ for text",
     "",
 ]
 
@@ -40,9 +50,9 @@ cells = [
 table = "When one small loop is still too slow"
 order = 40
 cells = [
-    "Is typed Python that you don't want to change",
+    "Is typed Python, or can be typed with small changes",
     "[mypyc](README.md)",
-    "6.55× for numbers, but only 1.07× for text",
+    "@@ratio: mypyc, unchanged, prices@@ for numbers, and @@ratio: mypyc, typed against plain Python, tuned@@ for text with its native integers",
     "",
 ]
 
@@ -52,6 +62,6 @@ order = 50
 cells = [
     "Is a tiny function that Python calls in a loop",
     "[Compile the loop around it](README.md)",
-    "The call alone made it 2.88× slower with cffi, 13.46× with ctypes",
+    "The call alone made it @@ratio: C with cffi, tiny function@@ slower with cffi, @@ratio: C with ctypes, tiny function@@ with ctypes",
     "",
 ]

@@ -32,7 +32,7 @@ A good part of the old advice no longer holds. The interpreter specializes itsel
 6. **Leave the JIT off unless you have measured your program with it.** `PYTHON_JIT=1` helps a few small hot loops, and slows down programs with much hot code. Let the test run for ten seconds or more.
 7. **Use threads for CPU work only on the free-threaded build**, and give each thread its own data. Even reading shared floats, strings and handlers can make four threads slower than one. On the default build use processes or interpreters.
 8. **Defer imports** that a command doesn't always need, with `lazy import`.
-9. **Compile the last slow loop**, if one is left and it is small. [Numba or Cython with types](#when-one-small-loop-is-still-too-slow) gave 12× to 56×.
+9. **Compile the last slow loop**, if one is left, it is small, and no package does the job. [Numba or Cython with types](#when-one-small-loop-is-still-too-slow) gave @@lowest: Cython, typed, prices@@ to @@highest: Numba against plain Python, tuned@@.
 10. **Measure again, and keep the change only if it matters.** Within noise means no gain.
 
 For agents: don't apply a tip outside a hot path that a profile or the user has pointed out. Read the "Don't use it when" section of the note before you change code. When you report a gain, report what you measured in the user's program, not a ratio from this page.
@@ -247,7 +247,7 @@ Each sign had exceptions among fifteen real jobs, so none of them replaces a tes
 
 ### When one small loop is still too slow
 
-First check that a better algorithm, the standard library and NumPy don't solve it, and rewrite it in [plain Python without hidden calls](techniques/functions/compile-one-loop/README.md), which gained 1.73× for an edit distance. Then compile that loop, with C types. The [note](techniques/functions/compile-one-loop/README.md) compares the tools.
+First look for a package that does it, a better algorithm, or a function of the standard library or NumPy. Then rewrite the loop in [plain Python without hidden calls](techniques/functions/compile-one-loop/README.md), which gained @@ratio: plain Python, tuned@@ for an edit distance. Then compile that loop, with C types. The [note](techniques/functions/compile-one-loop/README.md) compares the tools.
 
 <!-- table: When one small loop is still too slow -->
 
@@ -261,7 +261,7 @@ First check that a better algorithm, the standard library and NumPy don't solve 
 
 <!-- end -->
 
-The gains for text are against the better Python version. Compiled loops don't check indexes and integer sizes unless you do it: test them with empty and wrong input.
+The gains for text are against the better Python version. Compiled loops, also those from Numba, don't check indexes and integer sizes unless you do it: test them with empty and wrong input.
 
 On the free-threaded build, check `sys._is_gil_enabled()` after the import. Cython modules turn the GIL back on unless they are compiled with `freethreading_compatible=True`.
 

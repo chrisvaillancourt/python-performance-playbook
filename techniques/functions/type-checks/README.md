@@ -1,6 +1,6 @@
 # Check for a class, not for a runtime protocol
 
-`isinstance(item, Priced)` is slow if `Priced` is a `runtime_checkable` protocol that has attributes. It took 3 µs for each object, about 100× as long as a check for the class, because it looks up every member of every object in Python. When the objects didn't match, it was about 40×.
+`isinstance(item, Priced)` is slow if `Priced` is a `runtime_checkable` protocol. With attributes in the protocol, it took @@time for one object: isinstance(item, Priced), protocol with attributes, all match@@ for each object, @@ratio: that against the check for the class@@ as long as a check for the class, because it looks up every member of every object in Python.
 
 ```python
 @runtime_checkable
@@ -15,12 +15,13 @@ isinstance(item, Priced)  # looks up every member, because some of them are data
 isinstance(item, Product)  # compares the class
 ```
 
-How slow it is depends on the members:
+Python remembers the answer for a class, but only if it is yes, and only if all members belong to the class:
 
+- **Methods, and attributes of a class with `__slots__`**, belong to the class. For objects that match, the check then took @@ratio: protocol with attributes, class with slots@@ to @@ratio: protocol with only methods, all match@@ as long as a check for the class.
 - **Attributes that are set on the instance**, as in a plain class or dataclass, are looked up again for each object.
-- **Methods, and attributes of a class with `__slots__`**, belong to the class. Python then remembers the answer for each class. The same protocol took 0.19 µs for a dataclass with `slots=True`, and a protocol with only methods 0.21 µs. That is still 6× to 7× as long as a check for the class.
+- **After a no**, Python looks at each object as well, because the member might be set there. So with objects that don't match, a protocol with only methods is slow too: @@ratio: protocol with only methods, none match@@ as long as a check for the class. `hasattr(item, "total")` took @@ratio: hasattr against the class, same case@@ as long.
 
-`functools.singledispatch` finds the function for a type in Python too. It took 0.23 µs for each call. With a method on each class, the same took 6.91× less. An `if isinstance(...)` chain, `match` and a dict from type to function were about equal, and 3.67× to 3.90× faster than `singledispatch`. The dict doesn't know subclasses, the others do.
+`functools.singledispatch` finds the function for a type in Python too. It took @@time for one call: singledispatch@@ for each call. With a method on each class, the same was @@ratio: item.cost()@@ faster. An `if isinstance(...)` chain, `match` and a dict from type to function were about equal, and @@lowest of the three ratios@@ to @@highest of the three@@ faster than `singledispatch`. The dict doesn't know subclasses, the others do.
 
 ## Use it when
 
@@ -30,7 +31,7 @@ How slow it is depends on the members:
 ## Don't use it when
 
 - The check runs a few times for each request or file. It costs microseconds.
-- The objects come from code you don't control, and any class with the right members must work. Then test one member with `hasattr`, or call the method and handle the error.
+- The objects come from code you don't control, and any class with the right members must work. Then test one member with `hasattr`, which runs the code of a property, or call the method and handle the error.
 
 ## Results
 
@@ -55,9 +56,10 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | three types, one function each | `dict of functions by type(item)` | 62.5 µs ±24%, 3.73× faster | 39.4 µs ±8%, 5.53× faster | 63.2 µs ±23%, 5.57× faster |
 | three types, one function each | `item.cost(), a method of each class` | 33.7 µs ±21%, 6.91× faster | 26.4 µs ±7%, 8.26× faster | 41.7 µs ±23%, 8.42× faster |
 
-Each variant checks 1,000 objects. An earlier run gave 108× in place of 96.59× for the first case, and 6.77× in place of 6.91× for the method.
+Each variant checks 1,000 objects.
 
 ## Sources
 
 - [`typing.runtime_checkable`](https://docs.python.org/3.15/library/typing.html#typing.runtime_checkable), whose documentation warns that the check is surprisingly slow
+- [`Lib/typing.py`](https://github.com/python/cpython/blob/3.15/Lib/typing.py), where `_ProtocolMeta.__instancecheck__` goes on to the object after a no
 - [`functools.singledispatch`](https://docs.python.org/3.15/library/functools.html#functools.singledispatch)
