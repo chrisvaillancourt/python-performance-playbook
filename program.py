@@ -78,7 +78,7 @@ class Reservation:
 class Warehouse:
     __slots__ = (
         "busy_until", "durations", "free", "id", "moved", "place", "reserved", "seconds_per_line",
-        "waiting", "wanted",
+        "time_per_line", "waiting", "wanted",
     )  # fmt: skip
 
     def __init__(
@@ -87,6 +87,7 @@ class Warehouse:
         self.id = id
         self.place = place
         self.seconds_per_line = seconds_per_line
+        self.time_per_line = timedelta(seconds=seconds_per_line)
         self.busy_until = datetime.min.replace(tzinfo=UTC)
         self.free = dict(stock or {})  # units in stock that aren't reserved
         self.reserved: Counter[str] = Counter()
@@ -172,6 +173,7 @@ class Simulation:
         self.shipments: list[Shipment] = []
         self.canceled: list[Order] = []
         self.expirations: list[tuple[datetime, str, str]] = []
+        self.drives: dict[int, timedelta] = {}  # by minutes, because creating them is slow
         self.routes: dict[Place, Route] = {}  # may be filled in advance, see read_events
 
     def handle(self, event: Event) -> None:
@@ -237,9 +239,13 @@ class Simulation:
         start = warehouse.busy_until
         if start < now:
             start = now
-        done = start + timedelta(0, warehouse.seconds_per_line * len(lines))
+        done = start + len(lines) * warehouse.time_per_line
         warehouse.busy_until = done
-        arrival = done + timedelta(0, 60 * round(distance / TRUCK_KM_PER_HOUR * 60))
+        minutes = round(distance / TRUCK_KM_PER_HOUR * 60)
+        drive = self.drives.get(minutes)
+        if drive is None:
+            drive = self.drives[minutes] = minutes * MINUTE
+        arrival = done + drive
         duration = arrival - time
         warehouse.durations.append(duration)
         self.shipments.append(
