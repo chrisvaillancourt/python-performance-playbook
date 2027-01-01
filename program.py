@@ -124,14 +124,16 @@ def cut_at_words(text: str) -> list[str]:
     return [text[a:b] for a, b in zip([0, *starts[1:]], [*starts[1:], len(text)], strict=True)]
 
 
-def find_terms(tokens: list[str]) -> list[str | None]:
-    """Return the term of each word, with None for a stop word."""
-    terms = look_up(tokens)
-    return look_up(cut_at_words(" ".join(tokens))) or [] if terms is None else terms
+def look_up_words(text: str) -> list[str | None]:
+    """Return the term of each word of any text, more slowly."""
+    return look_up(cut_at_words(text)) or []
 
 
 def extract_terms(text: str) -> list[str]:
-    return [term for term in find_terms(text.split()) if term is not None]
+    terms = look_up(text.split())
+    if terms is None:
+        terms = look_up_words(text)
+    return [term for term in terms if term is not None]
 
 
 def clean(value: object) -> str:
@@ -153,7 +155,7 @@ class Document:
     again costs less than the memory for all of them.
     """
 
-    __slots__ = ("author", "composed_text", "date", "frequencies", "id", "length", "terms", "title")
+    __slots__ = ("author", "composed_text", "date", "frequencies", "id", "length", "regular", "terms", "title")
 
     def __init__(self, id: str, title: str, author: str, date: date | None, text: object) -> None:
         self.id = id
@@ -161,24 +163,21 @@ class Document:
         self.author = author
         self.date = date
         self.composed_text = unicodedata.normalize("NFC", text) if isinstance(text, str) else ""
-        self.terms = find_terms(self.tokens)
-
-    @property
-    def tokens(self) -> list[str]:
-        return self.composed_text.split()
+        terms = look_up(self.composed_text.split())
+        self.regular = terms is not None  # Whether each token holds exactly one word.
+        self.terms = look_up_words(self.composed_text) if terms is None else terms
 
     @property
     def text(self) -> str:
-        return " ".join(self.tokens)
+        return " ".join(self.composed_text.split())
 
     def count_terms(self) -> None:
         self.frequencies: dict[str, int] = {}
         count_into(self.frequencies, self.terms)
         self.length = len(self.terms) - self.frequencies.pop(None, 0)
-        for term in find_terms(self.title.split()):
-            if term is not None:
-                self.frequencies[term] = self.frequencies.get(term, 0) + TITLE_WEIGHT
-                self.length += TITLE_WEIGHT
+        for term in extract_terms(self.title):
+            self.frequencies[term] = self.frequencies.get(term, 0) + TITLE_WEIGHT
+            self.length += TITLE_WEIGHT
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Document) and all(
@@ -211,7 +210,7 @@ def parse_document(record: dict[str, object]) -> Document | None:
         parse_date(record.get("date")),
         record.get("text"),
     )
-    has_text = document.terms or document.tokens  # There are no terms in "?!".
+    has_text = document.terms or document.text  # There are no terms in "?!".
     return document if document.id and has_text else None
 
 
@@ -355,7 +354,7 @@ class Index:
                 total += self.rarities[term] * frequency * (K1 + 1) / (frequency + length_part)
         return total
 
-    def numbers_that_pass(self, query: Query) -> range | set[int]:
+    def numbers_that_pass(self, query: Query) -> range | list[int]:
         """Return the numbers of the documents that pass the filters."""
         documents = self.documents
         start, stop = 0, len(documents)
@@ -376,7 +375,7 @@ class Index:
                     folded[author] = fold(author)
                 self.numbers_by_author.setdefault(folded[author], set()).add(number)
         numbers = self.numbers_by_author.get(query.author, set())
-        return {number for number in numbers if number in in_time}
+        return [number for number in numbers if number in in_time]
 
 
 def day_number(document: Document) -> int:
@@ -409,58 +408,78 @@ def read_documents(
     return list(documents.values()), left_out
 
 
-def find_matches(index: Index, query: Query) -> list[int]:
-    """Return the numbers of the documents that have one of the terms and pass the filters."""
+def select_lanes(index: Index, lanes: int, numbers: range | list[int], offset: int) -> bytes:
+    """Return the lower (offset 0) or upper (1) 8 bits of the lanes of these documents."""
+    data = lanes.to_bytes(2 * len(index.documents), "little")
+    if isinstance(numbers, range):
+        return data[2 * numbers.start + offset : 2 * numbers.stop : 2]
+    return bytes([data[2 * number + offset] for number in numbers])
+
+
+def find_matches(index: Index, query: Query) -> tuple[range | list[int], bytes, int]:
+    """Return the numbers of the documents that pass the filters, and which of them match.
+
+    The second value has a byte for each of them, which is 0 if the document has none of the terms.
+    The third one is the number of matches.
+    """
     missing = {term for term in query.terms if term not in index.lanes}
     if missing:
         index.add_lanes(missing)
     found = 0
     for term in query.terms:
         found |= index.lanes[term]
-    lanes = found.to_bytes(2 * len(index.documents), "little")
-    allowed = index.numbers_that_pass(query)
-    if isinstance(allowed, range):
-        return list(compress(allowed, lanes[2 * allowed.start : 2 * allowed.stop : 2]))
-    return [number for number in allowed if lanes[2 * number]]
+    numbers = index.numbers_that_pass(query)
+    flags = select_lanes(index, found, numbers, 0)
+    return numbers, flags, len(flags) - flags.count(0)
 
 
-def keep_promising(index: Index, query: Query, matches: list[int], limit: int) -> list[int]:
-    """Return those of the matches that can be among the best, and a few more.
+def find_promising(
+    index: Index, terms: list[str], numbers: range | list[int], limit: int
+) -> list[int] | None:
+    """Return the documents that can be among the best, and a few more, or None if it fails.
 
     The levels below are the scores as a number from 0 to 255, where 255 stands for the highest
     that is possible with these terms. Rounding makes a level too high by less than 2, or too low
     by less than 1 for each term and 1 more.
     """
-    all_rarities = sum([index.rarities[term] for term in query.terms])
+    all_rarities = sum([index.rarities[term] for term in terms])
     lanes = 0
-    for term in query.terms:
+    for term in terms:
         lanes += index.lanes[term] * int(255 * index.rarities[term] / all_rarities)
-    levels = lanes.to_bytes(2 * len(index.documents), "little")[1::2]  # The upper 8 of 16 bits.
-    of_matches = bytes([levels[number] for number in matches])
-    lowest = sorted(of_matches)[-limit] - len(query.terms) - 3
-    if lowest <= 0:
-        return matches
-    return list(compress(matches, of_matches.translate(AT_LEAST[lowest])))
+    levels = select_lanes(index, lanes, numbers, 1)
+    for bound in (128, 96, 64, 32):  # Sort only the highest levels, if there are enough.
+        high = levels.translate(None, ALL_BYTES[:bound])
+        if len(high) >= limit:
+            lowest = sorted(high)[-limit] - len(terms) - 3
+            if lowest > 0:
+                return list(compress(numbers, levels.translate(AT_LEAST[lowest])))
+    return None
 
 
-# For each level, a table for bytes.translate() that turns this level and all higher ones into 1.
+ALL_BYTES = bytes(range(256))
+# For each level, a table for bytes.translate() that turns it and all higher ones into 1.
 AT_LEAST = [bytes(level) + b"\x01" * (256 - level) for level in range(256)]
 
 
-def search(
-    index: Index, query: Query, matches: list[int] | None = None, limit: int | None = None
-) -> list[tuple[Document, float]]:
-    """Return the documents that match the query with their scores, the best first.
+class Matches(list[tuple[Document, float]]):
+    """Matching documents with their scores, the best first, and the number of all matches."""
 
-    The caller can pass what find_matches() returned, and how many documents it needs.
-    """
-    if matches is None:
-        matches = find_matches(index, query)
-    if limit is not None and len(matches) > 4 * limit:
-        matches = keep_promising(index, query, matches, limit)
+    total = 0
+
+
+def search(index: Index, query: Query, limit: int | None = None) -> Matches:
+    """Return all documents that match the query, or only the best of them."""
+    numbers, flags, total = find_matches(index, query)
+    candidates = None
+    if limit is not None and total > 4 * limit:
+        candidates = find_promising(index, query.terms, numbers, limit)
+    if candidates is None:
+        candidates = compress(numbers, flags)
     documents, terms = index.documents, query.terms
-    ranked = sorted([(-round(index.score(documents[n], terms), 6), n) for n in matches])
-    return [(documents[number], -score) for score, number in ranked[:limit]]
+    ranked = sorted([(-round(index.score(documents[n], terms), 6), n) for n in candidates])
+    matches = Matches([(documents[number], -score) for score, number in ranked[:limit]])
+    matches.total = total
+    return matches
 
 
 def find_best_window(terms: list[str | None], wanted: set[str]) -> int:
@@ -483,24 +502,23 @@ def find_best_window(terms: list[str | None], wanted: set[str]) -> int:
     return best_start
 
 
-def make_excerpt(
-    text: str | list[str], wanted: set[str], terms: list[str | None] | None = None
-) -> str:
+def make_excerpt(text: str, wanted: set[str], terms: list[str | None] | None = None) -> str:
     """Return the best part of the text on one line, with the wanted words in square brackets.
 
-    The text may be given as a list of tokens, and its terms too if they are known.
+    If each token of the text holds exactly one word, their terms can be passed.
     """
-    pieces, separator = text.split(" ") if isinstance(text, str) else text, " "
+    pieces, separator = None, " "
     if terms is None:
+        pieces = text.split(" ")
         terms = look_up(pieces)
-    if terms is None or len(terms) != len(pieces) or not TERMS.irregular.isdisjoint(pieces):
-        pieces, separator = cut_at_words(" ".join(pieces)), ""
-        terms = look_up(pieces)
+        if terms is None:
+            pieces, separator = cut_at_words(text), ""
+            terms = look_up(pieces)
     if not terms:
         return "(no words)"
     start = find_best_window(terms, wanted)
     stop = min(start + EXCERPT_WORDS, len(terms))
-    shown = pieces[start:stop]
+    shown = (text.split(None, stop) if pieces is None else pieces)[start:stop]
     first, last = trim(shown[0]), trim(shown[-1])
     shown[0] = shown[0][shown[0].index(first) :]
     shown[-1] = shown[-1][: shown[-1].rindex(last) + len(last)]
@@ -515,7 +533,10 @@ def describe_match(document: Document, score: float, wanted: set[str]) -> str:
     """Return the lines of the report for one match, without its rank."""
     title, author = document.title or "(untitled)", document.author or "(unknown)"
     day = document.date.isoformat() if document.date else "no date"
-    excerpt = make_excerpt(document.tokens, wanted, document.terms)
+    if document.regular:
+        excerpt = make_excerpt(document.composed_text, wanted, document.terms)
+    else:
+        excerpt = make_excerpt(document.text, wanted)
     return f"{score:.4f} {document.id} | {title} | {author} | {day}\n     {excerpt}"
 
 
@@ -587,14 +608,13 @@ def work_on_part(folder: str, queries: list[Query], part: int):
 
     index.use_totals(*summary["size"].values(), summary["document_counts"])
     index.add_lanes(wanted)
-    match_counts, best_matches = [], []
-    for query in queries:
-        matches = find_matches(index, query)
-        match_counts.append(len(matches))
-        best_matches.append(search(index, query, matches, RESULTS_PER_QUERY))
+    best_matches = [search(index, query, RESULTS_PER_QUERY) for query in queries]
     results = [
-        (count, [(-score, -day_number(d), d.id, place) for place, (d, score) in enumerate(best)])
-        for count, best in zip(match_counts, best_matches, strict=True)
+        (
+            matches.total,
+            [(-score, -day_number(d), d.id, place) for place, (d, score) in enumerate(matches)],
+        )
+        for matches in best_matches
     ]
     candidates = {
         name: [term for term, count in tables[name].items() if count * PROCESSES >= lowest]
@@ -634,14 +654,16 @@ def combine_summaries(parts: list[dict]) -> dict:
         key: add_up([part[key] for part in parts])
         for key in ("left_out", "size", "authors", "document_counts", "year_totals")
     }
-    vocabulary = set().union(*[part["vocabulary"].split("\n") for part in parts])
-    summary["terms"] = len(vocabulary - {""})
     summary["lowest"] = {}
     for name in [DOCUMENT_COUNTS, *summary["year_totals"]]:
         sums = add_up([part["highest"].get(name, {}) for part in parts])
         rows = most_common(sums, rows_of(name))
         summary["lowest"][name] = rows[-1][1] if len(rows) == rows_of(name) else 0
     return summary
+
+
+def count_different_terms(parts: list[dict]) -> int:
+    return len(set().union(*[part["vocabulary"].split("\n") for part in parts]) - {""})
 
 
 def combine_results(parts: list[tuple]) -> tuple[list[int], list[list[tuple]], dict]:
@@ -661,7 +683,7 @@ def combine_results(parts: list[tuple]) -> tuple[list[int], list[list[tuple]], d
     return match_counts, best, candidates
 
 
-def describe_collection(summary: dict, tables: dict[str, dict[str, int]]) -> list[str]:
+def describe_collection(summary: dict, different_terms: int, tables: dict[str, dict[str, int]]) -> list[str]:
     size, length = summary["size"]["documents"], summary["size"]["length"]
     left_out = summary["left_out"]
     years = [
@@ -672,7 +694,7 @@ def describe_collection(summary: dict, tables: dict[str, dict[str, int]]) -> lis
     return [
         f"Collection of {size} documents",
         f"  left out: {left_out['malformed']} malformed, {left_out['duplicate']} duplicate",
-        f"  different terms: {summary['terms']}",
+        f"  different terms: {different_terms}",
         f"  average length: {length / size if size else 0.0:.2f}",
         "Years",
         *years,
@@ -741,9 +763,12 @@ def main() -> None:
                 worker.send(reply)
         return [own_work.send(reply), *[worker.receive() for worker in workers]]
 
-    summary = combine_summaries(exchange(find_repeated_ids(exchange(None))))
-    match_counts, best, candidates = combine_results(exchange(summary))
+    summaries = exchange(find_repeated_ids(exchange(None)))
+    summary = combine_summaries(summaries)
+    parts = exchange(summary)
+    match_counts, best, candidates = combine_results(parts)
     last_parts = exchange((best, candidates))
+    different_terms = count_different_terms(summaries)
 
     matches: list[list[tuple[int, str]]] = [[] for _ in queries]
     for described, _ in last_parts:
@@ -758,7 +783,7 @@ def main() -> None:
         name: add_up([tables.get(name, {}) for _, tables in last_parts])
         for name in [DOCUMENT_COUNTS, *summary["year_totals"]]
     }
-    report += describe_collection(summary, tables)
+    report += describe_collection(summary, different_terms, tables)
     print("\n".join(report), flush=True)
     for worker in workers:
         os.waitpid(worker.pid, 0)
