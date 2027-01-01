@@ -8,3 +8,5 @@ Times are the median of the whole program on data/, started with `uv run`. The o
 - Replay counts in integer microseconds instead of datetimes, and ranks far warehouses only on demand: 0.50 s -> 0.50 s, kept because the median and the delays get cheaper.
 - Free units in one list per product over all warehouses, interned product names: 0.50 s -> 0.47 s, kept.
 - Free-threaded 3.15t with 4 threads instead of processes (no marshal): 0.47 s -> 0.49 s, replay 30 % slower and parsing scales badly, not kept.
+- Python options (-I -S, -S -E -O, -X frozen_modules=on): 0.482 s -> 0.479 to 0.488 s, only noise, not kept (no RUN.txt).
+- Read the file in small blocks, gave the processes unequal shares so that the first one doesn't wait, and summed movements in one pass: 0.48 s -> 0.47 s, kept.

@@ -14,10 +14,11 @@ import sys
 from _csv import reader as csv_reader  # csv itself would import re
 from _json import make_scanner  # so would json
 from collections import Counter, defaultdict, namedtuple
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, datetime, timedelta
 from heapq import heappop, heappush
 from io import StringIO
+from itertools import accumulate, chain, pairwise
 from math import asin, cos, inf, radians, sin, sqrt
 from operator import attrgetter, itemgetter
 from sys import intern
@@ -33,8 +34,11 @@ MICROSECONDS_PER_MINUTE = 60_000_000
 LONG_AGO = -(10**18)  # before the year 1
 CHANGE_KINDS = ("delivery", "return", "correction")
 ROWS_SHOWN = 10
-PROCESSES = 4
-MIN_BYTES_PER_PROCESS = 200_000  # starting a process isn't worth it for less
+# The part of the file for each process. This one comes first, and then takes the results of the
+# others one after the other, so that the later ones have time for more.
+SHARES = (0.25, 0.22, 0.25, 0.28)
+MIN_BYTES_FOR_PROCESSES = 400_000  # starting them isn't worth it for less
+BLOCK_SIZE = 200_000  # bytes
 ROUNDING_SLACK_KM = 0.002  # costs that differ by more also differ when rounded to 3 decimals
 
 type Place = tuple[float, float]  # latitude and longitude in degrees
@@ -100,7 +104,8 @@ class Shipment:
     @property
     def delay(self) -> timedelta:
         """Return how late the order arrives, which is negative if it arrives early."""
-        return timedelta(microseconds=self.duration - self.order.service.promise)
+        promise = timedelta(microseconds=self.order.service.promise)
+        return self.arrival - self.order.time - promise
 
 
 class Warehouse:
@@ -358,7 +363,7 @@ class JsonOptions:
 
 
 def parse_lines(
-    lines: list[str], warehouses: dict[str, Warehouse]
+    lines: Iterable[str], warehouses: dict[str, Warehouse]
 ) -> tuple[list[datetime], list[tuple], int]:
     """Return the times of the events in ascending order, their other fields, and the number of
     malformed lines. The fields are those that make_events expects."""
@@ -422,22 +427,29 @@ def make_events(times: list[datetime], rows: list[tuple]) -> list[Event]:
     return events
 
 
-def read_lines(path: str, start: int, end: int) -> list[str]:
+def read_lines(path: str, start: int, end: int) -> Iterator[str]:
     """Return the lines that begin at the positions from start to end (exclusive) of the file."""
+    return chain.from_iterable(read_blocks(path, start, end))
+
+
+def read_blocks(path: str, start: int, end: int) -> Iterator[list[str]]:
+    # Small blocks use the same memory again and again, which is faster than getting more.
     with open(path, "rb") as file:
         if start:
             file.seek(start - 1)
-            file.readline()  # belongs to the part before, unless it is only the line break
-            start = file.tell()
-        data = file.read(max(0, end - start))
-        if data and data[-1:] != b"\n":
-            data += file.readline()
-    if b"\r" in data:
-        data = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
-    lines = data.decode("utf-8").split("\n")
-    if not lines[-1]:
-        del lines[-1]  # there is no line after the last line break
-    return lines
+            # This line belongs to the part before, unless it is only the line break.
+            start += len(file.readline()) - 1
+        while start < end:
+            data = file.read(min(BLOCK_SIZE, end - start))
+            if data[-1:] != b"\n":
+                data += file.readline()
+            start += len(data)
+            if b"\r" in data:
+                data = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+            lines = data.decode("utf-8").split("\n")
+            if not lines[-1]:
+                del lines[-1]  # there is no line after the last line break
+            yield lines
 
 
 def start_parser(path: str, start: int, end: int, warehouses: dict[str, Warehouse]) -> tuple:
@@ -462,9 +474,10 @@ def start_parser(path: str, start: int, end: int, warehouses: dict[str, Warehous
 def read_events(path: str, warehouses: dict[str, Warehouse]) -> tuple[list[Event], int]:
     """Return the events in the order of their time, and the number of malformed lines."""
     size = os.stat(path).st_size
-    parts = max(1, min(PROCESSES, size // MIN_BYTES_PER_PROCESS))
-    bounds = [size * i // parts for i in range(parts + 1)]
-    parsers = [start_parser(path, bounds[i], bounds[i + 1], warehouses) for i in range(1, parts)]
+    shares = SHARES if size >= MIN_BYTES_FOR_PROCESSES else (1,)
+    bounds = [0, *(int(size * share) for share in accumulate(shares))]
+    bounds[-1] = size
+    parsers = [start_parser(path, *part, warehouses) for part in pairwise(bounds[1:])]
     times, rows, malformed = parse_lines(read_lines(path, 0, bounds[1]), warehouses)
     events = make_events(times, rows)
     for pid, pipe in parsers:
@@ -535,17 +548,13 @@ def median_minutes(durations: list[int]) -> float:
     return (durations[middle - 1] / MICROSECONDS_PER_MINUTE + upper) / 2
 
 
-def describe_warehouses(simulation: Simulation) -> list[str]:
+def describe_warehouses(simulation: Simulation, units: dict[str, dict[str, int]]) -> list[str]:
     durations: dict[str, list[int]] = {name: [] for name in simulation.warehouses}
     for shipment in simulation.shipments:
         durations[shipment.warehouse].append(shipment.duration)
-    kinds = (*CHANGE_KINDS, "shipment")
-    units = {kind: dict.fromkeys(simulation.warehouses, 0) for kind in kinds}
-    for _, kind, warehouse_id, _, quantity in simulation.movements:
-        units[kind][warehouse_id] += quantity
     lines = ["Warehouses"]
     for warehouse_id, warehouse in sorted(simulation.warehouses.items()):
-        moved = ", ".join(f"{kind} {units[kind][warehouse_id]:+}" for kind in kinds)
+        moved = ", ".join(f"{kind} {units[kind][warehouse_id]:+}" for kind in units)
         taken = durations[warehouse_id]
         typical = f"{median_minutes(taken):.0f} min" if taken else "-"
         lines.append(f"  {warehouse_id}: {len(taken)} orders, median {typical}")
@@ -553,22 +562,32 @@ def describe_warehouses(simulation: Simulation) -> list[str]:
     return lines
 
 
-def describe_hours(movements: list[tuple[datetime, str, str, str, int]]) -> list[str]:
-    units: Counter[datetime] = Counter()
+def sum_movements(
+    simulation: Simulation,
+) -> tuple[dict[str, dict[str, int]], dict[datetime, int]]:
+    """Return the units of each kind by warehouse, and the units in either direction by hour."""
+    units_by_kind = {
+        kind: dict.fromkeys(simulation.warehouses, 0) for kind in (*CHANGE_KINDS, "shipment")
+    }
+    units_by_hour: dict[datetime, int] = {}
     # The movements are in the order of time, so that the hour rarely changes.
-    first = last = datetime.min.replace(tzinfo=UTC)
-    total = 0
-    for time, _, _, _, quantity in movements:
-        if not first <= time <= last:
-            if total:
-                units[first] += total
-            first = time.replace(minute=0, second=0, microsecond=0)
+    hour = last = datetime.min.replace(tzinfo=UTC)
+    units = 0
+    for time, kind, warehouse_id, _, quantity in simulation.movements:
+        if time > last:
+            if units:
+                units_by_hour[hour] = units
+            hour = time.replace(minute=0, second=0, microsecond=0)
             last = time.replace(minute=59, second=59, microsecond=999_999)
-            units[first] += 0  # an hour counts even if all its movements are of 0 units
-            total = 0
-        total += abs(quantity)
-    if total:
-        units[first] += total
+            units_by_hour[hour] = units = 0  # it counts even if all its movements are of 0 units
+        units_by_kind[kind][warehouse_id] += quantity
+        units += abs(quantity)
+    if simulation.movements:
+        units_by_hour[hour] = units
+    return units_by_kind, units_by_hour
+
+
+def describe_hours(units: dict[datetime, int]) -> list[str]:
     busiest = sorted(units.items(), key=lambda item: (-item[1], item[0]))[:ROWS_SHOWN]
     return ["Busiest hours", *(f"  {hour:%Y-%m-%d %H:%M}: {n} units" for hour, n in busiest)]
 
@@ -582,7 +601,8 @@ def main() -> None:
     for event in events:
         handle(event)
     report = [f"Events: {len(events)}, and {malformed} malformed", *describe_orders(simulation)]
-    report += describe_warehouses(simulation) + describe_hours(simulation.movements)
+    units_by_kind, units_by_hour = sum_movements(simulation)
+    report += describe_warehouses(simulation, units_by_kind) + describe_hours(units_by_hour)
     print("\n".join(report))
     sys.stdout.flush()
     os._exit(0)  # without freeing all the objects one by one
