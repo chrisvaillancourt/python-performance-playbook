@@ -21,3 +21,7 @@ Times are the median of whole runs on data/ including `uv run`, in seconds. One 
 - The median sorts only the values near it: before 0.2164, after 0.2151. Kept.
 - The end of the events to handle is found by bisection, and the next expiration is kept as a number: before 0.2134, after 0.2122. Kept.
 - A bound append method for movements in Simulation.ship: before 0.2122, after 0.2161. Not kept.
+- Small first blocks so that the simulation begins sooner: before 0.2120, after 0.2130. Not kept.
+- Parsers take the next free block instead of every third one, as one slow parser made the main process wait: before 0.2130, after 0.2125, and steadier while the machine is disturbed. Kept.
+- Small savings in parse_order and distance_km: before 0.2125, after 0.2129. Not kept.
+- The main process parses two blocks itself before the first result arrives: before 0.2118, after 0.2100 (four blocks: 0.2216). Kept.

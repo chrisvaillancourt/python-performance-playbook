@@ -38,6 +38,7 @@ ROWS_SHOWN = 10
 ROUNDING = 1.5 * 2**52  # see Simulation.ship
 
 PARSERS = 3  # child processes; the fourth CPU runs the simulation
+OWN_BLOCKS = 2  # that the main process parses before it simulates
 BLOCK_SIZE = 200_000  # bytes of events that are parsed and sent at once
 PIPE_SIZE = 1 << 20
 ASSUMED_LATENESS = 20 * MINUTE  # see EarlyStart
@@ -481,17 +482,27 @@ def split_blocks(data: mmap.mmap) -> list[tuple[int, int]]:
     """Return the start and end of blocks of whole lines."""
     blocks = []
     start = 0
+    size = max(BLOCK_SIZE, len(data) // 8000)  # The numbers of all blocks must fit into a pipe.
     while start < len(data):
-        end = data.find(b"\n", start + BLOCK_SIZE) + 1 or len(data)
+        end = data.find(b"\n", start + size) + 1 or len(data)
         blocks.append((start, end))
         start = end
     return blocks
 
 
 def parse_in_child(
-    parser: EventParser, data: mmap.mmap, blocks: list[tuple[int, int]]
+    parser: EventParser,
+    data: mmap.mmap,
+    blocks: list[tuple[int, int]],
+    child: int,
+    tasks: int,
+    announcements: int,
 ) -> tuple[int, io.FileIO]:
-    """Start a process that parses the blocks, and return its id and the pipe with the results."""
+    """Start a process that parses blocks, and return its id and the pipe with the results.
+
+    It takes the number of the next block from the pipe `tasks`, which all children share, and
+    writes this number and its own to `announcements`. So a slow child gets fewer blocks.
+    """
     import fcntl
 
     receiver, sender = os.pipe()
@@ -507,7 +518,9 @@ def parse_in_child(
     try:
         os.close(receiver)
         with open(sender, "wb", buffering=0) as pipe:
-            for start, end in blocks:
+            while task := os.read(tasks, 4):
+                os.write(announcements, task + child.to_bytes(4))
+                start, end = blocks[int.from_bytes(task)]
                 message = marshal.dumps(parser.parse_block(data[start:end]))
                 rest = memoryview(len(message).to_bytes(8) + message)
                 while rest:
@@ -556,18 +569,51 @@ def start_parsing(
     blocks = split_blocks(data)
     if len(blocks) <= 2:
         return (parser.parse_block(data[start:end]) for start, end in blocks)
-    children = [parse_in_child(parser, data, blocks[i::PARSERS]) for i in range(PARSERS)]
-    return receive_blocks(children, len(blocks))
+    tasks, task_sender = os.pipe()
+    announced, announcements = os.pipe()
+    os.write(task_sender, b"".join(number.to_bytes(4) for number in range(len(blocks))))
+    os.close(task_sender)
+    children = [
+        parse_in_child(parser, data, blocks, child, tasks, announcements)
+        for child in range(PARSERS)
+    ]
+    os.close(announcements)
+
+    def parse_own() -> Iterator[tuple[int, tuple[list[tuple], int]]]:
+        """Parse some blocks here, as the children need a while until the first is ready."""
+        for _ in range(OWN_BLOCKS):
+            if task := os.read(tasks, 4):
+                start, end = blocks[int.from_bytes(task)]
+                yield int.from_bytes(task), parser.parse_block(data[start:end])
+        os.close(tasks)
+
+    return receive_blocks(children, announced, len(blocks), parse_own())
 
 
 def receive_blocks(
-    children: list[tuple[int, io.FileIO]], count: int
+    children: list[tuple[int, io.FileIO]],
+    announced: int,
+    count: int,
+    own_results: Iterable[tuple[int, tuple[list[tuple], int]]],
 ) -> Iterator[tuple[list[tuple], int]]:
+    """Yield the results in the order of the blocks, in which each child also sends its own."""
     buffer = bytearray(2 * BLOCK_SIZE)
+    child_of_block: dict[int, int] = {}
     try:
+        own = dict(own_results)
         for number in range(count):
-            yield receive(children[number % PARSERS][1], buffer)
+            if number in own:
+                yield own.pop(number)
+                continue
+            while number not in child_of_block:
+                announcement = os.read(announced, 8)
+                if not announcement:
+                    raise RuntimeError("the processes that parse events have failed")
+                block = int.from_bytes(announcement[:4])
+                child_of_block[block] = int.from_bytes(announcement[4:])
+            yield receive(children[child_of_block[number]][1], buffer)
     finally:
+        os.close(announced)
         for process, pipe in children:
             pipe.close()
             os.waitpid(process, 0)
