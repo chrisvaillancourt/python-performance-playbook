@@ -5,3 +5,7 @@ Times are medians of the whole program in ms, with `uv run` (about 20 of them), 
 | Change and reason | Before | After | Kept |
 |---|---|---|---|
 | Rewrite: 4 processes parse with the C scanner of `json` and rank the nearest warehouses; integer times, tuples as events, nearest warehouse first, queues of waiting orders by product, no slow imports, no garbage collection, `os._exit` | 1565 | 487 | yes |
+| Python options `-I -S` (RUN.txt), which skip `site` | 487 | 431 | yes |
+| `PYTHON_JIT=1`; huge pages; `PYTHONMALLOC=mimalloc`; free-threaded 3.15t, to compare | 431 | 425; 429; 447; 495 | no |
+| Simulate while 3 processes still parse parts of the file; replay everything if a line came too late. Units moved are summed up during the simulation | 431 | 411 | yes |
+| `NEAREST` 4, 5, 8; 4 workers; parts of 300 and 1200 KB | 411 | 397, 406, 407; 409; 407, 407 | no, noise |
