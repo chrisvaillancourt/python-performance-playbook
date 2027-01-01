@@ -652,13 +652,6 @@ def describe_years(team: Team, index: Index) -> list[str]:
     ]
 
 
-def describe_terms(team: Team, index: Index) -> tuple[int, list[str]]:
-    """Return the number of different terms and the lines about the most common ones."""
-    different = len(set().union(*team.gather(list(index.document_counts))))
-    common = find_most_common(team, {"all": index.document_counts}, 10)
-    return different, [f"  {term}: {n}" for term, n in common.get("all", [])]
-
-
 def main() -> None:
     # The program makes many objects, no cycles worth collecting, and ends soon.
     gc.disable()
@@ -676,9 +669,10 @@ def main() -> None:
     collection = size, average_length, add_up([share[2] for share in shares])
     index.weigh_terms(wanted, *team.broadcast(collection))
 
+    different_terms = len(set().union(*team.gather(list(index.document_counts))))
     answers = answer_queries(team, index, queries)
     years = describe_years(team, index)
-    different_terms, terms = describe_terms(team, index)
+    terms = find_most_common(team, {"all": index.document_counts}, 10).get("all", [])
     authors: dict[str, int] = {}
     count_elements(authors, [document.author for document in index.documents if document.author])
     authors = add_up(team.gather(authors))
@@ -696,7 +690,7 @@ def main() -> None:
             "Authors",
             *(f"  {name}: {n}" for name, n in most_common(authors, 10)),
             "Terms by number of documents",
-            *terms,
+            *(f"  {term}: {n}" for term, n in terms),
         ]
         print("\n".join(report), flush=True)
         for _ in range(1, PROCESSES):

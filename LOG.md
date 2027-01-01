@@ -14,3 +14,6 @@ Times are medians of `python program.py data/` in ms, without the 9 ms that `uv 
 - Added up scores in a list with one entry per document instead of a dictionary: 178 -> 193. Not kept.
 - Recognized cut-off lines by their ends, because the scanner imports json and re (6 ms) to report an error: 178 -> 172. Kept.
 - Didn't load re for the empty token of an empty title: 172 -> 166. Kept. Compared with the original on 160 small random inputs with unusual lines, characters and dates: no difference.
+- Gave process 0 a smaller share, as it has to put the results together: 2, 4 or 7 % less: 166 -> 168, 170, 174. Not kept.
+- Sent the terms to process 0 before the search, so that it counts them while the others work: 166 -> 164. Kept.
+- `-X no_debug_ranges` and `-OO`, to compile the program faster: 164 -> 165, 166. Not kept.
