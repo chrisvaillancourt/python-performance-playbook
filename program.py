@@ -232,10 +232,11 @@ class Simulation:
         self.shipments: list[Shipment] = []
         self.canceled: list[Order] = []
         self.expirations: list[tuple[float, str, str]] = []
+        self.next_expiration = inf
 
     def handle(self, event: Event) -> None:
         now = event[0]
-        if self.expirations and self.expirations[0][0] <= now:
+        if self.next_expiration <= now:
             self.expire_reservations(now)
         if len(event) == 5:  # the fields of a StockChange
             self.change_stock(event)
@@ -324,6 +325,7 @@ class Simulation:
                     warehouse, most, best_preference = candidate, units, preference
         warehouse.add_waiting(Reservation(order))
         heappush(self.expirations, (now + PATIENCE[service], order_id, warehouse.id))
+        self.next_expiration = self.expirations[0][0]
         for sku in order[5]:
             self.serve_waiting(warehouse, sku, now)
 
@@ -360,6 +362,7 @@ class Simulation:
                     self.canceled.append(tuple.__new__(Order, reservation.order))
                 for sku in reservation.held:
                     self.serve_waiting(warehouse, sku, expiration)
+        self.next_expiration = self.expirations[0][0] if self.expirations else inf
 
     def change_stock(self, change: StockChange) -> None:
         """Book a delivery, return or correction, which can't take units that are reserved."""
@@ -618,12 +621,9 @@ class EarlyStart:
 
     def handle_until(self, end: float) -> None:
         handle = self.simulation.handle
-        count = 0
-        for event in self.pending:
-            if event[0] >= end:
-                break
+        count = bisect_left(self.pending, end, key=itemgetter(0))
+        for event in self.pending[:count]:
             handle(event)
-            count += 1
         del self.pending[:count]
         self.handled_until = end
 

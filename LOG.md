@@ -19,3 +19,5 @@ Times are the median of whole runs on data/ including `uv run`, in seconds. One 
 - One buffer for all results instead of a new one each time: before 0.2187, after 0.2185. Kept, as it also saves memory.
 - Events are held back for 20 instead of 30 minutes, so less is sorted again: before 0.2185, after 0.2164. Kept.
 - The median sorts only the values near it: before 0.2164, after 0.2151. Kept.
+- The end of the events to handle is found by bisection, and the next expiration is kept as a number: before 0.2134, after 0.2122. Kept.
+- A bound append method for movements in Simulation.ship: before 0.2122, after 0.2161. Not kept.
