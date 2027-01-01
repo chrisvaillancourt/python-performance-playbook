@@ -7,3 +7,4 @@ Times are medians of the whole command from INSTRUCTIONS.md on data/, 30 runs ea
 3. Terms of the queries are known before indexing, so only their document counts are exchanged; top terms found like the yearly ones; endings looked up by last letter: 172 ms -> 173.7 ms, within noise, kept as the base for 4.
    PYTHON_JIT=1: 172.2 -> 173.8 ms; PYTHONMALLOC=mimalloc: -> 170.2 ms (noise); PYTHONMALLOC=malloc: -> 196.4 ms; PYTHON_PYMALLOC_HUGEPAGES=1: -> 172.4 ms; none used.
 4. Matches counted with documents as bits of integers, and only documents scored that can reach the best five: 173.7 ms -> 170.1 ms, kept.
+5. One memo for chunks instead of two for chunks and words, prepared bits, one exchange for all top terms: 170.1 ms -> 164.3 ms, kept. Options -I -S of Python: 163.7 -> 163.4 ms, no gain, not used.

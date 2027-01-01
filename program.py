@@ -150,6 +150,7 @@ class Index:
         self.days: list[int] = []
         self.term_scores: dict[str, TermScores] = {}
         # Sets of documents as integers, in which bit n stands for document n
+        self.bits: list[int] = []  # the integer with only bit n, for each document n
         self.by_day: list[int] = []  # the sorted days of all documents
         self.before: list[int] = []  # for each place in by_day, the documents before it
         self.by_author: dict[str, int] = defaultdict(int)
@@ -183,9 +184,10 @@ class Index:
         self.length_factors = [K1 * (1 - B + B * n / average) for n in self.lengths if average]
         # A document without a date has day 0, which is before every date.
         self.days = [day.toordinal() if day else 0 for _, _, _, day, _ in self.documents]
+        self.bits = [1 << number for number in range(len(self.documents))]
         by_day = sorted(zip(self.days, range(len(self.days))))
         self.by_day = [day for day, _ in by_day]
-        self.before = list(accumulate([1 << number for _, number in by_day], or_, initial=0))
+        self.before = list(accumulate([self.bits[number] for _, number in by_day], or_, initial=0))
         authors: dict[str, int] = defaultdict(int)
         for number, document in enumerate(self.documents):
             authors[document.author] |= 1 << number
@@ -225,14 +227,6 @@ def to_term(word: str) -> str | None:
     return None if folded in STOPWORDS else stem(folded)
 
 
-class WordTerms(dict):
-    """The term of each word seen so far, or None for a stop word."""
-
-    def __missing__(self, word: str) -> str | None:
-        term = self[word] = to_term(word)
-        return term
-
-
 class ChunkTerms(dict):
     """The terms in each chunk of text seen so far, where a chunk is what stands between spaces.
 
@@ -241,13 +235,16 @@ class ChunkTerms(dict):
 
     def __missing__(self, chunk: str) -> tuple[str | None, ...]:
         word = chunk.rstrip(",.?!")
-        # What is alphanumeric for `str` is the same as [^\W_] in WORD.
-        words = [word] if word.isalnum() else WORD.findall(chunk)
-        terms = self[chunk] = tuple([WORD_TERMS[word] for word in words])
+        if word != chunk:
+            terms = self[word]
+        elif word.isalnum():  # For `str` these are the same characters as [^\W_] in WORD.
+            terms = (to_term(word),)
+        else:
+            terms = tuple(map(to_term, WORD.findall(chunk)))
+        self[chunk] = terms
         return terms
 
 
-WORD_TERMS = WordTerms()
 CHUNK_TERMS = ChunkTerms()
 
 
@@ -389,7 +386,7 @@ def score_term(index: Index, term: str) -> TermScores:
             scores=scores,
             highest=ordered[-1] if ordered else 0.0,
             reached=ordered[-RESULTS_PER_QUERY] if len(ordered) >= RESULTS_PER_QUERY else 0.0,
-            members=sum([1 << number for number in scores]),
+            members=sum(map(index.bits.__getitem__, scores)),
         )
     return found
 
@@ -490,7 +487,7 @@ def make_excerpt(text: str, wanted: set[str], terms: list[str | None] | None = N
     stop = min(start + EXCERPT_WORDS, len(terms))
     # Look for the words only in the chunks that hold the excerpt, and not in the whole text.
     chunks = text.split()
-    words_until = list(accumulate([len(CHUNK_TERMS[chunk]) for chunk in chunks]))
+    words_until = list(accumulate(map(len, map(CHUNK_TERMS.__getitem__, chunks))))
     first_chunk = bisect_right(words_until, start)
     last_chunk = bisect_left(words_until, stop)
     skipped = start - (words_until[first_chunk - 1] if first_chunk else 0)
@@ -613,9 +610,8 @@ def describe_collection(index: Index, left_out: Counter[str], team: Team) -> lis
     """Return the lines about the whole collection in the main process."""
     authors = Counter([document.author for document in index.documents if document.author])
     years = count_years(index)
-    common_by_year = find_most_common(years, 5, team)
     document_counts = dict(zip(index.postings, map(len, index.postings.values())))
-    common_terms = find_most_common({"all": document_counts}, 10, team)["all"]
+    common = find_most_common(years | {"documents": document_counts}, 10, team)
     year_totals = {year: sum(used.values()) for year, used in years.items()}
     # One long string is sent much faster than many short ones. Terms have no line breaks.
     terms = "\n".join(index.postings)
@@ -633,13 +629,13 @@ def describe_collection(index: Index, left_out: Counter[str], team: Team) -> lis
         "Years",
         *(
             f"  {year}: {total} terms, most often "
-            + ", ".join([f"{term} ({n})" for term, n in common_by_year[year]])
+            + ", ".join([f"{term} ({n})" for term, n in common[year][:5]])
             for year, total in sorted(year_totals.items())
         ),
         "Authors",
         *(f"  {name}: {n}" for name, n in most_common(authors, 10)),
         "Terms by number of documents",
-        *(f"  {term}: {n}" for term, n in common_terms),
+        *(f"  {term}: {n}" for term, n in common["documents"]),
     ]
 
 
