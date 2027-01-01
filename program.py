@@ -154,13 +154,6 @@ class Warehouse:
         stock.update(self.reserved)
         return stock
 
-    def count_fillable(self, order: Order) -> int:
-        unreserved, units_left = self.unreserved, order.service[3]
-        return sum(
-            min(quantity, max(0, unreserved.get(sku, 0) - units_left))
-            for sku, quantity in order.lines
-        )
-
     def add_waiting(self, order: Order) -> None:
         reservation = self.waiting[order.id] = Reservation(order)
         for sku, _ in order.lines:
@@ -306,19 +299,30 @@ class Simulation:
 
     def reserve(self, order: Order) -> None:
         """Let the order wait in the warehouse that has the most of it."""
-        now = order.placed_at
-        _, patience, km_per_backlog_minute, _ = order.service
-        ranking = []
+        now, lines = order.placed_at, order.lines
+        _, patience, km_per_backlog_minute, units_left = order.service
+        most = -1
+        ranking: list[tuple[float, str]] = []  # cost and id of those that have the most units
         for warehouse_id, distance in zip(order.nearest, order.distances):
             warehouse = self.warehouses[warehouse_id]
-            backlog = max(warehouse.busy_until - now, 0) / MINUTE
-            cost = round(distance + backlog * km_per_backlog_minute, 3)
-            ranking.append((-warehouse.count_fillable(order), cost, warehouse_id))
-        warehouse_id = min(ranking)[2]
+            unreserved = warehouse.unreserved
+            fillable = 0
+            for sku, quantity in lines:
+                available = unreserved.get(sku, 0) - units_left
+                if available > 0:
+                    fillable += quantity if quantity < available else available
+            if fillable >= most:
+                if fillable > most:
+                    most = fillable
+                    ranking.clear()
+                backlog = max(warehouse.busy_until - now, 0) / MINUTE
+                cost = round(distance + backlog * km_per_backlog_minute, 3)
+                ranking.append((cost, warehouse_id))
+        warehouse_id = min(ranking)[1]
         warehouse = self.warehouses[warehouse_id]
         warehouse.add_waiting(order)
         heappush(self.expirations, (now + patience, order.id, warehouse_id))
-        for sku, _ in order.lines:
+        for sku, _ in lines:
             self.serve_waiting(warehouse, sku, now)
 
     def serve_waiting(self, warehouse: Warehouse, sku: str, now: int) -> None:

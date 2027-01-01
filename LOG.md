@@ -9,3 +9,5 @@ Times are the median of 15 runs of the whole program on data/, started without u
 - 4 parsers in place of 3: 242 -> 296 ms, and blocks of 150, 600 kB in place of 300 kB: 247 ms, not kept
 - No import of json and contextlib, and the sums of each warehouse are kept while it ships: 242 -> 236 ms, kept
 - Fewer calls for each line of an order, and whole numbers for the durations and hours in the report: 232 -> 227 ms (with `-I -S`), kept
+- Wrote `ship` out inside `ship_from_best` to save a call: 131 -> 130 ms for the replay alone, within noise, not kept
+- An order that must wait is compared with all warehouses in one loop, and only those with the most units get a cost: 141 -> 132 ms for the replay alone, kept
