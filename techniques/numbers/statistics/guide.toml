@@ -23,5 +23,5 @@ cells = [
     "Call `statistics.stdev` for many groups",
     "[`math.dist(xs, [mean] * n) / math.sqrt(n - 1)`](README.md)",
     "29.32×, and 37.01× for ten numbers",
-    "The result must be exact",
+    "The result must be exact, or the data may hold NaN: `stdev` raises an error, and the formula returns `nan`",
 ]

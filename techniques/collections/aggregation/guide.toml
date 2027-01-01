@@ -23,5 +23,5 @@ cells = [
     "Use `any(... for ...)` where nothing matches",
     "[A loop](README.md)",
     "`any` was 1.3 to 1.5× slower",
-    "It isn't hot, or the match comes early",
+    "It isn't hot",
 ]

@@ -13,7 +13,7 @@ cells = [
     "Turn text into an enum member with `Status(text)`",
     "[A dict from value to member](README.md)",
     "5 to 6×, or about 3.4× with the time to split the line",
-    "It runs a few times for each request",
+    "It runs a few times for each request. An unknown text raises `KeyError`, not `ValueError`",
 ]
 
 [[rows]]

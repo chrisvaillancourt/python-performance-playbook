@@ -1,8 +1,8 @@
 # Keep a set for membership tests, except for a few enum members
 
-A set that already exists was 4.38× faster than a list with ten strings, and about 35× with 100. That holds if Python already knows the hashes of the tested strings. For strings just split from a text, a set of ten was still about 2× faster, splitting included. With two strings the set was 1.5 to 1.75× faster in the first case, and level in the second.
+A set that already exists was @@default: 10 strings / set@@ than a list with ten strings, and @@default: 100 strings / set@@ with 100. That holds if Python already knows the hashes of the tested strings. For strings just split from a text, a set of ten was still @@default: 10 strings, values split from a text / set@@, splitting included. With two strings the set was @@default: 2 strings / set@@ if the hashes were known, and level for strings just split.
 
-Members of an `Enum` are the exception, because Python code computes their hash. A set of two was 1.9 to 2.6× slower than a list. `StrEnum` and `IntEnum` aren't affected.
+Members of an `Enum` are the exception, because Python code computes their hash. A set of two was @@default: 2 enum members / set@@ than a list. `StrEnum` and `IntEnum` aren't affected.
 
 ```python
 ALLOWED = {"GET", "HEAD"}  # built once
@@ -11,7 +11,7 @@ new = [row for row in incoming if row not in known]
 done = status in (Status.PAID, Status.SENT)  # enum members: a tuple
 ```
 
-Avoid `value in set(items)` inside the loop, which builds a set for each test. Braces around names do the same: `x in {Status.OPEN, Status.PAID}` was about 5× slower than with parentheses. Only for literals, as in `x in {"a", "b"}`, does the compiler make a `frozenset` once.
+Avoid `value in set(items)` inside the loop, which builds a set for each test. Braces around names do the same: `x in {Status.OPEN, Status.PAID}` was @@default: 2 enum members, written in place / x in {Status.OPEN, Status.PAID}@@ than with parentheses. Only for literals, as in `x in {"a", "b"}`, does the compiler make a `frozenset` once.
 
 ## Use it when
 
@@ -44,7 +44,7 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | 2 enum members, written in place | `x in (Status.OPEN, Status.PAID)` | 34.2 µs ±1%, baseline | 27.8 µs ±2%, baseline | 36.2 µs ±1%, baseline |
 | 2 enum members, written in place | `x in {Status.OPEN, Status.PAID}` | 168 µs ±2%, 4.91× slower | 164 µs ±6%, 5.90× slower | 193 µs ±21%, 5.33× slower |
 
-Each run tests 1,000 values, half of which are present. `built on each run` means one set for all 1,000 tests.
+Each run tests 10,000 values in random order, half of which are present.
 
 ## Sources
 

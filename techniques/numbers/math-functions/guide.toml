@@ -13,7 +13,7 @@ cells = [
     "Write a dot product",
     "[`math.sumprod`](README.md) (3.12)",
     "2.9 to 3.3×, and 2.9 to 3.4× for floats times integers",
-    "The numbers are `Decimal` or `Fraction`",
+    "The numbers are `Decimal` or `Fraction`: it accepts them, but gains little",
 ]
 
 [[rows]]

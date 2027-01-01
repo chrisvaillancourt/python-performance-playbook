@@ -45,6 +45,13 @@ def add_to_shared_local(count: int) -> str:
     return result()
 
 
+def add_without_operator(count: int) -> str:
+    text = ""
+    for i in range(count):
+        text = text + f"row {i}\n"
+    return text
+
+
 def add_two_parts(count: int) -> str:
     text = ""
     for i in range(count):
@@ -59,13 +66,6 @@ def add_ready(pieces: list[str]) -> str:
     return text
 
 
-def append_ready(pieces: list[str]) -> str:
-    parts = []
-    for piece in pieces:
-        parts.append(piece)
-    return "".join(parts)
-
-
 def make_variants(count: int) -> dict[str, Callable[[], str]]:
     return {
         'text += f"row {i}\\n"': partial(add_to_local, count),
@@ -73,6 +73,7 @@ def make_variants(count: int) -> dict[str, Callable[[], str]]:
         '"".join([... for i in ...])': partial(join_comprehension, count),
         "self.text += ...": partial(add_to_attribute, count),
         "text += ..., an inner function uses text": partial(add_to_shared_local, count),
+        'text = text + f"row {i}\\n"': partial(add_without_operator, count),
         'text = text + f"row {i}" + "\\n"': partial(add_two_parts, count),
     }
 
@@ -83,7 +84,6 @@ CASES = {
     "make 10,000 pieces": make_variants(10_000),
     "1,000 ready pieces": {
         "text += piece": partial(add_ready, PIECES),
-        "parts.append(piece), then join": partial(append_ready, PIECES),
         '"".join(pieces)': partial("".join, PIECES),
     },
 }

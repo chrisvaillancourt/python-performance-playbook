@@ -8,7 +8,7 @@ So prefer an interpreter, or a thread on the free-threaded build. If it has to b
 
 ```python
 thread_pool.submit(parse, data)  # just pass the object
-interpreter_pool.submit(parse, memoryview(data))  # shares the buffer
+interpreter_pool.submit(checksum, memoryview(data))  # shares the buffer
 
 # Processes: pass the name of the segment and the size of the data
 memory = SharedMemory(create=True, size=LARGEST)
@@ -20,6 +20,8 @@ finally:
     memory.close()
     memory.unlink()  # otherwise it stays in memory until the program ends
 ```
+
+An interpreter gets a `memoryview`. `zlib`, `struct` and NumPy read it, but it has no `split` or `decode`, and `json.loads` refuses it. If the function needs `bytes`, pass the `bytes` themselves. They are copied once. Handing over 16 MiB that way took @@time of default: 16 MiB, the worker reads one byte / interpreter, bytes@@, and 1 MiB @@time of default: 1 MiB, the worker reads one byte / interpreter, bytes@@.
 
 You need one segment for each task that runs at the same time. The worker opens it with `SharedMemory(name)` and reads `buf[:size]`. A process that `multiprocessing` didn't start also needs `track=False` (3.13), or the segment is deleted when it ends.
 

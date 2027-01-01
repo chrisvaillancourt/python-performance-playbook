@@ -19,7 +19,7 @@ Possessive quantifiers came with Python 3.11.
 
 ## Use it when
 
-- A quantifier sits inside another one, or two neighbors can match the same characters, as in `\s*\s*` or `(a|a)*`.
+- A quantifier sits inside another one, or two neighbors or alternatives can match the same characters, as in `\s*\s*` or `(a|a)*`.
 - The text comes from users. One short request can block a worker for minutes.
 
 ## Don't use it when

@@ -4,7 +4,7 @@ A generator raises `ValueError` when two threads advance it at the same time. A 
 
 With about 5 µs of work for each item, batches made four threads 3.42× faster than one on the free-threaded build, and single items 2.28×. On the default build they gain nothing unless the work waits or releases the GIL.
 
-The simplest way is `map` with `buffersize=` (3.14). The calling thread reads a few batches ahead, and gets the results and every error:
+The simplest way is `map` with `buffersize=` (3.14). The calling thread reads a few batches ahead, and gets the results up to the first error:
 
 ```python
 with ThreadPoolExecutor(4) as pool:
@@ -12,7 +12,7 @@ with ThreadPoolExecutor(4) as pool:
         ...
 ```
 
-`map` needs 20 to 30 µs more for each batch than threads of your own. With the small batches of this test it was 2.05× faster than one thread, so make each batch worth a millisecond or more. If your threads fetch their work themselves, `threading.serialize_iterator()` (3.15) puts a lock around any iterator:
+`map` needs about 20 to 35 µs more for each batch than threads of your own. With the small batches of this test it was 2.05× faster than one thread, so make each batch worth a millisecond or more. If your threads fetch their work themselves, `threading.serialize_iterator()` (3.15) puts a lock around any iterator:
 
 ```python
 batches = threading.serialize_iterator(batched(read_rows(path), 200))
@@ -21,7 +21,7 @@ for batch in batches:  # in every thread. Each batch goes to exactly one of them
     handle_batch(batch)
 ```
 
-If `read_rows` fails, only one of these threads gets the error, and the others end as if they had seen all rows. Either way, `batched` drops the rows of the unfinished batch.
+If `read_rows` fails, `batched` drops the rows of the unfinished batch. `map` raises the error while it reads ahead, so you also lose the results of up to `buffersize` batches before it, even if they have been handled. With threads of your own, only one of them gets the error, and the others end as if they had seen all rows.
 
 ## Use it when
 

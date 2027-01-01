@@ -14,7 +14,7 @@ hours = Counter([(moment.date(), moment.hour) for moment in moments])
 hours = Counter([text[:13] for text in texts])  # "2026-12-30T12", if all are in one time zone
 ```
 
-Writing with `isoformat(timespec="seconds")` was about 3.4× faster than `strftime`. Without `timespec` it adds the microseconds, but only when they aren't zero. UTC is written as `+00:00`, not as `Z`.
+Writing with `isoformat(timespec="seconds")` was about 3.4× faster than `strftime`. Without `timespec` it adds the microseconds, but only when they aren't zero. UTC is written as `+00:00`, not as `Z`. Reading a `Z` or an offset gives a time with a time zone, where `strptime` with a literal `Z` gives one without. Comparing the two with `<` raises a `TypeError`, and `==` is always false.
 
 To count records by hour, don't format the time of each one. Counting by date and hour and formatting each group once was about 9× faster than `strftime` for every record. If the times are still ISO 8601 text in one time zone, counting the first 13 characters was about 16× faster, and saves the parsing as well.
 

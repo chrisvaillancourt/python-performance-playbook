@@ -96,7 +96,7 @@ and the notes it links to for the code at hand. Profile first, and measure the r
 | Files and data | [orjson and msgspec](techniques/io/json-encoders/README.md) | A profile shows a lot of time in `json` |
 | Files and data | [Zstandard](techniques/io/zstandard/README.md) | You compress with gzip and control both ends |
 | Files and data | [Zstandard dictionaries](techniques/io/zstd-dictionaries/README.md) | You compress many small messages, each by itself |
-| Files and data | [Pickling large buffers](techniques/io/pickle-buffers/README.md) | You send arrays through your own transport |
+| Files and data | [Pickling large buffers](techniques/io/pickle-buffers/README.md) | You store or send large arrays with pickle |
 | Files and data | [SQLite inserts](techniques/io/sqlite-inserts/README.md) | You write many rows |
 | Files and data | [SQLite's write-ahead log](techniques/io/sqlite-wal/README.md) | You commit many small transactions |
 | Files and data | [CSV rows](techniques/io/csv-rows/README.md) | You read large CSV files |
@@ -132,6 +132,7 @@ Numbers depend on the machine. Compare variants within one table, never times ac
    releases.astral.sh
    docs.python.org
    peps.python.org
+   numpy.org
    sqlite.org
    docs.cython.org
    mypyc.readthedocs.io

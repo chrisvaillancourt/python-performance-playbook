@@ -21,6 +21,7 @@ Keep the `if row`. `DictReader` skips blank lines, but `csv.reader` returns an e
 
 - The file is small. `DictReader` is easier to read and doesn't break when columns move.
 - Rows may be shorter than the header. `DictReader` fills the gaps with `None`, and an index raises `IndexError`.
+- The file may be empty, without even a header. `next(rows)` then raises `StopIteration`, where `DictReader` gives no rows.
 
 ## Results
 

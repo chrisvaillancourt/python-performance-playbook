@@ -1,8 +1,8 @@
 # Pause garbage collection while building a large structure
 
-Creating many containers that all survive makes the garbage collector scan them again and again and find nothing. Turning it off while a comprehension built 50,000 small records made that about 2× faster on the default build and 3.2 to 3.6× on the free-threaded one.
+Creating many containers that all survive makes the garbage collector scan them again and again and find nothing. Turning it off while a comprehension built a million small records made that 4.5 to 5.4× faster on the default build and 3.2 to 3.3× on the free-threaded one. For 50,000 records it was about 2× and 3.5 to 3.8×.
 
-A program that goes on running has to collect once after the load. Then 1.2 to 1.3× remained, and 1.8 to 2.4× on the free-threaded build. With `json.loads` of 50,000 records, the whole sequence below gave no clear gain, and with 1,000 records it took 2.6 to 3.3 times as long on the free-threaded build.
+A program that goes on running needs the whole sequence below, which collects once after the load. With it, a million records were still built 2.0 to 2.1× faster, and 1.8 to 1.9× on the free-threaded build. For 50,000 records nothing clear remained on the default build, and about 2× on the free-threaded one. With `json.loads` of 50,000 records, the sequence gave no clear gain, and with 1,000 records it took 2.6 to 3.3 times as long on the free-threaded build.
 
 What lasts is `gc.freeze()`. With 500,000 lists alive, each full collection was 6.4 to 8× faster after freezing them, 1.9 ms instead of 15.2 ms. On the free-threaded build it was 1.8 to 2.7×.
 
@@ -18,7 +18,7 @@ gc.collect()  # frees the reference cycles that the load left behind
 gc.freeze()  # leaves what is alive now out of every later collection
 ```
 
-Never call `gc.freeze()` without `gc.collect()` before it. What is frozen is never collected, and that includes the garbage of the load. A program that ends soon needs neither of them.
+Except before a fork, never call `gc.freeze()` without `gc.collect()` before it. What is frozen is never collected, and that includes the garbage of the load. A program that ends soon needs neither of them.
 
 Objects without reference cycles are freed as usual while the collector is off.
 
@@ -28,7 +28,7 @@ Settings that you tuned for 3.14.0 to 3.14.4 may not fit any more. Those had an 
 
 - A long-running program loads a large dataset, index or configuration at startup and keeps it.
 - Your own code creates a hundred thousand containers or more, and `gc.get_stats()` shows that collections take a real share of the time. Since 3.15 each generation has a `duration` in seconds.
-- A server forks workers after loading. Freezing before the fork also keeps memory pages shared.
+- A server forks workers after loading. For this case the [documentation](https://docs.python.org/3.15/library/gc.html#gc.freeze) has another order, which keeps more memory shared: `gc.disable()` early in the parent, `gc.freeze()` right before the fork and without a collection, and `gc.enable()` early in each worker.
 
 ## Don't use it when
 
@@ -53,6 +53,8 @@ CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2
 | json.loads, 1,000 records | `gc.disable(), then collect and freeze` | 343 µs ±1%, 1.18× slower | 345 µs ±1%, 1.17× slower | 1.2 ms ±3%, 3.31× slower |
 | collect with 500,000 live lists | `gc.collect()` | 15.2 ms ±9%, baseline | 16.2 ms ±8%, baseline | 10.9 ms ±7%, baseline |
 | collect with 500,000 live lists | `after gc.freeze()` | 1.9 ms ±5%, 7.96× faster | 2.01 ms ±6%, 8.09× faster | 6.1 ms ±13%, 1.79× faster |
+
+The table repeats each load many times in one process. A program loads only once, so the numbers in the text for a million and for 50,000 records come from [fresh_process.py](fresh_process.py), which builds them in a new process each time. The ranges are from three runs of it, on a processor of the same kind at 2.1 GHz. When the build was repeated in one process, as in the table, the whole sequence kept 1.2 to 1.3× for 50,000 records.
 
 ## Sources
 

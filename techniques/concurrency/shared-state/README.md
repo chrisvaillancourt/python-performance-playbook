@@ -28,7 +28,7 @@ with ThreadPoolExecutor(4) as pool:
 ## Don't use it when
 
 - The code runs only on the default build, and takes no locks. Threads take turns there, so they don't fight over an object.
-- Threads only read, and the objects are safe to share. `None`, small integers and constants from the source code always are. Functions and classes are, unless they come out of a list or a dict. [Sharing objects](../sharing-objects/README.md) has the whole table.
+- Threads only read, and the objects are safe to share. `None`, small integers and constants from the source code always are. Classes, and functions at the top level of a module, are safe unless they come out of a list or a dict. Most decorators return a function made in a function, which is safe only under a global name or in a local variable. [Sharing objects](../sharing-objects/README.md) has the whole table.
 
 ## Results
 

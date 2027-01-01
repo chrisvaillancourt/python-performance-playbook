@@ -21,6 +21,7 @@ deviation = math.dist(times, [mean] * count) / math.sqrt(count - 1)
 
 - The numbers are `Fraction` or `Decimal`, or the result must be exact. `statistics.mean` is made for that.
 - A group can be empty or have one value. `fmean` and `stdev` raise `StatisticsError`, and the formulas `ZeroDivisionError`.
+- The data may hold NaN or infinity. `stdev` raises a `ValueError`, and the formula returns `nan` or `inf`.
 - The data is in a NumPy array already. [NumPy](../numpy/README.md) has `mean`, `std` and `percentile`. Mind the definitions: `numpy.std` divides by n unless you pass `ddof=1`, and `numpy.percentile` interpolates in another way than `statistics.quantiles` by default.
 
 ## Results

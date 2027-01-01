@@ -98,6 +98,7 @@ def read_one_byte(size: int) -> dict[str, Callable[[], int]]:
         "process, new SharedMemory": partial(new_segment, last_byte, data),
         "process, SharedMemory used again": partial(reused_segment, last_byte, data),
         "interpreter, memoryview": partial(send_view, last_byte, data),
+        "interpreter, bytes": partial(send, interpreter, last_byte, data),
     }
 
 

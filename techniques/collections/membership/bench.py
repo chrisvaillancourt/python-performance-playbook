@@ -1,6 +1,11 @@
-"""Test 1,000 values against collections of different sizes. Half of the values are present."""
+"""Test 10,000 values in random order against collections of different sizes.
+
+Half of the values are present. They have to be many and in random order, because the processor
+learns a short or regular sequence of hits and misses.
+"""
 
 import enum
+import random
 from collections.abc import Callable, Container, Iterable
 from functools import partial
 
@@ -12,7 +17,8 @@ class Status(enum.Enum):
     LOST = 4
 
 
-STATUSES = list(Status) * 250
+COUNT = 10_000
+STATUSES = random.Random(1).choices(list(Status), k=COUNT)
 
 
 def count(known: Container[object], values: Iterable[object]) -> int:
@@ -23,10 +29,6 @@ def count(known: Container[object], values: Iterable[object]) -> int:
     return found
 
 
-def count_in_new_set(items: list[str], values: list[str]) -> int:
-    return count(set(items), values)
-
-
 def split_and_count(known: Container[object], text: str) -> int:
     """The strings are new, so they have no hash yet and aren't the same objects as the items."""
     return count(known, text.split(","))
@@ -34,7 +36,9 @@ def split_and_count(known: Container[object], text: str) -> int:
 
 def make_data(size: int) -> tuple[list[str], list[str]]:
     items = [f"item{i}" for i in range(size)]
-    return items, [items[i % size] if i % 2 else f"other{i}" for i in range(1000)]
+    others = [f"other{i}" for i in range(500)]
+    source = random.Random(1)
+    return items, [source.choice(source.choice([items, others])) for _ in range(COUNT)]
 
 
 def seen_before(size: int) -> dict[str, Callable[[], int]]:
@@ -70,10 +74,7 @@ def in_braces() -> int:
 CASES = {
     "2 strings": seen_before(2),
     "10 strings": seen_before(10),
-    "100 strings": {
-        **seen_before(100),
-        "set(items), built on each run": partial(count_in_new_set, *make_data(100)),
-    },
+    "100 strings": seen_before(100),
     "2 strings, values split from a text": just_read(2),
     "10 strings, values split from a text": just_read(10),
     "2 enum members": {

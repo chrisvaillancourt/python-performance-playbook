@@ -11,5 +11,5 @@ table = "Advice to drop"
 order = 200
 cells = [
     "Threads never help CPU-bound Python",
-    "[They do on the free-threaded build](README.md)",
+    "[They do on the free-threaded build](README.md), unless the work is creating many dicts and lists. C code that releases the GIL runs in parallel on every build",
 ]

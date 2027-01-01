@@ -25,7 +25,7 @@ Base 32 and base 85 were pure Python code until 3.14. They are now written in C,
 ## Don't use it when
 
 - The channel can carry bytes. Then don't encode at all.
-- The code must also be fast on older versions of Python. This holds for the standard library. `pybase64` was as fast on 3.14.
+- The standard library: the code must also be fast on 3.14 or older. `pybase64` was as fast there.
 
 ## Results
 

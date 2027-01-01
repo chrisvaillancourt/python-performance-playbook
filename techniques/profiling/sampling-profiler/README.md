@@ -8,12 +8,12 @@ Tracing also distorts the picture, because it adds a cost to every call. In the 
 python -m profiling.sampling run -a app.py                   # table in the terminal
 python -m profiling.sampling run -a --flamegraph -o out.html app.py
 python -m profiling.sampling run -a --mode cpu app.py        # leave out waiting
-python -m profiling.sampling run -a --subprocesses app.py    # a file for each worker process too
+python -m profiling.sampling run -a --subprocesses app.py    # a file for each worker too, see below
 python -m profiling.sampling attach -a 12345                 # a process that is already running
 python -m profiling.sampling dump -a 12345                   # where is it right now?
 ```
 
-**Don't forget `-a`.** Without it you see only the main thread, and in a program with a thread pool that one just waits. Process pools need `--subprocesses`. For `asyncio`, use `--async-aware` in place of `-a`.
+**Don't forget `-a`.** Without it you see only the main thread, and in a program with a thread pool that one just waits. Process pools need `--subprocesses`. The table in the terminal then still shows only the main process. Each worker gets a file of its own, `profile_PID.pstats`, which `python -m pstats` opens. With `--flamegraph -o out.html` each gets an HTML file. For `asyncio`, use `--async-aware` in place of `-a`.
 
 ## Use it when
 

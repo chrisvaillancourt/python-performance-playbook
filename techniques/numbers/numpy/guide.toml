@@ -22,6 +22,6 @@ order = 20
 cells = [
     "Loop over a NumPy array",
     "[`array.tolist()` first](README.md)",
-    "The array was 4.32× slower than a list",
+    "A loop over 1,000 numbers took 46.3 µs over the array, 19.5 µs with `tolist()` first, and 10.7 µs over a list that was there already",
     "You can vectorize",
 ]

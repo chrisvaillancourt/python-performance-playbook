@@ -27,7 +27,7 @@ Each row is a patch in [steps](steps), and builds on the ones before it.
 CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30. Medians of 7 runs of the whole program from [measure_steps.py](measure_steps.py), including the start of Python. "This step" compares a row with the last one that was kept, and ± is half the distance between the fastest and the slowest run. Steps of 1.05× and less are at the edge of what this can show.
 
 - **Garbage collection was the largest item in the first profile**, at 17%. The program creates hundreds of thousands of objects and keeps them all.
-- **`heapq.nsmallest` gave the most**, but 1.24× is far from the 8.44× in the guide. It made one step several times faster, and that step was a fifth of the time.
+- **`heapq.nsmallest` gave the most**, but 1.24× is far from the 3.95× that the guide gives for records with a `key`. It made one step several times faster, and that step was a fifth of the time.
 - **Caching didn't help**, although 56% of the calls found their result in the cache. The function it saves takes less than half a microsecond, and each of the 79,000 different paths adds an entry that has to be made and kept.
 - **Three steps did nothing**: `csv.reader`, one sort for all percentiles, and the small loops. Each is right by itself, and none of them was in the hot part.
 - **The last step had no row in the guide.** After ten steps, the hottest line was `users[request.user].append(request)`. It does very little, but it touches 178,000 objects all over the memory. Adding up while reading removed them. It also saved some work, such as parsing the time of requests without a user, so not all of the gain comes from [memory](../../techniques/collections/memory-order/README.md).
