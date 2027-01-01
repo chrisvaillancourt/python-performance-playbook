@@ -10,3 +10,4 @@ Times are the median of the whole program on data/, started with `uv run`. The o
 - Free-threaded 3.15t with 4 threads instead of processes (no marshal): 0.47 s -> 0.49 s, replay 30 % slower and parsing scales badly, not kept.
 - Python options (-I -S, -S -E -O, -X frozen_modules=on): 0.482 s -> 0.479 to 0.488 s, only noise, not kept (no RUN.txt).
 - Read the file in small blocks, gave the processes unequal shares so that the first one doesn't wait, and summed movements in one pass: 0.48 s -> 0.47 s, kept.
+- Ranking: multiplication instead of ** 2, distances no longer sorted or zipped; local variables in the search: 0.469 s -> 0.436 s, kept.

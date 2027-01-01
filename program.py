@@ -143,41 +143,34 @@ def count_ticks(time: datetime) -> int:
 def distance_km(start: Place, end: Place) -> float:
     """Return the length of the great circle between two places."""
     phi1, lambda1, phi2, lambda2 = map(radians, (*start, *end))
-    a = (
-        sin((phi2 - phi1) / 2) ** 2
-        + cos(phi1) * cos(phi2) * sin((lambda2 - lambda1) / 2) ** 2
-    )
+    sin_phi, sin_lambda = sin((phi2 - phi1) / 2), sin((lambda2 - lambda1) / 2)
+    a = sin_phi * sin_phi + cos(phi1) * cos(phi2) * (sin_lambda * sin_lambda)
     return 2 * EARTH_RADIUS_KM * asin(sqrt(a))
 
 
 def make_ranker(starts: list[Place]) -> Callable[[float, float], Ranking]:
     """Return a function that ranks the warehouses at the given places for a customer.
 
-    It returns the distances in ascending order, and the positions of the warehouses in the list.
+    It returns the distances in the order of the list, and the positions in the list, the nearest
+    warehouse first.
     """
     # The formula is that of distance_km. What depends only on the warehouse is computed once.
     origins = [(radians(phi), radians(lam), cos(radians(phi))) for phi, lam in starts]
+    diameter = 2 * EARTH_RADIUS_KM
     everyone = range(len(starts))
     known_positions: dict[tuple[int, ...], tuple[int, ...]] = {}
 
     def rank_warehouses(latitude: float, longitude: float) -> Ranking:
         phi2, lambda2 = radians(latitude), radians(longitude)
         cos_phi2 = cos(phi2)
-        distances = [
-            2
-            * EARTH_RADIUS_KM
-            * asin(
-                sqrt(
-                    sin((phi2 - phi1) / 2) ** 2
-                    + cos_phi1 * cos_phi2 * sin((lambda2 - lambda1) / 2) ** 2
-                )
-            )
-            for phi1, lambda1, cos_phi1 in origins
-        ]
+        distances = []
+        for phi1, lambda1, cos_phi1 in origins:
+            sin_phi, sin_lambda = sin((phi2 - phi1) / 2), sin((lambda2 - lambda1) / 2)
+            a = sin_phi * sin_phi + cos_phi1 * cos_phi2 * (sin_lambda * sin_lambda)
+            distances.append(diameter * asin(sqrt(a)))
         positions = tuple(sorted(everyone, key=distances.__getitem__))
         # There are few different orders. marshal writes a shared object only once.
         positions = known_positions.setdefault(positions, positions)
-        distances.sort()
         return tuple(distances), positions
 
     return rank_warehouses
@@ -223,22 +216,25 @@ class Simulation:
         The nearest warehouses come first. As the cost is never below the distance, the search
         ends where the distance alone exceeds the best cost.
         """
-        _, _, km_per_backlog_minute, units_left = order.service
-        free = self.free
+        service, free, warehouses = order.service, self.free, self.warehouse_list
+        km_per_backlog_minute, units_left = service.km_per_backlog_minute, service.units_left
         needs = [(free[sku], n + units_left) for sku, n in order.lines.items()]
         best = None
         best_cost = limit = inf
-        for distance, position in zip(*order.ranking):
+        distances, positions = order.ranking
+        for position in positions:
+            distance = distances[position]
             if distance > limit:
                 break
             for units, needed in needs:
                 if units[position] < needed:
                     break
             else:
-                warehouse = self.warehouse_list[position]
+                warehouse = warehouses[position]
                 cost = distance
-                if warehouse.busy_until > now_ticks:
-                    backlog = (warehouse.busy_until - now_ticks) / MICROSECONDS_PER_MINUTE
+                busy_until = warehouse.busy_until
+                if busy_until > now_ticks:
+                    backlog = (busy_until - now_ticks) / MICROSECONDS_PER_MINUTE
                     cost += backlog * km_per_backlog_minute
                 # Rounding is slow, and it only matters if the costs are almost the same.
                 if cost < best_cost - ROUNDING_SLACK_KM or (
@@ -289,11 +285,10 @@ class Simulation:
         """Let the order wait in the warehouse that has the most of it."""
         now, km_per_backlog_minute = order.time, order.service.km_per_backlog_minute
         choices = []
-        for distance, position in zip(*order.ranking):
-            warehouse = self.warehouse_list[position]
+        for warehouse, distance in zip(self.warehouse_list, order.ranking[0]):
             backlog = max(warehouse.busy_until - order.ticks, 0) / MICROSECONDS_PER_MINUTE
             cost = round(distance + backlog * km_per_backlog_minute, 3)
-            choices.append((-self.count_fillable(order, position), cost, warehouse.id))
+            choices.append((-self.count_fillable(order, warehouse.position), cost, warehouse.id))
         warehouse = self.warehouses[min(choices)[2]]
         warehouse.start_waiting(order)
         heappush(self.expirations, (now + order.service.patience, order.id, warehouse.id))
