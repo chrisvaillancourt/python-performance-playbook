@@ -14,7 +14,7 @@ Three signs tell you what to expect. They were found by looking at these fifteen
 
 - **The profile.** Count the functions that add up to 80% of the time, in the functions themselves. Of the eight jobs with five functions or fewer, four got faster, two slower, and two were within noise. Of the seven with ten or more, one got faster, four slower, and two were within noise. See [how much hot code slows the JIT down](../jit-slowdowns/README.md).
 - **The memory of the JIT.** All seven jobs that ended with more than 3 MiB of executable memory were slower over ten seconds. The eight others ended with 2.0 MiB or less, and seven of them were faster. The exception is networkx. The `jit_memory` function in [that note](../jit-slowdowns/README.md) reads it from a live process.
-- **`d[key]` in the hottest loop.** That operation is slower with the JIT. networkx is slow with only two hot functions and little machine code, partly because of such lookups.
+- **`d[key]` in the hottest loop.** That operation is slower with the JIT if the dict is in a local variable. networkx is slow with only two hot functions and little machine code, partly because of such lookups.
 
 The input matters as much as the library. markdown-it-py got faster on a page of nothing but paragraphs and slower on a varied one, which uses more of its code. So only the timing of your own program decides.
 

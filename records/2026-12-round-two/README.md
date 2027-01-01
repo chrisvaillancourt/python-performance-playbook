@@ -4,7 +4,7 @@ What was produced on 30 December 2026 while the second round of notes was writte
 
 - `results/`: every table that `scripts/bench.py` printed for the notes of that round, in the order in which the runs finished. It includes the repeats, the runs on a noisy machine, and runs with benchmarks that were replaced after a review, so some tables differ from the published ones for a good reason. A heading says which table is in the note.
 - `agents/`: the instructions, the logs and the final reports of the two agents in [the case study](../../case-studies/daily-report/README.md). Their programs are in [its folder](../../case-studies/daily-report/agents).
-- `reviews/`: what the reviewers found, in three reports, and a check of claims about Cython, mypyc, Numba and cffi. Most findings led to a change. Some were wrong: for example, all four processes of `start-workers` did get a task.
+- `reviews/`: what the reviewers found, in three reports, and a check of claims about Cython, mypyc, Numba and cffi, which couldn't read their documentation that day. It was read on 1 January 2027, and the claims hold. Most findings led to a change. Some were wrong: for example, all four processes of `start-workers` did get a task.
 
 `SCRATCH`, `PROGRAM` and `REPOSITORY` stand for folders on the machine of that day.
 
