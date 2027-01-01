@@ -9,11 +9,11 @@ own share of the documents and swap the numbers that depend on the whole collect
 
 import gc
 import marshal
-import os
+import posix  # The functions of os, without the time that its import takes.
 import sys
 import unicodedata
 from _collections import _count_elements as count_into  # The C loop of collections.Counter.
-from _collections import deque  # Importing collections takes longer.
+from _collections import defaultdict, deque  # Importing collections takes longer.
 from _json import make_scanner  # The parser of the json module, which takes long to import.
 from datetime import date
 from itertools import compress, count, repeat
@@ -56,17 +56,17 @@ class Team:
         # The first process has a reader and a writer for each other process, which have one each.
         self.links: list[tuple[Any, Any]] = []
         for number in range(1, size):
-            from_child, to_parent = os.pipe()
-            from_parent, to_child = os.pipe()
-            if os.fork() == 0:
+            from_child, to_parent = posix.pipe()
+            from_parent, to_child = posix.pipe()
+            if posix.fork() == 0:
                 self.number = number
                 self.links = [(open(from_parent, "rb"), open(to_parent, "wb"))]
-                os.close(from_child)
-                os.close(to_child)
+                posix.close(from_child)
+                posix.close(to_child)
                 return
             self.links.append((open(from_child, "rb"), open(to_child, "wb")))
-            os.close(from_parent)
-            os.close(to_parent)
+            posix.close(from_parent)
+            posix.close(to_parent)
 
     @staticmethod
     def _send(writer: Any, message: bytes) -> None:
@@ -102,9 +102,9 @@ class Team:
     def finish(self) -> None:
         """End the other processes, and wait for them in the first one."""
         if self.number:
-            os._exit(0)
+            posix._exit(0)
         for _ in self.links:
-            os.wait()
+            posix.wait()
 
 
 class Document:
@@ -167,27 +167,6 @@ class Query:
         self.latest = latest
 
 
-class ChunkOccurrences(dict[str, list[int]]):
-    """For each chunk of the texts a list, which gets the number of a document for each occurrence.
-
-    All chunks with the same term share one list. This saves looking up the term of each word.
-    """
-
-    def __init__(self) -> None:
-        self.by_term: dict[str | None, list[int]] = {}  # None stands for the stop words.
-        self.of_tuples: list[tuple[tuple[str | None, ...], list[int]]] = []
-
-    def __missing__(self, chunk: str) -> list[int]:
-        term = CHUNK_TERMS[chunk]
-        numbers: list[int] = []
-        if isinstance(term, tuple):
-            self.of_tuples.append((term, numbers))
-        else:
-            numbers = self.by_term.setdefault(term, numbers)
-        self[chunk] = numbers
-        return numbers
-
-
 class Index:
     """This process's share of the documents by number, and for each term those that contain it."""
 
@@ -195,7 +174,8 @@ class Index:
         self.team = team
         self.documents: list[Document] = []
         self.lengths: list[int] = []
-        self.chunk_occurrences = ChunkOccurrences()
+        # For each chunk the number of a document for each time that it contains the chunk.
+        self.chunk_occurrences: dict[str, list[int]] = defaultdict(list)
         # For each term the number of a document for each time that it counts there. The text comes
         # first, and `text_counts` tells how many numbers that are. Then follow the titles.
         self.occurrences: dict[str, list[int]] = {}
@@ -228,10 +208,15 @@ class Index:
     def complete(self) -> None:
         """Work out what depends on all documents, after the last one was added."""
         lengths = self.lengths
-        by_term = self.chunk_occurrences.by_term
-        for terms, numbers in self.chunk_occurrences.of_tuples:
+        CHUNK_TERMS.learn(list(self.chunk_occurrences))
+        by_term: dict[Any, list[int]] = defaultdict(list)  # None stands for the stop words.
+        terms_of_chunks = map(CHUNK_TERMS.__getitem__, self.chunk_occurrences)
+        for term, numbers in zip(terms_of_chunks, self.chunk_occurrences.values(), strict=True):
+            by_term[term] += numbers
+        for terms in CHUNK_TERMS.tuples & by_term.keys():
+            numbers = by_term.pop(terms)
             for term in terms:
-                by_term.setdefault(term, []).extend(numbers)
+                by_term[term] += numbers
             for number in numbers:
                 lengths[number] += len(terms) - 1
         stop_words: dict[int, int] = {}
@@ -246,7 +231,7 @@ class Index:
             title_terms = extract_terms(document.raw_title)
             lengths[number] += TITLE_WEIGHT * len(title_terms)
             for term in title_terms:
-                by_term.setdefault(term, []).extend([number] * TITLE_WEIGHT)
+                by_term[term] += [number] * TITLE_WEIGHT
         shares = self.team.gather((len(self.documents), sum(lengths)))
         self.size = sum(size for size, _ in shares)
         self.average_length = sum(length for _, length in shares) / self.size if self.size else 0.0
@@ -260,11 +245,12 @@ class Index:
             found.append(frequencies)
         totals = map(sum, zip(*self.team.gather([len(frequencies) for frequencies in found])))
         average = self.average_length
+        factor = K1 + 1
         parts = [K1 * (1 - B + B * length / average) for length in self.lengths]
         for term, frequencies, total in zip(terms, found, totals, strict=True):
             rarity = log(1 + (self.size - total + 0.5) / (total + 0.5))
             self.term_scores[term] = {
-                number: rarity * frequency * (K1 + 1) / (frequency + parts[number])
+                number: rarity * frequency * factor / (frequency + parts[number])
                 for number, frequency in frequencies.items()
             }
 
@@ -316,7 +302,7 @@ def trim_end(chunk: str) -> str:
     return chunk[:stop]
 
 
-PUNCTUATION = frozenset(",.;:?!")  # These often follow a word.
+PUNCTUATION = ",.;:?!"  # These often follow a word.
 
 
 class ChunkTerms(dict[str, "str | None | tuple[str | None, ...]"]):
@@ -331,9 +317,7 @@ class ChunkTerms(dict[str, "str | None | tuple[str | None, ...]"]):
 
     def __missing__(self, chunk: str) -> str | None | tuple[str | None, ...]:
         term: str | None | tuple[str | None, ...]
-        if chunk[-1:] in PUNCTUATION:
-            term = self[chunk[:-1]]
-        elif chunk.isalnum() and chunk.isascii():
+        if chunk.isalnum() and chunk.isascii():
             word = chunk.lower()
             if word != chunk:
                 term = self[word]
@@ -351,6 +335,18 @@ class ChunkTerms(dict[str, "str | None | tuple[str | None, ...]"]):
                 self.tuples.add(term)
         self[chunk] = term
         return term
+
+
+    def learn(self, chunks: list[str]) -> None:
+        """Find the terms of many chunks, which is faster than one at a time.
+
+        Chunks contain no line breaks, so `lower` can treat all of them at once. Those that aren't
+        ASCII are left to `__missing__`.
+        """
+        chunks = list(filter(str.isascii, chunks))
+        words = map(str.rstrip, "\n".join(chunks).lower().split("\n"), repeat(PUNCTUATION))
+        terms = list(map(self.__getitem__, words))
+        self.update(zip(chunks, terms))  # No `strict`: without chunks there is still one word.
 
 
 CHUNK_TERMS = ChunkTerms()
@@ -479,11 +475,11 @@ def read_records(path: Path | str, start: int = 0, stop: int | None = None) -> I
 def read_share(folder: Path | str, number: int, size: int) -> Iterator[Any]:
     """Yield the records of one of `size` equal shares of the files in a folder."""
     try:
-        names = sorted(name for name in os.listdir(folder) if name.endswith(".jsonl"))
+        names = sorted(name for name in posix.listdir(folder) if name.endswith(".jsonl"))
     except FileNotFoundError:
         return
-    paths = [os.path.join(folder, name) for name in names]
-    sizes = [os.path.getsize(path) for path in paths]
+    paths = [f"{folder}/{name}" for name in names]
+    sizes = [posix.stat(path).st_size for path in paths]
     first, last = (sum(sizes) * n // size for n in (number, number + 1))
     for path, file_size in zip(paths, sizes, strict=True):
         if first < file_size and last > 0:
@@ -564,8 +560,16 @@ def search(index: Index, query: Query, limit: int | None = None) -> Matches:
     scores = apply_filters(index, query, score_documents(index, query.terms))
     total = len(scores)
     if limit is not None and total > limit:
+        if not (query.author or query.earliest or query.latest):
+            # Look only at the rarest term that is in enough documents. As other terms only add to
+            # a score, the best documents have at least the scores that this term gives alone.
+            found = [index.term_scores[term] for term in query.terms]
+            rarest = min([part for part in found if len(part) >= limit], key=len, default=scores)
+        else:
+            rarest = scores
+        sure = sorted(rarest.values())[-limit]
         # Scores that differ by less than this can be equal after rounding.
-        lowest = sorted(scores.values())[-limit] - 2e-6
+        lowest = sure - 2e-6
         scores = {number: score for number, score in scores.items() if score >= lowest}
     matches = Matches(
         [(index.documents[number], round(score, 6)) for number, score in scores.items()]
@@ -744,7 +748,9 @@ def describe_collection(index: Index, left_out: dict[str, int]) -> list[str]:
         for shares in zip(*team.gather((left_out, index.year_totals, authors)), strict=True)
     )
     common_terms = find_common_terms(index, sorted(year_totals))
-    terms = set().union(*team.gather(list(index.occurrences), everywhere=False))
+    # One long string is faster to send than many short ones.
+    shares = team.gather("\n".join(index.occurrences), everywhere=False)
+    terms = set().union(*[share.split("\n") for share in shares if share])
     if team.number:
         return []
     years: list[str] = []
@@ -767,9 +773,9 @@ def describe_collection(index: Index, left_out: dict[str, int]) -> list[str]:
 
 def make_report(folder: str, team: Team) -> list[str]:
     """Return the lines of the report. Only the first process gets them."""
-    index, left_out = build_index(os.path.join(folder, "documents"), team)
+    index, left_out = build_index(f"{folder}/documents", team)
     # The queries come last, because most of their words are in CHUNK_TERMS by now.
-    parsed = [parse_query(record) for record in read_records(os.path.join(folder, "queries.jsonl"))]
+    parsed = [parse_query(record) for record in read_records(f"{folder}/queries.jsonl")]
     queries = [query for query in parsed if query is not None]
     return [
         *answer_queries(index, queries),
@@ -780,11 +786,11 @@ def make_report(folder: str, team: Team) -> list[str]:
 
 def main() -> None:
     gc.disable()  # The program makes many objects, but hardly any garbage.
-    team = Team(len(os.sched_getaffinity(0)))
+    team = Team(len(posix.sched_getaffinity(0)))
     report = make_report(sys.argv[1], team)
     team.finish()
     print("\n".join(report), flush=True)
-    os._exit(0)  # Skips freeing all objects one by one.
+    posix._exit(0)  # Skips freeing all objects one by one.
 
 
 if __name__ == "__main__":

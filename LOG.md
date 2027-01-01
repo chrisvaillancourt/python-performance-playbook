@@ -8,3 +8,6 @@ Times are medians of 30 runs of the whole program on data/, started with Python 
 - Lines that can't hold an object are recognised by their first and last character, as an error of the JSON scanner imports `json`. 120 ms -> 115 ms. Kept.
 - `PYTHON_JIT=1`, `PYTHON_PYMALLOC_HUGEPAGES=1`: no difference. `PYTHONMALLOC=malloc`: 141 ms -> 160 ms. Not kept.
 - Texts are no longer counted one by one: each chunk leads to a list shared by its term, to which the document's number is appended (in C). Frequencies are counted only for searched terms. The common terms per year are counted only for the most frequent terms, with a check that the others can't matter. 115 ms -> 112 ms. Kept. (First try with the same bound for titles and texts: 150 ms, as the check failed for all years.)
+- The terms of all different chunks are found in bulk after reading the texts, with `lower` and `rstrip` on all of them. 112 ms -> 112 ms, but the stage became shorter on its own. Kept.
+- The cutoff for the best five comes from the scores of the rarest term instead of from sorting all scores. 112 ms -> 111 ms. Kept. (Working it out for every term beforehand: 115 ms, not kept.)
+- `posix` instead of `os`, which needn't be imported then, and terms sent as one string. 111 ms -> 110 ms. Kept.
