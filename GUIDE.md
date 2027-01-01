@@ -16,7 +16,7 @@ A good part of the old advice no longer holds. The interpreter specializes itsel
 
 ## How to read the numbers
 
-- "1.5×" means 1.5 times faster than what a competent developer would otherwise write, on the default build, on one cloud VM (Intel Xeon at 2.3 GHz, Linux). Your ratio will differ, but large ones rarely turn around.
+- "1.5×" means 1.5 times faster than what a competent developer would otherwise write, on the default build, on cloud VMs (Intel Xeon at 2.1 or 2.3 GHz, Linux). Your ratio will differ, but large ones rarely turn around.
 - "FT" marks a number from the free-threaded build, and "JIT" one with `PYTHON_JIT=1`. They are given where they change the advice.
 - How the time grows with the size matters more than any ratio here. The 3.15 documentation has a [table of the cost of every operation on built-in types](https://docs.python.org/3.15/builtins/time-complexity.html).
 - Every ratio in these tables also appears in the linked note, with its spread and the benchmark that produced it. A test checks this.

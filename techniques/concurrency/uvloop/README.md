@@ -1,6 +1,6 @@
 # Consider uvloop for a server with many small messages
 
-uvloop replaces the event loop of `asyncio` with one written in Cython on top of libuv. On 3.15 it saved less than its reputation promises. An echo server with 200 connections needed about 15 to 20% less CPU time, with streams (55 ms in place of 68.9 ms for 10,000 messages) as well as with a `Protocol`. Starting 10,000 tasks that yield once was 1.42× faster, and 10,000 sleeping tasks 1.58×. The saving is about 1.4 µs for each message. Once a handler does 12 µs of work with some JSON, that is about 7%, and it was within noise here.
+uvloop replaces the event loop of `asyncio` with one written in Cython on top of libuv. On 3.15 it saved less than its reputation promises. An echo server with 200 connections needed 13 to 24% less CPU time in three runs (with streams 55 ms in place of 68.9 ms for 10,000 messages). Starting 10,000 tasks that yield once was 1.42× faster, and 10,000 sleeping tasks 1.58×. The saving is about 1.4 µs for each message. Once a handler does 12 µs of work with some JSON, that is about 7%, and it was within noise here.
 
 ```python
 import uvloop
