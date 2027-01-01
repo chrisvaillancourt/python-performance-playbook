@@ -1,5 +1,5 @@
 Fri Jan  1 06:22:24 UTC 2027
-- Rewrite: one forked process per CPU on its own byte range of the documents, chunks (text.split()) looked up in a cache of terms instead of a regex, counting in C, BM25 parts per (term, document) calculated once, dict unions for the sums, private C modules in place of json/collections/re/dataclasses imports: 1793 ms before, see the next line for after; kept.
+- Rewrite: one forked process per CPU on its own byte range of the documents, chunks (text.split()) looked up in a cache of terms instead of a regex, counting in C, BM25 parts per (term, document) calculated once, dict unions for the sums, private C modules in place of json/collections/re/dataclasses imports: 1793 ms -> 163 ms, kept.
 - Top 5 with upper bounds per term (skips documents that can't be among the best), match counts with bit sets, postings only for query terms, text kept uncut: 163 ms -> 154 ms, kept.
 - Term tables for all terms instead of a separate count of documents, NFC per chunk instead of per text, faster window search: 145 ms -> 152 ms (noise), kept because it was needed for the next one.
 - Keep the list of terms of each document for its excerpt, and cut only the part of the text that is shown: 152 ms -> 133 ms, kept.
@@ -10,3 +10,6 @@ Fri Jan  1 06:22:24 UTC 2027
 - Random input compared with the original showed that documents dated 0001-01-01 were mixed with undated ones, and that a crash could leave the other processes waiting: fixed, no change in time.
 - Sums of scores with map(add, ...) instead of a loop over the documents, table of numerators: 130 ms -> 131 ms, not kept.
 - Don't give lines to the JSON scanner that can't be an object: for its error message it imported json and re, which delayed all processes by 6 ms. Also defaultdict for the term tables: 130 ms -> 123 ms, kept.
+- Normalize the shown part of an excerpt at once instead of word by word: 123 ms -> 125 ms (noise), not kept.
+- Fill the term tables with any(map(setitem, ...)) instead of a loop: 122 ms -> 123 ms, not kept.
+- Result, median of the whole command of RUN.txt including uv: original min 1763.3 med 1773.0 ms, final min 134.9 med 166.3 ms. The times above are without uv.
