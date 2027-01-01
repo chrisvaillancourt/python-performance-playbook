@@ -31,18 +31,20 @@ Older advice says `fromisoformat` reads only what `isoformat` writes. Since Pyth
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2026-12-30, full run, 50 ms timings.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 24 of 30 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| parse | `datetime.strptime(text, format)` | 2.87 ms ±12%, baseline | 2.69 ms ±7%, baseline | 2.93 ms ±2%, baseline |
-| parse | `datetime.fromisoformat(text)` | 72.8 µs ±26%, 39.43× faster | 63.9 µs ±1%, 42.13× faster | 72.6 µs ±13%, 40.41× faster |
-| write | `moment.strftime(format)` | 1.1 ms ±7%, baseline | 1.13 ms ±7%, baseline | 1.23 ms ±20%, baseline |
-| write | `moment.isoformat()` | 281 µs ±12%, 3.91× faster | 290 µs ±18%, 3.88× faster | 294 µs ±7%, 4.18× faster |
-| count by hour | `strftime for each, then count` | 1.19 ms ±19%, baseline | 1.42 ms ±25%, baseline | 1.15 ms ±8%, baseline |
-| count by hour | `count (date, hour), then format` | 112 µs ±8%, 10.66× faster | 103 µs ±1%, 13.78× faster | 119 µs ±2%, 9.69× faster |
-| count by hour | `count isoformat(" ", "hours")` | 257 µs ±16%, 4.63× faster | 243 µs ±3%, 5.84× faster | 301 µs ±22%, 3.83× faster |
-| count by hour | `count text[:13], without parsing` | 70.9 µs ±20%, 16.76× faster | 60 µs ±2%, 23.69× faster | 84.2 µs ±15%, 13.72× faster |
+| parse 2026-12-30T12:00:00 | `datetime.strptime(text, format)` | 3.05 ms ±19%, baseline | 2.87 ms ±18%, baseline | 3.22 ms ±18%, baseline |
+| parse 2026-12-30T12:00:00 | `datetime.fromisoformat(text)` | 65.1 µs ±4%, 46.86× faster | 71 µs ±22%, 40.37× faster | 70.9 µs ±2%, 45.33× faster |
+| parse 30/Dec/2026:12:00:00 | `datetime.strptime(text, format)` | 3.45 ms ±24%, baseline | 3.54 ms ±21%, baseline | 3.46 ms ±15%, baseline |
+| parse 30/Dec/2026:12:00:00 | `rearrange for datetime.fromisoformat` | 243 µs ±5%, 14.17× faster | 253 µs ±18%, 14.00× faster | 269 µs ±9%, 12.88× faster |
+| parse 30/Dec/2026:12:00:00 | `slices and int() for datetime()` | 417 µs ±29%, 8.28× faster | 360 µs ±25%, 9.85× faster | 403 µs ±14%, 8.58× faster |
+| write | `moment.strftime(format)` | 1.32 ms ±19%, baseline | 1.26 ms ±26%, baseline | 1.2 ms ±19%, baseline |
+| write | `moment.isoformat(timespec="seconds")` | 386 µs ±24%, 3.43× faster | 324 µs ±19%, 3.89× faster | 333 µs ±18%, 3.59× faster |
+| count by hour | `strftime for each, then count` | 1.13 ms ±6%, baseline | 1.24 ms ±21%, baseline | 1.22 ms ±20%, baseline |
+| count by hour | `count (date, hour), then format` | 133 µs ±27%, 8.44× faster | 105 µs ±10%, 11.83× faster | 138 µs ±25%, 8.86× faster |
+| count by hour | `count text[:13], without parsing` | 68.5 µs ±15%, 16.44× faster | 64.5 µs ±15%, 19.29× faster | 84.7 µs ±19%, 14.42× faster |
 
 The 1,000 records of "count by hour" are spread over 24 hours. Three earlier runs gave 39.43× to 44.54× for `fromisoformat`.
 
