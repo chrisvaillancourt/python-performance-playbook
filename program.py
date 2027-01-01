@@ -114,13 +114,18 @@ class Warehouse:
 
     def count_fillable(self, order: Order) -> int:
         free, units_left = self.free, order.service.units_left
-        return sum(min(n, max(0, free.get(sku, 0) - units_left)) for sku, n in order.lines.items())
+        fillable = 0
+        for sku, quantity in order.lines.items():
+            available = free.get(sku, 0) - units_left
+            if available > 0:
+                fillable += quantity if quantity < available else available
+        return fillable
 
     def cost(self, km: float, service: Service, now: datetime) -> float:
-        """Return the distance with an extra for the work that is still open, not rounded."""
+        """Return the distance to the customer, with an extra for the work that is still open."""
         if self.busy_until > now:
             km += (self.busy_until - now) / MINUTE * service.km_per_backlog_minute
-        return km
+        return round(km, 3)
 
 
 def distance_km(start: Place, end: Place) -> float:
@@ -169,6 +174,7 @@ class Simulation:
         """Ship the order if any warehouse has all of it, and return whether one had."""
         _, _, _, place, service, lines = order
         units_left = service.units_left
+        km_per_second = service.km_per_backlog_minute / 60
         warehouses = self.warehouses
         best = None
         best_cost = best_km = 0.0
@@ -181,14 +187,18 @@ class Simulation:
                     break
             else:
                 km = kms[position]
-                cost = km if warehouse.busy_until <= now else warehouse.cost(km, service, now)
-                # The rules compare rounded costs. That matters only if they are nearly the same.
+                # This skips the exact cost, which is rounded and takes four times as long. It is
+                # needed only if two warehouses are nearly the same.
+                cost = km
+                if warehouse.busy_until > now:
+                    cost += (warehouse.busy_until - now).total_seconds() * km_per_second
                 if (
                     best is None
                     or cost < best_cost - 0.002
                     or (
                         cost < best_cost + 0.002
-                        and (round(cost, 3), warehouse_id) < (round(best_cost, 3), best.id)
+                        and (warehouse.cost(km, service, now), warehouse_id)
+                        < (best.cost(best_km, service, now), best.id)
                     )
                 ):
                     best, best_cost, best_km = warehouse, cost, km
@@ -231,10 +241,13 @@ class Simulation:
     def reserve(self, order: Order) -> None:
         """Let the order wait in the warehouse that has the most of it."""
         now = order.time
-        _, _, warehouse_id = min(
-            (-w.count_fillable(order), round(w.cost(km, order.service, now), 3), w.id)
-            for km, name in zip(*self.route_to(order.place))
-            for w in [self.warehouses[name]]
+        kms, warehouse_ids = self.route_to(order.place)
+        fillable = [self.warehouses[name].count_fillable(order) for name in warehouse_ids]
+        most = max(fillable)
+        _, warehouse_id = min(
+            (self.warehouses[name].cost(km, order.service, now), name)
+            for km, name, units in zip(kms, warehouse_ids, fillable)
+            if units == most
         )
         warehouse = self.warehouses[warehouse_id]
         waiting = warehouse.waiting[order.id] = WaitingOrder(order)
