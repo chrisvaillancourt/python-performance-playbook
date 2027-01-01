@@ -7,21 +7,22 @@ replays the events while the others are still parsing, see replay_while_reading.
 because integers are faster than datetimes, and can be sent to another process with marshal.
 """
 
-import contextlib
 import csv
 import fcntl
 import gc
-import json
 import marshal
 import os
 import sys
+from _json import make_scanner  # written in C, and faster to import than all of json
 from bisect import bisect_left
 from collections import Counter, namedtuple
 from datetime import UTC, datetime, timedelta
 from heapq import heappop, heappush
 from math import asin, cos, radians, sin, sqrt
 from operator import itemgetter
+from types import SimpleNamespace
 
+lazy import json
 lazy from collections.abc import Iterator
 lazy from typing import BinaryIO
 
@@ -43,6 +44,19 @@ MAX_LAG = 30 * MINUTE  # events that are written later than this after others ne
 
 type Place = tuple[float, float]  # latitude and longitude in degrees
 type Event = Order | StockChange
+
+# json.loads calls the same function after some other work. These are its default options.
+scan_json = make_scanner(
+    SimpleNamespace(
+        strict=True,
+        object_hook=None,
+        object_pairs_hook=None,
+        array_hook=None,
+        parse_float=float,
+        parse_int=int,
+        parse_constant=float,
+    )
+)
 
 # Calling this directly skips the slower constructors of the named tuples below.
 new_tuple = tuple.__new__
@@ -128,6 +142,8 @@ class Warehouse:
         self.busy_until = LONG_AGO
         self.unreserved: dict[str, int] = dict(stock or {})
         self.reserved: Counter[str] = Counter()
+        self.minutes_to_arrival: list[float] = []  # of each order that was shipped from here
+        self.moved = dict.fromkeys((*CHANGE_KINDS, "shipment"), 0)  # units of each kind
         self.waiting: dict[str, Reservation] = {}  # by the id of the order, the oldest first
         self.waiting_for: dict[str, dict[str, Reservation]] = {}  # the same for each product
 
@@ -271,16 +287,21 @@ class Simulation:
     def ship(self, order: Order, warehouse: Warehouse, distance: float, now: int) -> None:
         placed_at, _, _, _, (promise, _, _, _), lines, _, _ = order
         warehouse_id, unreserved = warehouse.id, warehouse.unreserved
+        units = 0
         for sku, quantity in lines:
             unreserved[sku] -= quantity
+            units += quantity
             self.movements.append((now, "shipment", warehouse_id, sku, -quantity))
+        warehouse.moved["shipment"] -= units
         start = warehouse.busy_until
         if start < now:
             start = now
         ready = start + warehouse.seconds_per_line * len(lines) * SECOND
         warehouse.busy_until = ready
         arrives_at = ready + round(distance / TRUCK_KM_PER_HOUR * 60) * MINUTE
-        overdue = arrives_at - placed_at - promise
+        duration = arrives_at - placed_at
+        warehouse.minutes_to_arrival.append(duration / MINUTE)
+        overdue = duration - promise
         self.shipments.append(new_tuple(Shipment, (order, warehouse_id, arrives_at, overdue)))
 
     def reserve(self, order: Order) -> None:
@@ -339,6 +360,7 @@ class Simulation:
         unreserved = warehouse.unreserved.get(sku, 0)
         quantity = max(quantity, -unreserved)
         warehouse.unreserved[sku] = unreserved + quantity
+        warehouse.moved[kind] += quantity
         self.movements.append((now, kind, warehouse_id, sku, quantity))
         self.serve_waiting(warehouse, sku, now)
 
@@ -384,8 +406,6 @@ class EventParser:
 
     def parse(self, lines: list[str]) -> tuple[list[tuple], int]:
         """Return the events by time, and the number of malformed lines."""
-        # json.loads does the same, but takes longer before it calls this function written in C.
-        scan = json.JSONDecoder().scan_once
         find_time, warehouses, angles = parse_time, self.warehouses, self.angles
         pairs, rankings, places = self.pairs, self.rankings, self.places
         records: list[tuple] = []
@@ -393,7 +413,7 @@ class EventParser:
         for line in lines:
             try:
                 try:
-                    record, end = scan(line, 0)
+                    record, end = scan_json(line, 0)
                 except StopIteration:
                     end = -1
                 if end != len(line):  # there is white space around the record, or an error
@@ -447,8 +467,10 @@ def start_parser(
         return process_id, open(reader, "rb")
     try:  # from here on in the new process, which must never return to the caller
         os.close(reader)
-        with contextlib.suppress(OSError):
+        try:
             fcntl.fcntl(writer, fcntl.F_SETPIPE_SZ, PIPE_BYTES)
+        except OSError:
+            pass  # the limit is lower here, and the pipe works anyway
         parser = EventParser(warehouses)
         with open(writer, "wb") as pipe:
             for part in parts:
@@ -571,28 +593,22 @@ def describe_orders(simulation: Simulation) -> list[str]:
     return lines
 
 
-def median_minutes(durations: list[int]) -> float:
+def median(numbers: list[float]) -> float:
     """Return what statistics.median does, which takes long to import."""
-    durations.sort()
-    middle = len(durations) // 2
-    if len(durations) % 2:
-        return durations[middle] / MINUTE
-    return (durations[middle - 1] / MINUTE + durations[middle] / MINUTE) / 2
+    numbers = sorted(numbers)
+    middle = len(numbers) // 2
+    if len(numbers) % 2:
+        return numbers[middle]
+    return (numbers[middle - 1] + numbers[middle]) / 2
 
 
 def describe_warehouses(simulation: Simulation) -> list[str]:
-    durations: dict[str, list[int]] = {id: [] for id in simulation.warehouses}
-    for order, warehouse_id, arrives_at, _ in simulation.shipments:
-        durations[warehouse_id].append(arrives_at - order[0])
-    units = {id: dict.fromkeys((*CHANGE_KINDS, "shipment"), 0) for id in simulation.warehouses}
-    for _, kind, warehouse_id, _, quantity in simulation.movements:
-        units[warehouse_id][kind] += quantity
     lines = ["Warehouses"]
     for warehouse_id, warehouse in sorted(simulation.warehouses.items()):
-        moved = ", ".join(f"{kind} {n:+}" for kind, n in units[warehouse_id].items())
-        times = durations[warehouse_id]
-        typical = f"{median_minutes(times):.0f} min" if times else "-"
-        lines.append(f"  {warehouse_id}: {len(times)} orders, median {typical}")
+        moved = ", ".join(f"{kind} {units:+}" for kind, units in warehouse.moved.items())
+        minutes = warehouse.minutes_to_arrival
+        typical = f"{median(minutes):.0f} min" if minutes else "-"
+        lines.append(f"  {warehouse_id}: {len(minutes)} orders, median {typical}")
         lines.append(f"    {moved}, stock at the end {warehouse.stock.total()}")
     return lines
 
