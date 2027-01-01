@@ -17,8 +17,8 @@ from _bisect import bisect_left, bisect_right
 from _collections import _count_elements, defaultdict  # What Counter uses, without its import.
 from _json import make_scanner  # The C parser behind json.loads, without importing re.
 from datetime import date
+from itertools import compress
 from math import log
-from operator import add, itemgetter
 
 lazy from collections.abc import Iterator
 lazy from pathlib import Path
@@ -311,23 +311,40 @@ def find_words(text: str) -> list[tuple[int, int]]:
     return words
 
 
-class TermTable(dict[str, "str | None | tuple[str | None, ...]"]):
-    """The term of each token, which is a piece of text between two spaces.
+# Turns capital ASCII letters in UTF-8 into small ones, and all ASCII characters that can't be in
+# a word into spaces. Other characters consist of bytes from 128, which stay as they are.
+SPACED = bytes(
+    ord(chr(byte).lower() if chr(byte).isalnum() or chr(byte) == "'" else " ") for byte in range(128)
+) + bytes(range(128, 256))
+
+
+def encode(text: str) -> bytes:
+    return text.encode("utf-8", "surrogatepass")  # JSON can hold half of a surrogate pair.
+
+
+def decode(content: bytes) -> str:
+    return content.decode("utf-8", "surrogatepass")
+
+
+class TermTable(dict[bytes, "str | None | tuple[str | None, ...]"]):
+    """The term of each token, which is a piece of text between two spaces, see SPACED.
 
     The value is the term of the only word in the token, or None if that is a stop word. Tokens
-    with no word or several have a tuple with the result of to_term for each word. The rare word
-    of which folding leaves nothing is in a tuple too, so that only stop words are false.
+    with no word or several, which need characters such as a dash, have a tuple with the result
+    of to_term for each word. The rare word of which folding leaves nothing is in a tuple too, so
+    that only stop words and tokens without a word are false.
     """
 
     def __init__(self) -> None:
         self.tuples: set[tuple[str | None, ...]] = set()
 
-    def __missing__(self, token: str) -> str | None | tuple[str | None, ...]:
-        if token[:-1].isalnum() and not token.isalnum():
-            # Look up the word without its comma or full stop, which is often there already.
-            self[token] = term = self[token[:-1]]
+    def __missing__(self, token: bytes) -> str | None | tuple[str | None, ...]:
+        if token.isalnum():  # This is about ASCII only. SPACED has folded these words already.
+            word = token.decode()
+            self[token] = term = None if word in STOPWORDS else stem(word)
             return term
-        terms = tuple([to_term(token[start:stop]) for start, stop in find_words(token)])
+        text = decode(token)
+        terms = tuple([to_term(text[start:stop]) for start, stop in find_words(text)])
         if len(terms) == 1 and terms[0] != "":
             self[token] = terms[0]
             return terms[0]
@@ -335,16 +352,35 @@ class TermTable(dict[str, "str | None | tuple[str | None, ...]"]):
         self[token] = terms
         return terms
 
+    def has_tuples(self, terms: list[Any]) -> bool:
+        return bool(self.tuples) and not self.tuples.isdisjoint(terms)
+
 
 TERMS = TermTable()
+# The result of look_up_terms for each text, because excerpts need it again.
+KNOWN_TEXTS: dict[str, list[Any]] = {}
+
+
+def look_up_terms(text: str) -> list[Any]:
+    """Return what TermTable has for each token of the text."""
+    terms = KNOWN_TEXTS.get(text)
+    if terms is None:
+        tokens = encode(text).translate(SPACED).split()
+        KNOWN_TEXTS[text] = terms = list(map(TERMS.__getitem__, tokens))
+    return terms
+
+
+def split_tuples(terms: list[Any]) -> list[str | None]:
+    """Return a list with one term or None for each word."""
+    parts = [term if isinstance(term, tuple) else (term,) for term in terms]
+    return [term for part in parts for term in part]
 
 
 def extract_terms(text: str) -> list[str]:
-    terms = list(filter(None, map(TERMS.__getitem__, text.split())))
-    if TERMS.tuples and not TERMS.tuples.isdisjoint(terms):
-        parts = [term if isinstance(term, tuple) else (term,) for term in terms]
-        return [term for part in parts for term in part if term is not None]
-    return terms
+    terms = look_up_terms(text)
+    if TERMS.has_tuples(terms):
+        return [term for term in split_tuples(terms) if term is not None]
+    return list(filter(None, terms))
 
 
 def clean(value: object) -> str:
@@ -553,10 +589,10 @@ def search(index: Index, query: Query, limit: int | None = None) -> list[tuple[D
     return [(index.documents[number], -score) for score, number in best[:limit]]
 
 
-def find_best_window(terms: list[Any], wanted: set[str]) -> tuple[int, list[int]]:
+def find_best_window(terms: list[str | None], wanted: set[str]) -> tuple[int, list[int]]:
     """Return the first word of the excerpt with the most different, then the most, wanted terms,
     and the positions of all wanted terms."""
-    hits = [position for position, term in enumerate(terms) if term in wanted]
+    hits = list(compress(range(len(terms)), map(wanted.__contains__, terms)))
     last_start = max(0, len(terms) - EXCERPT_WORDS)
     best_start, best_quality = 0, (0, 0)
     first = after = 0  # The hits in the window are hits[first:after].
@@ -572,31 +608,58 @@ def find_best_window(terms: list[Any], wanted: set[str]) -> tuple[int, list[int]
     return best_start, hits
 
 
+def find_tokens(content: bytes, start: int) -> list[tuple[int, int]]:
+    """Return where the tokens of an excerpt are that begins with the token number start."""
+    spaced = content.translate(SPACED)
+    rest = spaced.split(None, start)[start]
+    position = len(spaced) - len(rest)
+    places = []
+    for token in rest.split(None, EXCERPT_WORDS)[:EXCERPT_WORDS]:
+        position = spaced.index(token, position)
+        places.append((position, position + len(token)))
+        position += len(token)
+    return places
+
+
+def trim(content: bytes, place: tuple[int, int]) -> tuple[int, int]:
+    """Return where the only word in a token is."""
+    start, stop = place
+    token = content[start:stop]
+    if token.isalnum():
+        return place
+    text = decode(token)
+    first, after = find_words(text)[0]
+    return start + len(encode(text[:first])), start + len(encode(text[:after]))
+
+
 def make_excerpt(text: str, wanted: set[str]) -> str:
     """Return the best part of the text on one line, with the wanted words in square brackets."""
-    words = text.split(" ")
-    terms = list(map(TERMS.__getitem__, words))
-    if TERMS.tuples and not TERMS.tuples.isdisjoint(terms):
-        # Not every token is one word. Cut the text at the beginning of each word instead.
-        starts = [start for start, _ in find_words(text)]
-        if not starts:
-            return "(no words)"
-        words = [text[start:stop] for start, stop in zip(starts, [*starts[1:], len(text)])]
-        terms = [to_term(word[slice(*find_words(word)[0])]) for word in words]
-        separator = ""
-    else:
-        separator = " "
-    start, hits = find_best_window(terms, wanted)
-    stop = min(start + EXCERPT_WORDS, len(words))
-    shown = words[start:stop]
-    shown[0] = shown[0][find_words(shown[0])[0][0] :]
-    shown[-1] = shown[-1][: find_words(shown[-1])[0][1]]
+    terms = look_up_terms(text)
+    content = encode(text)
+    if TERMS.has_tuples(terms):  # Not every token is one word, so look at each character.
+        terms = split_tuples(terms)
+        start, hits = find_best_window(terms, wanted)
+        places = [
+            (len(encode(text[:first])), len(encode(text[:after])))
+            for first, after in find_words(text)[start : start + EXCERPT_WORDS]
+        ]
+    elif terms:
+        start, hits = find_best_window(terms, wanted)
+        places = find_tokens(content, start)
+    if not terms:
+        return "(no words)"
+    stop = start + len(places)
+    position = trim(content, places[0])[0]
+    pieces = ["… "] if start > 0 else []
     for hit in hits:
         if start <= hit < stop:
-            word = shown[hit - start]
-            begin, end = find_words(word)[0]
-            shown[hit - start] = f"{word[:begin]}[{word[begin:end]}]{word[end:]}"
-    return ("… " if start > 0 else "") + separator.join(shown) + (" …" if stop < len(words) else "")
+            first, after = trim(content, places[hit - start])
+            pieces += decode(content[position:first]), "[", decode(content[first:after]), "]"
+            position = after
+    pieces.append(decode(content[position : trim(content, places[-1])[1]]))
+    if stop < len(terms):
+        pieces.append(" …")
+    return "".join(pieces)
 
 
 def describe_match(rank: int, document: Document, score: float, wanted: set[str]) -> str:
@@ -613,7 +676,10 @@ def answer(index: Index, queries: list[Query], team: Team) -> list[str]:
     found = [search(index, query, RESULTS_PER_QUERY) for query in queries]
     counts = [count_matches(index, query) for query in queries]
     keys = [
-        [(-score, date_rank(document), document.id) for document, score in matches]
+        [
+            (-score, date_rank(document), document.id, team.number, place)
+            for place, (document, score) in enumerate(matches)
+        ]
         for matches in found
     ]
     shares = team.gather((counts, keys))
@@ -621,12 +687,8 @@ def answer(index: Index, queries: list[Query], team: Team) -> list[str]:
     chosen: list[list[tuple[int, int, int]]] = [[] for _ in shares]
     if shares:
         for number, parts in enumerate(zip(*(keys for _, keys in shares))):
-            best = sorted(
-                (key, process, place)
-                for process, part in enumerate(parts)
-                for place, key in enumerate(part)
-            )
-            for rank, (_, process, place) in enumerate(best[:RESULTS_PER_QUERY], start=1):
+            best = sorted([key for part in parts for key in part])
+            for rank, (*_, process, place) in enumerate(best[:RESULTS_PER_QUERY], start=1):
                 chosen[process].append((number, rank, place))
     wanted = [set(query.terms) for query in queries]
     descriptions = team.gather(
