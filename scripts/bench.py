@@ -45,6 +45,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+import psutil
 import pyperf
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -252,17 +253,20 @@ def machine_noise(processes: int = 8) -> float:
     return sorted(times)[len(times) * 9 // 10] / min(times) - 1
 
 
+def busy_cores() -> float:
+    """Return how many cores other programs use, measured over two seconds."""
+    return psutil.cpu_percent(2) / 100 * psutil.cpu_count()
+
+
 def check_machine(wait_minutes: float) -> float:
     """Warn if the machine is busy, after waiting up to some minutes for a calm moment."""
     end = time.monotonic() + wait_minutes * 60
-    while (noise := machine_noise()) > 2 * NOISY and time.monotonic() < end:
-        print(f"the machine is busy (a fixed loop varies by {noise:.0%}), waiting", file=sys.stderr)
+    while (busy := busy_cores()) > 0.5 and time.monotonic() < end:
+        print(f"other programs use {busy:.1f} cores, waiting", file=sys.stderr)
         time.sleep(20)
-    if noise > 2 * NOISY:
-        print(
-            f"warning: a fixed loop varies by {noise:.0%}. Is something running?", file=sys.stderr
-        )
-    return noise
+    if busy > 0.5:
+        print(f"warning: other programs use {busy:.1f} cores", file=sys.stderr)
+    return machine_noise()
 
 
 @contextmanager
@@ -282,13 +286,15 @@ def name_of(technique: Path) -> str:
 
 
 def fingerprint(bench: Path) -> str:
-    return hashlib.sha256(bench.read_bytes()).hexdigest()[:12]
+    """Return a hash of the code in the folder, because some benchmarks use other files there."""
+    files = [file for file in bench.parent.iterdir() if file.suffix in (".py", ".pyx", ".c")]
+    return hashlib.sha256(b"".join([file.read_bytes() for file in sorted(files)])).hexdigest()[:12]
 
 
 def process_times(item: pyperf.Benchmark) -> list[float]:
-    """Return the middle time of each process, with four digits."""
+    """Return the mean time of each process, with four digits."""
     runs = [run.values for run in item.get_runs() if run.values]
-    return [float(f"{statistics.median(values):.4g}") for values in runs]
+    return [float(f"{statistics.fmean(values):.4g}") for values in runs]
 
 
 def save_run(
@@ -297,6 +303,7 @@ def save_run(
     noise: float,
     versions: dict[Build, str],
     results: dict[Build, list[pyperf.Benchmark]],
+    report: str,
 ) -> None:
     rows = []
     for build, items in results.items():
@@ -311,8 +318,9 @@ def save_run(
         "noise": round(noise, 2),
         "bench": fingerprint(technique / "bench.py"),
         "rows": rows,
+        "report": report,
     }
-    file = (RUNS / name_of(technique)).with_suffix(".jsonl")
+    file = RUNS / f"{name_of(technique)}.jsonl"
     file.parent.mkdir(parents=True, exist_ok=True)
     with open(file, "a", encoding="utf-8") as lines:
         lines.write(json.dumps(run, ensure_ascii=False) + "\n")
@@ -320,7 +328,7 @@ def save_run(
 
 def load_runs(technique: Path) -> list[dict]:
     """Return the runs of a benchmark as it is now. Changing bench.py starts a new history."""
-    file = (RUNS / name_of(technique)).with_suffix(".jsonl")
+    file = RUNS / f"{name_of(technique)}.jsonl"
     if not file.exists():
         return []
     runs = [json.loads(line) for line in file.read_text("utf-8").splitlines()]
@@ -331,43 +339,70 @@ def history(technique: Path, across: bool) -> str:
     """Show the ratio of each variant to its baseline in every run, the oldest first."""
     runs = load_runs(technique)
     ratios: dict[tuple[str, str, str], list[str]] = {}
-    for run in runs:
+    for number, run in enumerate(runs):
         baselines: dict[tuple[str, str], float] = {}
         for row in run["rows"]:
-            middle = statistics.median(row["times"])
+            mean = statistics.fmean(row["times"])
             key = (row["case"], row["variant"] if across else row["build"])
-            base = baselines.setdefault(key, middle)
+            if key in baselines:
+                ratio = baselines[key] / mean
+                cell = f"{ratio:.2f}× faster" if ratio > 1 else f"{1 / ratio:.2f}× slower"
+            else:
+                baselines[key], cell = mean, "baseline"
             cells = ratios.setdefault((row["case"], row["variant"], row["build"]), [])
-            cells.append("baseline" if base == middle else f"{base / middle:.2f}×")
+            cells += ["–"] * (number - len(cells)) + [cell]
     rows = [
-        [case, f"`{variant}`", build, ", ".join(dict.fromkeys(cells))]
+        [case, f"`{variant}`", build, *cells, *["–"] * (len(runs) - len(cells))]
         for (case, variant, build), cells in ratios.items()
     ]
-    when = ", ".join([f"{run['finished']} ({run['kind']})" for run in runs])
-    title = f"Runs of this benchmark: {when or 'none yet'}"
-    above_one = "Above 1× the variant is faster than its baseline."
-    return f"{title}\n{above_one}\n\n{table(['Case', 'Variant', 'Build', 'Ratios'], rows)}"
+    title = "\n".join(
+        [
+            f"{i}. {run['finished']}, {run['kind']}, CPython "
+            f"{', '.join(sorted({row['python'] for row in run['rows']}))} on {run['machine']}"
+            for i, run in enumerate(runs, 1)
+        ]
+    )
+    header = ["Case", "Variant", "Build", *[str(i) for i in range(1, len(runs) + 1)]]
+    return f"{title or 'No runs of this benchmark yet'}\n\n{table(header, rows)}"
+
+
+def old_block(note: str) -> tuple[int, int] | None:
+    """Return the lines of the earlier output under `## Results` from the same kind of machine."""
+    lines = note.split("\n")
+    if "## Results" not in lines:
+        raise ValueError("the note has no heading `## Results`")
+    top = lines.index("## Results") + 1
+    bottom = next((i for i in range(top, len(lines)) if lines[i].startswith("## ")), len(lines))
+    starts = [i for i in range(top, bottom) if lines[i].startswith("CPython 3.")]
+    same = [i for i in starts if f" on {machine()}." in lines[i]]
+    if not starts:
+        return None
+    if len(same) != 1 and len(starts) > 1:
+        raise ValueError("the note has several tables, and it isn't clear which one to replace")
+    start = end = (same or starts)[0]
+    for i in range(start + 1, bottom):
+        if lines[i].startswith("|"):
+            end = i
+        elif lines[i] not in ("", MEMORY_TITLE):
+            break
+    if end == start:
+        raise ValueError("there is text between the line about the machine and its table")
+    return start, end + 1
+
+
+def builds_in(text: str) -> list[str]:
+    """Return the names of the builds that a table has a column or rows for."""
+    return [name for name, build in BUILDS.items() if f"| {build.label} |" in text]
 
 
 def put_into_note(note: str, report: str) -> str:
-    """Replace the output of an earlier run under `## Results`, and keep the text after it."""
-    heading = "\n## Results\n"
-    if heading not in note:
-        raise ValueError("the note has no heading `## Results`")
-    before, _, after = note.partition(heading)
-    lines = after.split("\n")
-    start = next((i for i, line in enumerate(lines) if line.startswith("CPython 3.")), None)
-    if start is None:
-        return f"{before}{heading}\n{report.strip()}\n{after}"
-    end = start
-    for i, line in enumerate(lines[start:], start):
-        if line.startswith("|"):
-            end = i
-        elif line not in ("", MEMORY_TITLE) and i > start:
-            break
-    return "\n".join(
-        [before + heading.rstrip("\n"), *lines[:start], report.strip(), *lines[end + 1 :]]
-    )
+    """Replace the output of an earlier run under `## Results`, and keep the text around it."""
+    lines = note.split("\n")
+    if block := old_block(note):
+        lines[slice(*block)] = [report.strip()]
+    else:
+        lines.insert(lines.index("## Results") + 1, f"\n{report.strip()}")
+    return "\n".join(lines)
 
 
 def machine() -> str:
@@ -431,11 +466,20 @@ def run_technique(technique: Path, args: argparse.Namespace) -> None:
     else:
         options, kind = [], "full run"
 
+    note = technique / "README.md"
+    if args.write and (block := old_block(note.read_text("utf-8"))):
+        old = builds_in("\n".join(note.read_text("utf-8").split("\n")[slice(*block)]))
+        if set(old) != set(names):
+            sys.exit(f"the table in the note is for {' '.join(f'--build {name}' for name in old)}")
+
     if args.skip_done:
-        wanted = {build.label for build in builds}
-        for run in load_runs(technique):
-            if run["kind"] == kind and wanted <= {row["build"] for row in run["rows"]}:
+        labels_and_versions = {(build.label, probe(build, bench)) for build in builds}
+        for run in reversed(load_runs(technique)):
+            rows = {(row["build"], row["python"]) for row in run["rows"]}
+            if (run["kind"], run["machine"], rows) == (kind, machine(), labels_and_versions):
                 print(f"{name_of(technique)}: done on {run['finished']}", file=sys.stderr)
+                if args.write:
+                    note.write_text(put_into_note(note.read_text("utf-8"), run["report"]), "utf-8")
                 return
 
     noise = check_machine(args.wait_for_calm)
@@ -444,14 +488,14 @@ def run_technique(technique: Path, args: argparse.Namespace) -> None:
     for build in builds:
         print(f"{name_of(technique)}: {build.label} ({versions[build]})", file=sys.stderr)
         results[build] = measure(build, bench, options)
-    save_run(technique, kind, noise, versions, results)
 
     report = describe(settings, kind, versions, results)
     if settings.get("MEASURE_MEMORY"):
         report += "\n\n" + describe_memory(bench, builds, results)
     print(report)
+    if not args.fast:
+        save_run(technique, kind, noise, versions, results, report)
     if args.write:
-        note = technique / "README.md"
         note.write_text(put_into_note(note.read_text("utf-8"), report), "utf-8")
         print(f"wrote the table into {note}. Now check the numbers in the text", file=sys.stderr)
 
@@ -499,9 +543,9 @@ def main() -> None:
         for technique in args.techniques:
             try:
                 run_technique(technique, args)
-            except (subprocess.CalledProcessError, SystemExit) as error:
+            except (Exception, SystemExit) as error:
                 # One broken benchmark shouldn't cost the rest of a long batch.
-                print(f"{name_of(technique)} failed: {error}", file=sys.stderr)
+                print(f"{name_of(technique)} failed: {error!r}", file=sys.stderr)
                 failed.append(name_of(technique))
     if failed:
         sys.exit(f"failed: {', '.join(failed)}")

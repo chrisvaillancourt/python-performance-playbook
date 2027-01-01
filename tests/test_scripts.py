@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 from types import ModuleType
 
@@ -47,24 +48,25 @@ def test_a_first_table_goes_below_the_heading() -> None:
 
 
 @pytest.mark.parametrize("note", sorted(ROOT.glob("techniques/*/*/README.md")), ids=str)
-def test_every_note_can_take_a_new_table(note: Path) -> None:
-    """Writing the same table again must change nothing."""
+def test_every_note_can_take_a_new_table(note: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A new table replaces the one from the same machine, and every other line stays."""
     text = note.read_text("utf-8")
-    lines = text.partition("\n## Results\n")[2].strip("\n").split("\n")
-    end = 0
-    for i, line in enumerate(lines):
-        if line.startswith("|"):
-            end = i
-        elif i and line not in ("", bench.MEMORY_TITLE):
-            break
-    assert lines[0].startswith("CPython 3."), "the results begin with the line about the machine"
-    assert bench.put_into_note(text, "\n".join(lines[: end + 1])) == text
+    results = text.partition("\n## Results\n")[2].partition("\n## ")[0]
+    machines = re.findall(r"^CPython 3.+? on (.+?)\. 20", results, flags=re.M)
+    assert machines, "the results begin with the line about the machine"
+    for machine in machines:
+        monkeypatch.setattr(bench, "machine", lambda machine=machine: machine)
+        new = bench.put_into_note(text, "NEW REPORT")
+        others = [other for other in machines if other != machine]
+        assert [other for other in machines if other in new] == others
+        start, end = bench.old_block(text)
+        assert bench.put_into_note(text, "\n".join(text.split("\n")[start:end])) == text
 
 
 def run_of(bench_file: Path, default: list[float], other: list[float]) -> str:
     row = {"build": "default", "python": "3.15.3", "case": ""}
     rows = [row | {"variant": "a", "times": default}, row | {"variant": "b", "times": other}]
-    run = {"finished": "2027-01-01T00:00Z", "kind": "full run", "rows": rows}
+    run = {"finished": "2027-01-01T00:00Z", "kind": "full run", "machine": "M", "rows": rows}
     return json.dumps(run | {"bench": bench.fingerprint(bench_file)})
 
 
@@ -82,6 +84,7 @@ def test_history_shows_the_ratio_of_every_run(
         run_of(technique / "bench.py", [3.0], [1.0]),
     ]
     file.write_text("\n".join(runs) + "\n")
-    assert "|  | `b` | default | 2.00×, 3.00× |" in bench.history(technique, across=False)
+    table = bench.history(technique, across=False)
+    assert "|  | `b` | default | 3.33× faster | 3.00× faster |" in table
     (technique / "bench.py").write_text("VARIANTS = {}  # changed\n")
-    assert "none yet" in bench.history(technique, across=False)
+    assert "No runs" in bench.history(technique, across=False)
