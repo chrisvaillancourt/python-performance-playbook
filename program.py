@@ -1,21 +1,28 @@
 """Index a folder of documents and answer a file of search queries with BM25.
 
 Usage: python program.py data/ (SPEC.md describes the input, the rules and the output)
+
+The documents are divided among PROCESSES processes, this one and forks of it. Each of them runs
+work_on_part() on its own documents. Where a step needs to know something about all documents,
+work_on_part() yields what it knows, and gets back what combine() made of the parts.
 """
 
-import json
-import math
-import re
+import gc
+import os
 import sys
 import unicodedata
-from collections import Counter, defaultdict
-from collections.abc import Iterator
-from dataclasses import dataclass, field
-from datetime import date
-from pathlib import Path
-from typing import Any
 
-WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
+# The C functions behind collections.Counter and json. Using them directly saves the import of
+# collections, json and re, which would take longer than many a step of this program.
+from _collections import _count_elements as count_into
+from _json import make_scanner
+from datetime import date
+from marshal import dumps, loads
+from math import log
+
+lazy import re
+
+WORD = r"[^\W_]+(?:['’][^\W_]+)*"
 STOPWORDS = frozenset(
     """a about all also an and are as at be been but by can could do for from had has have he her
     his if in into is it it's its more no not of on one only or other our she so some such than that
@@ -24,86 +31,112 @@ STOPWORDS = frozenset(
 )
 # The first ending that fits is replaced, if at least MIN_STEM letters stay in front of it.
 ENDINGS = {"'s": "", "ies": "y", "ings": "", "ing": "", "ed": "", "ss": "ss", "s": ""}
+LAST_LETTERS = tuple({ending[-1] for ending in ENDINGS})
 MIN_STEM = 3
+PUNCTUATION = ".,;:!?\"'()[]-"
 
 K1, B = 1.2, 0.75
 TITLE_WEIGHT = 3
 RESULTS_PER_QUERY = 5
+TERMS_PER_YEAR = 5
+ROWS_PER_TABLE = 10
 EXCERPT_WORDS = 24
 LEAD_WORDS = 4
-
-
-@dataclass(frozen=True)
-class Document:
-    id: str
-    title: str
-    author: str
-    date: date | None
-    text: str
-
-
-@dataclass(frozen=True)
-class Query:
-    id: str
-    text: str
-    terms: list[str]
-    author: str
-    earliest: date | None
-    latest: date | None
-
-
-@dataclass
-class Index:
-    """The documents by number, and for each term the documents that contain it."""
-
-    documents: list[Document] = field(default_factory=list)
-    text_terms: list[list[str]] = field(default_factory=list)
-    lengths: list[int] = field(default_factory=list)
-    postings: dict[str, dict[int, int]] = field(default_factory=lambda: defaultdict(dict))
-
-    def add(self, document: Document) -> None:
-        number = len(self.documents)
-        text_terms = extract_terms(document.text)
-        frequencies = Counter(text_terms)
-        for term in extract_terms(document.title):
-            frequencies[term] += TITLE_WEIGHT
-        for term, frequency in frequencies.items():
-            self.postings[term][number] = frequency
-        self.documents.append(document)
-        self.text_terms.append(text_terms)
-        self.lengths.append(frequencies.total())
-
-    def average_length(self) -> float:
-        return sum(self.lengths) / len(self.lengths) if self.lengths else 0.0
+PROCESSES = 4
 
 
 def fold(text: str) -> str:
     """Return the text in lower case and without accents."""
+    if text.isascii():
+        return text.lower()
     decomposed = unicodedata.normalize("NFKD", text.casefold().replace("’", "'"))
-    return "".join(char for char in decomposed if not unicodedata.combining(char))
+    return "".join([char for char in decomposed if not unicodedata.combining(char)])
 
 
 def stem(word: str) -> str:
-    for ending, replacement in ENDINGS.items():
-        if word.endswith(ending) and len(word) - len(ending) >= MIN_STEM:
-            return word.removesuffix(ending) + replacement
+    if word.endswith(LAST_LETTERS):
+        for ending, replacement in ENDINGS.items():
+            if word.endswith(ending) and len(word) - len(ending) >= MIN_STEM:
+                return word.removesuffix(ending) + replacement
     return word
 
 
-def to_term(word: str) -> str | None:
-    """Return the form under which a word is indexed, or None for a stop word."""
-    folded = fold(word)
-    return None if folded in STOPWORDS else stem(folded)
+def trim(token: str) -> str:
+    """Return the token without everything in front of its first and after its last letter."""
+    token = token.strip(PUNCTUATION)
+    start, stop = 0, len(token)
+    while start < stop and not token[start].isalnum():
+        start += 1
+    while start < stop and not token[stop - 1].isalnum():
+        stop -= 1
+    return token[start:stop]
+
+
+class TermTable(dict[str, str | None]):
+    """The term for each token seen so far, or None for a stop word.
+
+    A token is a piece of text between spaces. Nearly all of them hold exactly one word. The others,
+    such as "x-ray" or "--", are collected in `irregular`, and their entry means nothing.
+    """
+
+    def __init__(self) -> None:
+        self.irregular: set[str] = set()
+
+    def __missing__(self, token: str) -> str | None:
+        word = trim(token)
+        if not word.isalnum() and not all(
+            [part.isalnum() for part in word.replace("’", "'").split("'")]
+        ):
+            self.irregular.add(token)
+            term = None
+        else:
+            folded = fold(word)
+            # A few letters, such as "ℌ", would change again if they were folded twice.
+            if folded != token and folded.isalnum() and fold(folded) == folded:
+                term = self[folded]  # Often there already, from another spelling.
+            else:
+                term = None if folded in STOPWORDS else stem(folded)
+        self[token] = term
+        return term
+
+
+TERMS = TermTable()
+
+
+def look_up(tokens: list[str]) -> list[str | None] | None:
+    """Return the term of each token, or None if not every token holds exactly one word."""
+    terms = list(map(TERMS.__getitem__, tokens))
+    if TERMS.irregular and not TERMS.irregular.isdisjoint(tokens):
+        return None
+    return terms
+
+
+def cut_at_words(text: str) -> list[str]:
+    """Cut the text in front of each word but the first, so that each piece holds one word."""
+    starts = [match.start() for match in re.finditer(WORD, text)]
+    if not starts:
+        return []
+    return [text[a:b] for a, b in zip([0, *starts[1:]], [*starts[1:], len(text)], strict=True)]
+
+
+def find_terms(tokens: list[str]) -> list[str | None]:
+    """Return the term of each word, with None for a stop word."""
+    terms = look_up(tokens)
+    return look_up(cut_at_words(" ".join(tokens))) or [] if terms is None else terms
 
 
 def extract_terms(text: str) -> list[str]:
-    terms = (to_term(word) for word in WORD.findall(text))
-    return [term for term in terms if term is not None]
+    return [term for term in find_terms(text.split()) if term is not None]
+
+
+def split_clean(value: object) -> list[str]:
+    """Return the tokens of a text field in composed form, or none if it isn't text."""
+    return unicodedata.normalize("NFC", value).split() if isinstance(value, str) else []
 
 
 def clean(value: object) -> str:
     """Return a text field in composed form and on one line, or "" if it isn't text."""
-    return " ".join(unicodedata.normalize("NFC", value).split()) if isinstance(value, str) else ""
+    return " ".join(split_clean(value))
 
 
 def parse_date(value: object) -> date | None:
@@ -113,89 +146,279 @@ def parse_date(value: object) -> date | None:
         return None
 
 
-def parse_document(record: dict[str, Any]) -> Document | None:
+class Document:
+    """A document. Its text is kept as a list of tokens, because few texts are ever shown."""
+
+    __slots__ = ("author", "date", "id", "title", "tokens")
+
+    def __init__(self, id: str, title: str, author: str, date: date | None, text: object) -> None:
+        self.id = id
+        self.title = title
+        self.author = author
+        self.date = date
+        self.tokens = split_clean(text)
+
+    @property
+    def text(self) -> str:
+        return " ".join(self.tokens)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Document) and all(
+            [getattr(self, name) == getattr(other, name) for name in self.__slots__]
+        )
+
+    __hash__ = None
+
+
+class Query:
+    __slots__ = ("author", "earliest", "id", "latest", "terms", "text")
+
+    def __init__(self, record: dict[str, object]) -> None:
+        self.id = clean(record.get("id"))
+        self.text = clean(record.get("text"))
+        self.terms = list(dict.fromkeys(extract_terms(self.text)))
+        self.author = fold(clean(record.get("author")))
+        self.earliest = parse_date(record.get("from"))
+        self.latest = parse_date(record.get("to"))
+
+
+def parse_document(record: dict[str, object]) -> Document | None:
     document = Document(
-        id=clean(record.get("id")),
-        title=clean(record.get("title")),
-        author=clean(record.get("author")),
-        date=parse_date(record.get("date")),
-        text=clean(record.get("text")),
+        clean(record.get("id")),
+        clean(record.get("title")),
+        clean(record.get("author")),
+        parse_date(record.get("date")),
+        record.get("text"),
     )
-    return document if document.id and document.text else None
+    return document if document.id and document.tokens else None
 
 
-def parse_query(record: dict[str, Any]) -> Query | None:
-    query = Query(
-        id=clean(record.get("id")),
-        text=clean(record.get("text")),
-        terms=list(dict.fromkeys(extract_terms(clean(record.get("text"))))),
-        author=fold(clean(record.get("author"))),
-        earliest=parse_date(record.get("from")),
-        latest=parse_date(record.get("to")),
-    )
+def parse_query(record: dict[str, object]) -> Query | None:
+    query = Query(record)
     return query if query.id and query.text else None
 
 
-def read_records(path: Path) -> Iterator[dict[str, Any]]:
-    """Yield the object on each line of a file, or an empty one if the line holds no object."""
-    with path.open(encoding="utf-8") as lines:
-        for line in lines:
-            if not line.strip():
-                continue
-            try:
-                record = json.loads(line)
-            except json.JSONDecodeError:
-                record = None
-            yield record if isinstance(record, dict) else {}
+class JsonOptions:
+    """What json.JSONDecoder would pass to its scanner. Numbers are never used here."""
+
+    strict = True
+    object_hook = object_pairs_hook = array_hook = None
+    parse_float = parse_int = parse_constant = float
 
 
-def build_index(folder: Path) -> tuple[Index, Counter[str]]:
-    """Index all documents of a folder and count the records that were left out."""
-    index = Index()
-    left_out: Counter[str] = Counter()
-    known_ids: set[str] = set()
-    for path in sorted(folder.glob("*.jsonl")):
-        for record in read_records(path):
-            document = parse_document(record)
-            if document is None:
-                left_out["malformed"] += 1
-            elif document.id in known_ids:
-                left_out["duplicate"] += 1
-            else:
-                known_ids.add(document.id)
-                index.add(document)
+scan_json = make_scanner(JsonOptions)
+
+
+def parse_line(line: str) -> dict[str, object]:
+    """Return the JSON object on a line, or an empty one if the line holds no object."""
+    line = line.strip(" \t\n\r")
+    # The test of both ends keeps most broken lines from the slow way through an exception.
+    if line.startswith("{") and line.endswith("}"):
+        try:
+            record, end = scan_json(line, 0)
+        except (ValueError, StopIteration):
+            return {}
+        if end == len(line):
+            return record
+    return {}
+
+
+def read_records(path: str | os.PathLike[str], start: int = 0, stop: int | None = None):
+    """Yield the object on each line of a file, or an empty one if the line holds no object.
+
+    With start and stop, yield only the lines that begin in this range of bytes.
+    """
+    with open(path, "rb") as file:
+        if start > 0:
+            file.seek(start - 1)
+            file.readline()
+            start = file.tell()
+        if stop is None:
+            data = file.read()
+        elif start < stop:
+            data = file.read(stop - start)
+            if not data.endswith(b"\n"):
+                data += file.readline()
+        else:
+            return
+    text = data.decode("utf-8")
+    if "\r" in text:
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+    for line in text.split("\n"):
+        if line and not line.isspace():
+            yield parse_line(line)
+
+
+def divide_files(folder: str | os.PathLike[str], part: int, parts: int):
+    """Yield path, start and stop for the files and ranges of bytes that belong to one part."""
+    try:
+        names = sorted([name for name in os.listdir(folder) if name.endswith(".jsonl")])
+    except FileNotFoundError:
+        return
+    paths = [os.path.join(folder, name) for name in names]
+    sizes = [os.path.getsize(path) for path in paths]
+    first, last = sum(sizes) * part // parts, sum(sizes) * (part + 1) // parts
+    offset = 0
+    for path, size in zip(paths, sizes, strict=True):
+        start, stop = max(first - offset, 0), min(last - offset, size)
+        if start < stop:
+            yield path, start, stop
+        offset += size
+
+
+class Index:
+    """The documents by number, and what is known about their terms.
+
+    If the index holds only a part of the collection, the last three attributes have to be set to
+    the values for the whole collection before a search.
+    """
+
+    def __init__(self) -> None:
+        self.documents: list[Document] = []
+        self.terms: list[list[str | None]] = []
+        self.frequencies: list[dict[str, int]] = []
+        self.lengths: list[int] = []
+        self.postings: dict[str, dict[int, float]] = {}
+        self.author_numbers: dict[str, set[int]] | None = None
+        self.document_counts: dict[str, int] = {}
+        self.size = 0
+        self.total_length = 0
+
+    def add_terms(self) -> None:
+        """Count the terms of all documents."""
+        for document in self.documents:
+            terms = find_terms(document.tokens)
+            frequencies: dict[str, int] = {}
+            count_into(frequencies, terms)
+            length = len(terms) - frequencies.pop(None, 0)
+            for term in find_terms(document.title.split()):
+                if term is not None:
+                    frequencies[term] = frequencies.get(term, 0) + TITLE_WEIGHT
+                    length += TITLE_WEIGHT
+            count_into(self.document_counts, frequencies)
+            self.terms.append(terms)
+            self.frequencies.append(frequencies)
+            self.lengths.append(length)
+        self.size = len(self.documents)
+        self.total_length = sum(self.lengths)
+
+    def average_length(self) -> float:
+        return self.total_length / self.size if self.size else 0.0
+
+    def add_postings(self, wanted: set[str]) -> None:
+        """Store for each of the terms what it adds to the BM25 score of which document."""
+        postings = {term: {} for term in wanted}
+        rarities = {}
+        for term in wanted:
+            count = self.document_counts.get(term, 0)
+            rarities[term] = log(1 + (self.size - count + 0.5) / (count + 0.5))
+        average_length = self.average_length()
+        for number, frequencies in enumerate(self.frequencies):
+            found = wanted.intersection(frequencies)
+            if found:
+                length_part = K1 * (1 - B + B * self.lengths[number] / average_length)
+                for term in found:
+                    frequency = frequencies[term]
+                    postings[term][number] = (
+                        rarities[term] * frequency * (K1 + 1) / (frequency + length_part)
+                    )
+        self.postings.update(postings)
+
+    def numbers_by_author(self, folded_author: str) -> set[int]:
+        if self.author_numbers is None:
+            spellings: dict[str, list[int]] = {}
+            for number, document in enumerate(self.documents):
+                spellings.setdefault(document.author, []).append(number)
+            self.author_numbers = {}
+            for author, numbers in spellings.items():
+                self.author_numbers.setdefault(fold(author), set()).update(numbers)
+        return self.author_numbers.get(folded_author, set())
+
+
+def build_index(
+    folder: str | os.PathLike[str], part: int = 0, parts: int = 1
+) -> tuple[Index, dict[str, int]]:
+    """Index the documents of a folder, or a part of them, and count the records left out."""
+    index, left_out = read_part(folder, part, parts)
+    index.add_terms()
     return index, left_out
 
 
-def score_documents(index: Index, terms: list[str]) -> dict[int, float]:
-    """Return the BM25 score of every document that contains at least one of the terms."""
-    scores: dict[int, float] = defaultdict(float)
-    average_length = index.average_length()
-    for term in terms:
-        postings = index.postings.get(term, {})
-        rarity = math.log(1 + (len(index.documents) - len(postings) + 0.5) / (len(postings) + 0.5))
-        for number, frequency in postings.items():
-            saturation = frequency + K1 * (1 - B + B * index.lengths[number] / average_length)
-            scores[number] += rarity * frequency * (K1 + 1) / saturation
+def read_part(
+    folder: str | os.PathLike[str], part: int, parts: int
+) -> tuple[Index, dict[str, int]]:
+    """Read a part of the documents into an index that doesn't know their terms yet."""
+    index = Index()
+    documents: dict[str, Document] = {}
+    malformed = valid = 0
+    for path, start, stop in divide_files(folder, part, parts):
+        for record in read_records(path, start, stop):
+            document = parse_document(record)
+            if document is None:
+                malformed += 1
+            else:
+                valid += 1
+                documents.setdefault(document.id, document)
+    index.documents = list(documents.values())
+    return index, {"malformed": malformed, "duplicate": valid - len(documents)}
+
+
+def score_documents(index: Index, query: Query) -> dict[int, float]:
+    """Return the BM25 score of every document that has a term and passes the filters."""
+    missing = [term for term in query.terms if term not in index.postings]
+    if missing:
+        index.add_postings(set(missing))
+    scores: dict[int, float] = {}
+    for term in query.terms:
+        postings = index.postings[term]
+        if not scores:
+            scores = postings.copy()
+        else:
+            for number, score in postings.items():
+                scores[number] = scores.get(number, 0.0) + score
+    if query.author:
+        allowed = index.numbers_by_author(query.author)
+        scores = {number: scores[number] for number in allowed if number in scores}
+    if query.earliest or query.latest:
+        earliest, latest = query.earliest or date.min, query.latest or date.max
+        documents = index.documents
+        scores = {
+            number: score
+            for number, score in scores.items()
+            if (day := documents[number].date) and earliest <= day <= latest
+        }
     return scores
 
 
-def passes_filters(document: Document, query: Query) -> bool:
-    if query.earliest and (document.date is None or document.date < query.earliest):
-        return False
-    if query.latest and (document.date is None or document.date > query.latest):
-        return False
-    return not query.author or fold(document.author) == query.author
+def rank(index: Index, scores: dict[int, float], limit: int | None = None):
+    """Return (-score, -day, id, number) for the best documents in their order."""
+    if limit is not None and len(scores) > limit:
+        # Only what may still round to the score of the last one shown has to be sorted in full.
+        lowest = sorted(scores.values())[-limit] - 1e-5
+        scores = {number: score for number, score in scores.items() if score >= lowest}
+    ranked = []
+    for number, score in scores.items():
+        document = index.documents[number]
+        day = document.date.toordinal() if document.date else 0
+        ranked.append((-round(score, 6), -day, document.id, number))
+    ranked.sort()
+    return ranked[:limit]
+
+
+def search(index: Index, query: Query) -> list[tuple[Document, float]]:
+    """Return all documents that match the query with their scores, the best first."""
+    ranked = rank(index, score_documents(index, query))
+    return [(index.documents[number], -score) for score, _, _, number in ranked]
 
 
 def find_best_window(terms: list[str | None], wanted: set[str]) -> int:
     """Return the first word of the excerpt with the most different, then the most, wanted terms."""
+    hits = [position for position, term in enumerate(terms) if term in wanted]
+    last_start = max(0, len(terms) - EXCERPT_WORDS)
     best_start, best_quality = 0, (0, 0)
-    for position, term in enumerate(terms):
-        if term not in wanted:
-            continue
-        start = max(0, min(position - LEAD_WORDS, len(terms) - EXCERPT_WORDS))
-        found = [term for term in terms[start : start + EXCERPT_WORDS] if term in wanted]
+    for position in hits:
+        start = min(max(0, position - LEAD_WORDS), last_start)
+        found = [terms[hit] for hit in hits if start <= hit < start + EXCERPT_WORDS]
         quality = (len(set(found)), len(found))
         if quality > best_quality:
             best_start, best_quality = start, quality
@@ -204,96 +427,274 @@ def find_best_window(terms: list[str | None], wanted: set[str]) -> int:
 
 def make_excerpt(text: str, wanted: set[str]) -> str:
     """Return the best part of the text on one line, with the wanted words in square brackets."""
-    words = list(WORD.finditer(text))
-    if not words:
+    pieces, separator = text.split(" "), " "
+    terms = look_up(pieces)
+    if terms is None:
+        pieces, separator = cut_at_words(text), ""
+        terms = look_up(pieces)
+    if not terms:
         return "(no words)"
-    terms = [to_term(word.group()) for word in words]
     start = find_best_window(terms, wanted)
-    stop = min(start + EXCERPT_WORDS, len(words))
-    pieces: list[str] = []
-    position = words[start].start()
-    for word, term in zip(words[start:stop], terms[start:stop], strict=True):
-        pieces.append(text[position : word.start()])
-        pieces.append(f"[{word.group()}]" if term in wanted else word.group())
-        position = word.end()
-    return ("… " if start > 0 else "") + "".join(pieces) + (" …" if stop < len(words) else "")
+    stop = min(start + EXCERPT_WORDS, len(terms))
+    shown = pieces[start:stop]
+    first, last = trim(shown[0]), trim(shown[-1])
+    shown[0] = shown[0][shown[0].index(first) :]
+    shown[-1] = shown[-1][: shown[-1].rindex(last) + len(last)]
+    for place, term in enumerate(terms[start:stop]):
+        if term in wanted:
+            word = trim(shown[place])
+            shown[place] = shown[place].replace(word, f"[{word}]", 1)
+    return ("… " if start > 0 else "") + separator.join(shown) + (" …" if stop < len(terms) else "")
 
 
-def search(index: Index, query: Query) -> list[tuple[Document, float]]:
-    """Return all documents that match the query with their scores, the best first."""
-    matches = [
-        (index.documents[number], round(score, 6))
-        for number, score in score_documents(index, query.terms).items()
-        if passes_filters(index.documents[number], query)
-    ]
-
-    def rank(match: tuple[Document, float]) -> tuple[float, int, str]:
-        document, score = match
-        return -score, -document.date.toordinal() if document.date else 0, document.id
-
-    return sorted(matches, key=rank)
+def describe_match(document: Document, score: float, wanted: set[str]) -> str:
+    """Return the lines of the report for one match, without its rank."""
+    title, author = document.title or "(untitled)", document.author or "(unknown)"
+    day = document.date.isoformat() if document.date else "no date"
+    excerpt = make_excerpt(document.text, wanted)
+    return f"{score:.4f} {document.id} | {title} | {author} | {day}\n     {excerpt}"
 
 
-def answer(index: Index, query: Query) -> list[str]:
-    """Return the lines of the report for one query."""
-    matches = search(index, query)
-    wanted = set(query.terms)
-    lines = [f"{query.id}: {query.text} ({len(matches)} matches)"]
-    for rank, (document, score) in enumerate(matches[:RESULTS_PER_QUERY], start=1):
-        title, author = document.title or "(untitled)", document.author or "(unknown)"
-        day = document.date.isoformat() if document.date else "no date"
-        lines.append(f"  {rank}. {score:.4f} {document.id} | {title} | {author} | {day}")
-        lines.append(f"     {make_excerpt(document.text, wanted)}")
-    return lines
-
-
-def most_common(counts: Counter[str], limit: int) -> list[tuple[str, int]]:
+def most_common(counts: dict[str, int], limit: int) -> list[tuple[str, int]]:
     """Return the highest counts, with equal counts in alphabetical order."""
+    if len(counts) > limit:
+        lowest = sorted(counts.values())[-limit]
+        counts = {name: count for name, count in counts.items() if count >= lowest}
     return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:limit]
 
 
-def describe_years(index: Index) -> list[str]:
-    counts: dict[str, Counter[str]] = defaultdict(Counter)
-    for document, terms in zip(index.documents, index.text_terms, strict=True):
-        counts[str(document.date.year) if document.date else "no date"].update(terms)
-    return [
-        f"  {year}: {used.total()} terms, most often "
-        + ", ".join(f"{term} ({n})" for term, n in most_common(used, 5))
-        for year, used in sorted(counts.items())
+def add_up(tables: list[dict[str, int]]) -> dict[str, int]:
+    total: dict[str, int] = {}
+    for table in tables:
+        for name, count in table.items():
+            total[name] = total.get(name, 0) + count
+    return total
+
+
+# The tables of terms show only the highest counts. To find them without sending all counts of all
+# processes around, each process first sends its own highest. From their sums follows a count that
+# the last row has at least. A term that reaches it in total reaches a PROCESSES-th of it in one
+# process or more, so then only such terms are candidates, whose exact counts are added up.
+# A table is known by its year, and the one for the documents of each term by DOCUMENT_COUNTS.
+DOCUMENT_COUNTS = ""
+
+
+def rows_of(table: str) -> int:
+    return ROWS_PER_TABLE if table == DOCUMENT_COUNTS else TERMS_PER_YEAR
+
+
+def count_terms_by_year(index: Index) -> tuple[dict[str, dict[str, int]], dict[str, int]]:
+    """Return the frequencies of the terms in the texts of each year, and their totals."""
+    tables: dict[str, dict[str, int]] = {}
+    for document, terms in zip(index.documents, index.terms, strict=True):
+        year = str(document.date.year) if document.date else "no date"
+        count_into(tables.setdefault(year, {}), terms)
+    for counts in tables.values():
+        counts.pop(None, None)
+    return tables, {year: sum(counts.values()) for year, counts in tables.items()}
+
+
+def work_on_part(folder: str, queries: list[Query], part: int):
+    """Do the work for a part of the documents, as a generator that talks to combine()."""
+    index, left_out = read_part(os.path.join(folder, "documents"), part, PROCESSES)
+    repeated = yield [document.id for document in index.documents]
+    if repeated[part]:
+        drop = set(repeated[part])
+        index.documents = [document for document in index.documents if document.id not in drop]
+        left_out["duplicate"] += len(drop)
+    index.add_terms()
+
+    wanted = {term for query in queries for term in query.terms}
+    authors: dict[str, int] = {}
+    count_into(authors, [document.author for document in index.documents if document.author])
+    tables, totals = count_terms_by_year(index)
+    tables[DOCUMENT_COUNTS] = index.document_counts
+    summary = yield {
+        "left_out": left_out,
+        "size": {"documents": index.size, "length": index.total_length},
+        "authors": authors,
+        "vocabulary": "\n".join(index.document_counts),
+        "document_counts": {
+            term: index.document_counts[term] for term in wanted if term in index.document_counts
+        },
+        "year_totals": totals,
+        "highest": {name: dict(most_common(t, rows_of(name))) for name, t in tables.items()},
+    }
+
+    index.size = summary["size"]["documents"]
+    index.total_length = summary["size"]["length"]
+    index.document_counts = summary["document_counts"]
+    index.add_postings(wanted)
+    results = []
+    for query in queries:
+        scores = score_documents(index, query)
+        results.append((len(scores), rank(index, scores, RESULTS_PER_QUERY)))
+    candidates = {
+        name: [term for term, count in tables[name].items() if count * PROCESSES >= lowest]
+        for name, lowest in summary["lowest"].items()
+        if name in tables
+    }
+    best, candidates = yield results, candidates
+
+    matches = [
+        (number, place, describe_match(index.documents[document], -score, set(queries[number].terms)))
+        for number, place, score, document in best[part]
     ]
+    yield (
+        matches,
+        {
+            name: {term: tables[name][term] for term in terms if term in tables[name]}
+            for name, terms in candidates.items()
+            if name in tables
+        },
+    )
 
 
-def describe_collection(index: Index, left_out: Counter[str]) -> list[str]:
-    document_counts = Counter({term: len(found) for term, found in index.postings.items()})
-    authors = Counter(document.author for document in index.documents if document.author)
+def find_repeated_ids(parts: list[list[str]]) -> list[list[str]]:
+    """Return for each part the ids that an earlier part has too."""
+    known: set[str] = set()
+    repeated = []
+    for ids in parts:
+        repeated.append(list(known.intersection(ids)))
+        known.update(ids)
+    return repeated
+
+
+def combine_summaries(parts: list[dict]) -> dict:
+    """Add up what the processes counted."""
+    summary = {
+        key: add_up([part[key] for part in parts])
+        for key in ("left_out", "size", "authors", "document_counts", "year_totals")
+    }
+    vocabulary = set().union(*[part["vocabulary"].split("\n") for part in parts])
+    summary["terms"] = len(vocabulary - {""})
+    summary["lowest"] = {}
+    for name in [DOCUMENT_COUNTS, *summary["year_totals"]]:
+        sums = add_up([part["highest"].get(name, {}) for part in parts])
+        rows = most_common(sums, rows_of(name))
+        summary["lowest"][name] = rows[-1][1] if len(rows) == rows_of(name) else 0
+    return summary
+
+
+def combine_results(parts: list[tuple]) -> tuple[list[int], list[list[tuple]], dict]:
+    """Return the number of matches for each query, the best of them by part, and candidates."""
+    match_counts, best = [], [[] for _ in parts]
+    for number, results in enumerate(zip(*[results for results, _ in parts], strict=True)):
+        match_counts.append(sum([count for count, _ in results]))
+        ranked = sorted(
+            [(*match, part) for part, (_, matches) in enumerate(results) for match in matches]
+        )
+        for place, (score, _, _, document, part) in enumerate(ranked[:RESULTS_PER_QUERY]):
+            best[part].append((number, place, score, document))
+    candidates: dict[str, set[str]] = {}
+    for _, tables in parts:
+        for name, terms in tables.items():
+            candidates.setdefault(name, set()).update(terms)
+    return match_counts, best, candidates
+
+
+def describe_collection(summary: dict, tables: dict[str, dict[str, int]]) -> list[str]:
+    size, length = summary["size"]["documents"], summary["size"]["length"]
+    left_out = summary["left_out"]
+    years = [
+        f"  {year}: {total} terms, most often "
+        + ", ".join([f"{term} ({n})" for term, n in most_common(tables[year], TERMS_PER_YEAR)])
+        for year, total in sorted(summary["year_totals"].items())
+    ]
     return [
-        f"Collection of {len(index.documents)} documents",
+        f"Collection of {size} documents",
         f"  left out: {left_out['malformed']} malformed, {left_out['duplicate']} duplicate",
-        f"  different terms: {len(index.postings)}",
-        f"  average length: {index.average_length():.2f}",
+        f"  different terms: {summary['terms']}",
+        f"  average length: {length / size if size else 0.0:.2f}",
         "Years",
-        *describe_years(index),
+        *years,
         "Authors",
-        *(f"  {name}: {n}" for name, n in most_common(authors, 10)),
+        *[f"  {name}: {n}" for name, n in most_common(summary["authors"], ROWS_PER_TABLE)],
         "Terms by number of documents",
-        *(f"  {term}: {n}" for term, n in most_common(document_counts, 10)),
+        *[f"  {term}: {n}" for term, n in most_common(tables[DOCUMENT_COUNTS], ROWS_PER_TABLE)],
     ]
+
+
+class Worker:
+    """A forked process that runs work_on_part() for one part of the documents."""
+
+    def __init__(self, folder: str, queries: list[Query], part: int, others: list[Worker]) -> None:
+        from_parent, to_child = os.pipe()
+        from_child, to_parent = os.pipe()
+        self.pid = os.fork()
+        if self.pid:
+            os.close(from_parent)
+            os.close(to_parent)
+            self.input, self.output = open(from_child, "rb"), open(to_child, "wb")
+            return
+        status = 1
+        try:
+            # Only the parent may hold the other ends, or nobody would notice when it dies.
+            for file in [to_child, from_child, *[f for w in others for f in (w.input, w.output)]]:
+                os.close(file if isinstance(file, int) else file.fileno())
+            self.input, self.output = open(from_parent, "rb"), open(to_parent, "wb")
+            work = work_on_part(folder, queries, part)
+            self.send(next(work))
+            for _ in range(3):
+                self.send(work.send(self.receive()))
+            status = 0
+        except BaseException:
+            sys.excepthook(*sys.exc_info())
+        finally:
+            os._exit(status)  # Without the cleanup, which would only take time.
+
+    def send(self, message: object) -> None:
+        data = dumps(message)
+        self.output.write(len(data).to_bytes(8) + data)
+        self.output.flush()
+
+    def receive(self):
+        size = self.input.read(8)
+        if not size:
+            raise EOFError("The other process ended early")
+        return loads(self.input.read(int.from_bytes(size)))
 
 
 def main() -> None:
-    folder = Path(sys.argv[1])
-    index, left_out = build_index(folder / "documents")
-    report: list[str] = []
-    skipped = 0
-    for record in read_records(folder / "queries.jsonl"):
-        query = parse_query(record)
-        if query is None:
-            skipped += 1
-        else:
-            report += answer(index, query)
-    report.append(f"Malformed queries: {skipped}")
-    report += describe_collection(index, left_out)
-    print("\n".join(report))
+    gc.disable()  # The program ends soon and makes hardly any cycles.
+    folder = sys.argv[1]
+    records = list(read_records(os.path.join(folder, "queries.jsonl")))
+    queries = [query for record in records if (query := parse_query(record))]
+
+    workers: list[Worker] = []
+    for part in range(1, PROCESSES):
+        workers.append(Worker(folder, queries, part, workers))
+    own_work = work_on_part(folder, queries, 0)
+
+    def exchange(reply: object) -> list:
+        """Send the reply to all processes, and return what each of them yields next."""
+        if reply is not None:
+            for worker in workers:
+                worker.send(reply)
+        return [own_work.send(reply), *[worker.receive() for worker in workers]]
+
+    summary = combine_summaries(exchange(find_repeated_ids(exchange(None))))
+    match_counts, best, candidates = combine_results(exchange(summary))
+    last_parts = exchange((best, candidates))
+
+    matches: list[list[tuple[int, str]]] = [[] for _ in queries]
+    for described, _ in last_parts:
+        for number, place, lines in described:
+            matches[number].append((place, lines))
+    report = []
+    for query, count, described in zip(queries, match_counts, matches, strict=True):
+        report.append(f"{query.id}: {query.text} ({count} matches)")
+        report += [f"  {place + 1}. {lines}" for place, lines in sorted(described)]
+    report.append(f"Malformed queries: {len(records) - len(queries)}")
+    tables = {
+        name: add_up([tables.get(name, {}) for _, tables in last_parts])
+        for name in [DOCUMENT_COUNTS, *summary["year_totals"]]
+    }
+    report += describe_collection(summary, tables)
+    print("\n".join(report), flush=True)
+    for worker in workers:
+        os.waitpid(worker.pid, 0)
+    os._exit(0)  # Without the cleanup of all objects, which would only take time.
 
 
 if __name__ == "__main__":
