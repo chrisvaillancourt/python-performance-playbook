@@ -15,11 +15,10 @@ import unicodedata
 from _collections import _count_elements as count_into  # The C loop of collections.Counter.
 from _json import make_scanner  # The parser of the json module, which takes long to import.
 from datetime import date
+from itertools import compress, count
 from math import log
 
-# Rarely needed and slow to import.
-lazy import json
-lazy import re
+lazy import re  # Rarely needed and slow to import.
 
 lazy from collections.abc import Collection, Iterator
 lazy from pathlib import Path
@@ -171,7 +170,8 @@ class Index:
         self.postings: dict[str, dict[int, int]] = {}
         # How often the texts of a year use a term. None stands for the stop words.
         self.year_counts: dict[str, dict[str | None, int]] = {}
-        self.numbers_by_author: dict[str, list[int]] = {}
+        self.numbers_by_author: dict[str, list[int]] = {}  # By exact spelling.
+        self.authors_by_fold: dict[str, list[str]] = {}
         # These two describe the documents of the whole team.
         self.size = 0
         self.average_length = 0.0
@@ -180,7 +180,7 @@ class Index:
 
     def add(self, document: Document) -> None:
         number = len(self.documents)
-        text_terms, _ = to_terms(document.raw_text.split())
+        _, text_terms, _ = split_text(document.raw_text)
         year = str(document.date.year) if document.date else "no date"
         count_into(self.year_counts.setdefault(year, {}), text_terms)
         frequencies: dict[str | None, int] = {}
@@ -197,7 +197,11 @@ class Index:
                 postings[term] = {number: frequency}
         self.documents.append(document)
         self.lengths.append(len(text_terms) - stop_words + TITLE_WEIGHT * len(title_terms))
-        self.numbers_by_author.setdefault(document.author, []).append(number)
+        if document.author in self.numbers_by_author:
+            self.numbers_by_author[document.author].append(number)
+        else:
+            self.numbers_by_author[document.author] = [number]
+            self.authors_by_fold.setdefault(fold(document.author), []).append(document.author)
 
     def complete(self) -> None:
         """Work out what depends on all documents, after the last one was added."""
@@ -266,6 +270,9 @@ def trim_end(chunk: str) -> str:
     return chunk[:stop]
 
 
+PUNCTUATION = frozenset(",.;:?!")  # These often follow a word.
+
+
 class ChunkTerms(dict[str, "str | None | tuple[str | None, ...]"]):
     """Remembers the term of each chunk, which is what stands between two spaces.
 
@@ -278,7 +285,9 @@ class ChunkTerms(dict[str, "str | None | tuple[str | None, ...]"]):
 
     def __missing__(self, chunk: str) -> str | None | tuple[str | None, ...]:
         term: str | None | tuple[str | None, ...]
-        if chunk.isalnum() and chunk.isascii():
+        if chunk[-1:] in PUNCTUATION:
+            term = self[chunk[:-1]]
+        elif chunk.isalnum() and chunk.isascii():
             word = chunk.lower()
             if word != chunk:
                 term = self[word]
@@ -313,6 +322,18 @@ def to_terms(chunks: list[str]) -> tuple[list[str | None], bool]:
         else:
             flat.append(term)
     return flat, False
+
+
+# For each text: its chunks, and what `to_terms` returns for them.
+SPLIT_TEXTS: dict[str, tuple[list[str], list[str | None], bool]] = {}
+
+
+def split_text(text: str) -> tuple[list[str], list[str | None], bool]:
+    """Return the chunks of a text and what `to_terms` returns for them, and remember that."""
+    if text not in SPLIT_TEXTS:
+        chunks = text.split()
+        SPLIT_TEXTS[text] = (chunks, *to_terms(chunks))
+    return SPLIT_TEXTS[text]
 
 
 def extract_terms(text: str) -> list[str]:
@@ -395,16 +416,18 @@ def read_records(path: Path | str, start: int = 0, stop: int | None = None) -> I
     for line in data.decode().split("\n"):
         if not line or line.isspace():
             continue
-        try:
-            record, end = scan(line, 0)
-        except (StopIteration, ValueError):
-            end = -1
-        if end != len(line):  # It's broken, or there are spaces around the object.
+        line = line.strip(" \t")
+        record: Any = None
+        # Checking the ends first is faster, because the scanner imports json to raise an error.
+        if line[0] == "{" and line[-1] == "}":
             try:
-                record = json.loads(line)
-            except json.JSONDecodeError:
+                record, end = scan(line, 0)
+            except (StopIteration, ValueError):
                 record = None
-        yield record if isinstance(record, dict) else {}
+            else:
+                if end != len(line):
+                    record = None
+        yield {} if record is None else record
 
 
 def read_share(folder: Path | str, number: int, size: int) -> Iterator[Any]:
@@ -469,9 +492,8 @@ def apply_filters(index: Index, query: Query, scores: dict[int, float]) -> dict[
     if query.author:
         scores = {
             number: scores[number]
-            for author, numbers in index.numbers_by_author.items()
-            if fold(author) == query.author
-            for number in numbers
+            for author in index.authors_by_fold.get(query.author, ())
+            for number in index.numbers_by_author[author]
             if number in scores
         }
     if query.earliest or query.latest:
@@ -511,7 +533,7 @@ def search(index: Index, query: Query, limit: int | None = None) -> Matches:
 
 def find_best_window(terms: list[str | None], wanted: set[str]) -> int:
     """Return the first word of the excerpt with the most different, then the most, wanted terms."""
-    positions = [position for position, term in enumerate(terms) if term in wanted]
+    positions = list(compress(count(), map(wanted.__contains__, terms)))
     best_start, best_quality = 0, (0, 0)
     for position in positions:
         start = max(0, min(position - LEAD_WORDS, len(terms) - EXCERPT_WORDS))
@@ -523,16 +545,18 @@ def find_best_window(terms: list[str | None], wanted: set[str]) -> int:
 
 
 def make_excerpt(text: str, wanted: set[str]) -> str:
-    """Return the best part of the text on one line, with the wanted words in square brackets."""
-    chunks = text.split(" ")
-    terms, simple = to_terms(chunks)
+    """Return the best part of the text on one line, with the wanted words in square brackets.
+
+    The text needn't be clean.
+    """
+    chunks, terms, simple = split_text(text)
     if not terms:
         return "(no words)"
     start = find_best_window(terms, wanted)
     stop = min(start + EXCERPT_WORDS, len(terms))
     if simple:
         # Each chunk is one word, so the excerpt can be put together without looking for words.
-        pieces = chunks[start:stop]
+        pieces = unicodedata.normalize("NFC", " ".join(chunks[start:stop])).split(" ")
         pieces[0] = trim_start(pieces[0])
         pieces[-1] = trim_end(pieces[-1])
         for position, term in enumerate(terms[start:stop]):
@@ -541,7 +565,7 @@ def make_excerpt(text: str, wanted: set[str]) -> str:
                 pieces[position] = pieces[position].replace(word, f"[{word}]", 1)
         excerpt = " ".join(pieces)
     else:
-        words = list(word_pattern().finditer(text))[start:stop]
+        words = list(word_pattern().finditer(text := clean(text)))[start:stop]
         excerpt = ""
         position = words[0].start()
         for word, term in zip(words, terms[start:stop], strict=True):
@@ -585,7 +609,7 @@ def answer_queries(index: Index, queries: list[Query]) -> list[str]:
 def describe_match(document: Document, score: float, place: int, query: Query) -> str:
     title, author = document.title or "(untitled)", document.author or "(unknown)"
     day = document.date.isoformat() if document.date else "no date"
-    excerpt = make_excerpt(document.text, set(query.terms))
+    excerpt = make_excerpt(document.raw_text, set(query.terms))
     return f"  {place}. {score:.4f} {document.id} | {title} | {author} | {day}\n     {excerpt}"
 
 
@@ -672,9 +696,10 @@ def describe_collection(index: Index, left_out: dict[str, int]) -> list[str]:
 
 def make_report(folder: str, team: Team) -> list[str]:
     """Return the lines of the report. Only the first process gets them."""
+    index, left_out = build_index(os.path.join(folder, "documents"), team)
+    # The queries come last, because most of their words are in CHUNK_TERMS by now.
     parsed = [parse_query(record) for record in read_records(os.path.join(folder, "queries.jsonl"))]
     queries = [query for query in parsed if query is not None]
-    index, left_out = build_index(os.path.join(folder, "documents"), team)
     return [
         *answer_queries(index, queries),
         f"Malformed queries: {len(parsed) - len(queries)}",
