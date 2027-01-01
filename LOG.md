@@ -11,3 +11,6 @@ Times are the median of 10 runs of the whole program, `uv run` included. Origina
 - Each process reads its own part of events.jsonl, CSV rows are picked with itemgetter, uneven shares in the evaluation. 0.376 s -> 0.368 s (taking turns on a now quieter machine). Kept.
 - Cheaper estimate of the backlog from the days and seconds of a timedelta, and one call less for each order. 0.370 s -> 0.368 s, within noise. Dropped.
 - Start evaluating the history in other processes while the simulation still runs. 0.371 s -> 0.362 s. Kept.
+- Two other processes instead of three for the evaluation (shares 0.55, 0.9): 0.358 s -> 0.354 s, within noise, but simpler. Kept.
+- Cells of a quarter of a degree for the bounds: 0.361 s -> 0.360 s, no gain. Dropped.
+- Python options -I -S (no site module): 0.361 s -> 0.360 s in turns, and 3 ms for an empty program. Kept in RUN.txt.

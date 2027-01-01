@@ -41,7 +41,7 @@ SMALLEST_BLOCK = 200_000  # bytes for which it is worth starting a process
 EVENTS_FOR_PROCESSES = 10_000  # so many that it is worth starting processes for the report
 # The parts of the events after which another process starts to evaluate them. The last part is
 # left to the main process, and the others are so large that they are finished at about that time.
-SHARES = (0, 0.5, 0.8, 0.92, 1)
+SHARES = (0, 0.55, 0.9, 1)
 # The simulation first estimates distances for cells of half a degree by half a degree. No place is
 # farther than this from the center of its cell: half the diagonal is 39.4 km at the equator. The
 # rest is a margin for rounding.
@@ -427,7 +427,9 @@ def parse_block(
                 time = parse_time(order_time).isoformat()
                 customer = customers.get(customer_text)
                 if customer is None:
-                    customer = json.loads(f'"{customer_text}"') if "\\" in customer_text else customer_text
+                    customer = (
+                        json.loads(f'"{customer_text}"') if "\\" in customer_text else customer_text
+                    )
                     customer = customers[customer_text] = customer or "(unknown)"
                 place = places.get((latitude, longitude))
                 if place is None:
@@ -446,7 +448,9 @@ def parse_block(
                     malformed += 1
                     continue
                 time = parse_time(change_time).isoformat()
-                changes.append((time, sys.intern(kind), sys.intern(warehouse), sys.intern(sku), quantity))
+                changes.append(
+                    (time, sys.intern(kind), sys.intern(warehouse), sys.intern(sku), quantity)
+                )
                 times.append((time, 0))
             else:
                 record = json.loads(other)
@@ -463,7 +467,7 @@ def parse_block(
                     time = change.time.isoformat()
                     changes.append((time, *change[1:]))
                     times.append((time, 0))
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             malformed += 1
     for rows in (orders, changes, times):
         rows.sort(key=itemgetter(0))
@@ -573,7 +577,9 @@ def read_warehouses(folder: Path) -> dict[str, Warehouse]:
     """Return the warehouses with their stock at the start of the day."""
     warehouses: dict[str, Warehouse] = {}
     names = "id", "latitude", "longitude", "seconds_per_line"
-    for warehouse_id, latitude, longitude, seconds in read_columns(f"{folder}/warehouses.csv", *names):
+    for warehouse_id, latitude, longitude, seconds in read_columns(
+        f"{folder}/warehouses.csv", *names
+    ):
         place = float(latitude), float(longitude)
         warehouses[warehouse_id] = Warehouse(warehouse_id, place, int(seconds))
     for warehouse_id, sku, quantity in read_columns(
@@ -649,9 +655,7 @@ def count_units(movements: list[StockChange]) -> dict[str, dict[str, int]]:
     return units
 
 
-def describe_warehouses(
-    simulation: Simulation, reviews: list[tuple[Any, ...]]
-) -> list[str]:
+def describe_warehouses(simulation: Simulation, reviews: list[tuple[Any, ...]]) -> list[str]:
     lines = ["Warehouses"]
     for warehouse_id, warehouse in sorted(simulation.warehouses.items()):
         moved = []
@@ -661,7 +665,7 @@ def describe_warehouses(
         minutes = [value for review in reviews for value in review[0][warehouse_id]]
         typical = f"{median(minutes):.0f} min" if minutes else "-"
         lines.append(f"  {warehouse_id}: {len(minutes)} orders, median {typical}")
-        lines.append(f"    {", ".join(moved)}, stock at the end {warehouse.stock.total()}")
+        lines.append(f"    {', '.join(moved)}, stock at the end {warehouse.stock.total()}")
     return lines
 
 
