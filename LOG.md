@@ -8,3 +8,4 @@ Times are the median of 15 runs of the whole program on data/, started without u
 - The main process replays the events while three others parse small blocks. It holds back the last 30 minutes, and starts again with everything sorted if an event comes even later: 404 -> 242 ms, kept
 - 4 parsers in place of 3: 242 -> 296 ms, and blocks of 150, 600 kB in place of 300 kB: 247 ms, not kept
 - No import of json and contextlib, and the sums of each warehouse are kept while it ships: 242 -> 236 ms, kept
+- Fewer calls for each line of an order, and whole numbers for the durations and hours in the report: 232 -> 227 ms (with `-I -S`), kept

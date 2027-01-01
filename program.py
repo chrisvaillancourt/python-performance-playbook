@@ -142,7 +142,7 @@ class Warehouse:
         self.busy_until = LONG_AGO
         self.unreserved: dict[str, int] = dict(stock or {})
         self.reserved: Counter[str] = Counter()
-        self.minutes_to_arrival: list[float] = []  # of each order that was shipped from here
+        self.durations: list[int] = []  # from the order to the arrival, for each order that was shipped from here
         self.moved = dict.fromkeys((*CHANGE_KINDS, "shipment"), 0)  # units of each kind
         self.waiting: dict[str, Reservation] = {}  # by the id of the order, the oldest first
         self.waiting_for: dict[str, dict[str, Reservation]] = {}  # the same for each product
@@ -300,7 +300,7 @@ class Simulation:
         warehouse.busy_until = ready
         arrives_at = ready + round(distance / TRUCK_KM_PER_HOUR * 60) * MINUTE
         duration = arrives_at - placed_at
-        warehouse.minutes_to_arrival.append(duration / MINUTE)
+        warehouse.durations.append(duration)
         overdue = duration - promise
         self.shipments.append(new_tuple(Shipment, (order, warehouse_id, arrives_at, overdue)))
 
@@ -421,11 +421,18 @@ class EventParser:
                 kind = record["type"]
                 if kind == "order":
                     quantities: dict[str, int] = {}
+                    all_positive = True
                     for row in record["lines"]:
-                        sku = row["sku"]
-                        quantities[sku] = quantities.get(sku, 0) + int(row["quantity"])
+                        sku, quantity = row["sku"], row["quantity"]
+                        if type(quantity) is not int:
+                            quantity = int(quantity)
+                        if quantity <= 0:
+                            all_positive = False
+                        if sku in quantities:
+                            quantity += quantities[sku]
+                        quantities[sku] = quantity
                     order_id = record["id"]
-                    if not order_id or not quantities or min(quantities.values()) <= 0:
+                    if not (order_id and quantities and (all_positive or min(quantities.values()) > 0)):
                         raise ValueError("an order needs an id, and a positive quantity of something")
                     placed_at = (find_time(record["time"]) - EPOCH) // MICROSECOND
                     customer = record.get("customer") or "(unknown)"
@@ -593,36 +600,34 @@ def describe_orders(simulation: Simulation) -> list[str]:
     return lines
 
 
-def median(numbers: list[float]) -> float:
-    """Return what statistics.median does, which takes long to import."""
-    numbers = sorted(numbers)
-    middle = len(numbers) // 2
-    if len(numbers) % 2:
-        return numbers[middle]
-    return (numbers[middle - 1] + numbers[middle]) / 2
+def median_minutes(durations: list[int]) -> float:
+    """Return what statistics.median does for the minutes. Importing it takes long."""
+    durations = sorted(durations)
+    middle = len(durations) // 2
+    if len(durations) % 2:
+        return durations[middle] / MINUTE
+    return (durations[middle - 1] / MINUTE + durations[middle] / MINUTE) / 2
 
 
 def describe_warehouses(simulation: Simulation) -> list[str]:
     lines = ["Warehouses"]
     for warehouse_id, warehouse in sorted(simulation.warehouses.items()):
         moved = ", ".join(f"{kind} {units:+}" for kind, units in warehouse.moved.items())
-        minutes = warehouse.minutes_to_arrival
-        typical = f"{median(minutes):.0f} min" if minutes else "-"
-        lines.append(f"  {warehouse_id}: {len(minutes)} orders, median {typical}")
+        durations = warehouse.durations
+        typical = f"{median_minutes(durations):.0f} min" if durations else "-"
+        lines.append(f"  {warehouse_id}: {len(durations)} orders, median {typical}")
         lines.append(f"    {moved}, stock at the end {warehouse.stock.total()}")
     return lines
 
 
 def describe_hours(movements: list[tuple[int, str, str, str, int]]) -> list[str]:
     """Describe the busiest hours. The movements must be in the order of their time."""
-    times = [movement[0] for movement in movements]
-    quantities = [movement[4] for movement in movements]
     units: list[tuple[int, int]] = []
     start = 0
-    while start < len(times):
-        hour = times[start] // HOUR
-        end = bisect_left(times, (hour + 1) * HOUR, start)
-        units.append((-sum(map(abs, quantities[start:end])), hour))
+    while start < len(movements):
+        hour = movements[start][0] // HOUR
+        end = bisect_left(movements, (hour + 1) * HOUR, start, key=itemgetter(0))
+        units.append((-sum([abs(movement[4]) for movement in movements[start:end]]), hour))
         start = end
     return [
         "Busiest hours",
