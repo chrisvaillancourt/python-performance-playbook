@@ -17,6 +17,8 @@ import sys
 import unicodedata
 from collections import Counter, defaultdict
 from datetime import date
+from heapq import nlargest
+from itertools import compress
 
 # Names that only annotations use aren't imported, because annotations are never evaluated.
 
@@ -29,8 +31,13 @@ STOPWORDS = frozenset(
 )
 # The first ending that fits is replaced, if at least MIN_STEM letters stay in front of it.
 ENDINGS = {"'s": "", "ies": "y", "ings": "", "ing": "", "ed": "", "ss": "ss", "s": ""}
-LAST_LETTERS = frozenset(ending[-1] for ending in ENDINGS)
 MIN_STEM = 3
+# The endings with their length and the shortest word in which they are replaced.
+ENDING_RULES = [
+    (ending, len(ending), len(ending) + MIN_STEM, replacement)
+    for ending, replacement in ENDINGS.items()
+]
+ANY_ENDING = tuple(ENDINGS)
 
 K1, B = 1.2, 0.75
 TITLE_WEIGHT = 3
@@ -48,14 +55,20 @@ MIN_BYTES_TO_SPLIT = 150_000
 
 
 class Document:
-    __slots__ = ("id", "title", "author", "date", "text")
+    """A document. The text is kept as its tokens, which are what stands between two spaces."""
+
+    __slots__ = ("id", "title", "author", "date", "tokens")
 
     def __init__(self, id: str, title: str, author: str, date: date | None, text: str) -> None:
         self.id = id
         self.title = title
         self.author = author
         self.date = date
-        self.text = text
+        self.tokens = text.split()
+
+    @property
+    def text(self) -> str:
+        return " ".join(self.tokens)
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Document):
@@ -100,6 +113,7 @@ class Index:
 
     def __init__(self) -> None:
         self.documents: list[Document] = []
+        self.token_terms: list[list[TokenTerm]] = []  # for each document, see TokenTerms
         self.days: list[int] = []  # date.toordinal(), or 0 without a date
         self.lengths: list[int] = []
         self.postings: dict[str, dict[int, int]] = defaultdict(dict)
@@ -112,7 +126,8 @@ class Index:
 
     def add(self, document: Document) -> None:
         number = len(self.documents)
-        terms = extract_terms(document.text)
+        token_terms = list(map(TOKEN_TERMS.__getitem__, document.tokens))
+        terms = flatten_terms(token_terms)
         day = document.date
         self.year_counts[str(day.year) if day else "no date"].update(terms)
         frequencies = Counter(terms)
@@ -123,6 +138,7 @@ class Index:
         for term, frequency in frequencies.items():
             postings[term][number] = frequency
         self.documents.append(document)
+        self.token_terms.append(token_terms)
         self.days.append(day.toordinal() if day else 0)
         self.lengths.append(len(terms) + TITLE_WEIGHT * len(title_terms))
 
@@ -149,9 +165,9 @@ class Index:
             postings = self.postings.get(term, {})
             count = self.document_counts.get(term, 0)
             rarity = math.log(1 + (self.size - count + 0.5) / (count + 0.5))
-            length_parts = self.length_parts
+            length_parts, gain = self.length_parts, K1 + 1
             scores = self.term_scores[term] = {
-                number: rarity * frequency * (K1 + 1) / (frequency + length_parts[number])
+                number: rarity * frequency * gain / (frequency + length_parts[number])
                 for number, frequency in postings.items()
             }
         return scores
@@ -173,10 +189,10 @@ def fold(text: str) -> str:
 
 
 def stem(word: str) -> str:
-    if word[-1:] in LAST_LETTERS:
-        for ending, replacement in ENDINGS.items():
-            if word.endswith(ending) and len(word) - len(ending) >= MIN_STEM:
-                return word.removesuffix(ending) + replacement
+    if word.endswith(ANY_ENDING):  # Most words have none of them.
+        for ending, size, shortest, replacement in ENDING_RULES:
+            if word.endswith(ending) and len(word) >= shortest:
+                return word[:-size] + replacement
     return word
 
 
@@ -186,30 +202,39 @@ def to_term(word: str) -> str | None:
     return None if folded in STOPWORDS else stem(folded)
 
 
+type TokenTerm = str | tuple[str | None, ...] | None
+
+
 class TokenTerms(dict):
     """Remembers the term of each token, where a token is what stands between two spaces.
 
     The value is the term if the token holds one word, None if that is a stop word, and "" if the
     token holds no word. The rare other tokens, such as "x-ray", have a tuple with the terms of all
-    their words (and None for stop words). These tuples are also collected in `tuples`.
+    their words (and None for stop words). The values of tokens without exactly one word are also
+    collected in `irregular`, so that the usual texts need no check.
     """
 
     def __init__(self) -> None:
-        self.tuples: set[tuple[str | None, ...]] = set()
+        self.irregular: set[TokenTerm] = set()
 
-    def __missing__(self, token: str) -> str | tuple[str | None, ...] | None:
-        bare = token.rstrip(".,?!")
-        if bare != token and bare:
-            value = self[bare]
-        elif token.isalnum():
-            value = to_term(token)
+    def __missing__(self, token: str) -> TokenTerm:
+        value: TokenTerm
+        if token.isalnum():
+            # Look up the form in lower case, because many words occur in both forms.
+            lower = token.lower() if token.isascii() else token
+            value = to_term(token) if lower == token else self[lower]
+        elif bare := token.rstrip(".,?!"):
+            if bare != token:
+                value = self[bare]
+            else:
+                words = WORD.findall(token)
+                value = to_term(words[0]) if len(words) == 1 else tuple(map(to_term, words)) or ""
         else:
-            words = WORD.findall(token)
-            value = to_term(words[0]) if len(words) == 1 else tuple(map(to_term, words)) or ""
+            value = ""
         if value == "" and WORD.search(token):  # a word of nothing but accents
             value = ("",)
-        if type(value) is tuple:
-            self.tuples.add(value)
+        if value == "" or type(value) is tuple:
+            self.irregular.add(value)
         self[token] = value
         return value
 
@@ -217,20 +242,30 @@ class TokenTerms(dict):
 TOKEN_TERMS = TokenTerms()
 
 
-def extract_terms(text: str) -> list[str]:
+def flatten_terms(token_terms: list[TokenTerm]) -> list[str]:
+    """Return the terms of a text from the values that TOKEN_TERMS has for its tokens."""
     # Nearly all of this runs in C. The filter removes stop words and tokens without a word.
-    terms = list(filter(None, map(TOKEN_TERMS.__getitem__, text.split())))
-    if TOKEN_TERMS.tuples and not TOKEN_TERMS.tuples.isdisjoint(terms):
+    terms = list(filter(None, token_terms))
+    if TOKEN_TERMS.irregular and not TOKEN_TERMS.irregular.isdisjoint(terms):
         nested = [term if type(term) is tuple else (term,) for term in terms]
         terms = [term for group in nested for term in group if term is not None]
     return terms
 
 
-def clean(value: object) -> str:
-    """Return a text field in composed form and on one line, or "" if it isn't text."""
+def extract_terms(text: str) -> list[str]:
+    return flatten_terms(list(map(TOKEN_TERMS.__getitem__, text.split())))
+
+
+def compose(value: object) -> str:
+    """Return a text field in composed form, or "" if it isn't text."""
     if not isinstance(value, str):
         return ""
-    return " ".join((value if value.isascii() else unicodedata.normalize("NFC", value)).split())
+    return value if value.isascii() else unicodedata.normalize("NFC", value)
+
+
+def clean(value: object) -> str:
+    """Return a text field in composed form and on one line, or "" if it isn't text."""
+    return " ".join(compose(value).split())
 
 
 def parse_date(value: object) -> date | None:
@@ -252,9 +287,9 @@ def parse_document(record: dict[str, Any]) -> Document | None:
         clean(get("title")),
         clean(get("author")),
         parse_date(get("date")),
-        clean(get("text")),
+        compose(get("text")),
     )
-    return document if document.id and document.text else None
+    return document if document.id and document.tokens else None
 
 
 def parse_query(record: dict[str, Any]) -> Query | None:
@@ -350,11 +385,13 @@ def score_matches(index: Index, query: Query) -> dict[int, float]:
     scores: dict[int, float] = {}
     for term in query.terms:
         term_scores = index.scores_of(term)
-        if not scores:
-            scores = term_scores.copy()
-            continue
+        # Copy the larger dict, which is fast, and loop only over the smaller one.
+        if len(scores) < len(term_scores):
+            scores, term_scores = term_scores, scores
+        scores = scores.copy()
+        get = scores.get
         for number, score in term_scores.items():
-            scores[number] = scores.get(number, 0.0) + score
+            scores[number] = get(number, 0.0) + score
     days = index.days
     if query.earliest:
         scores = {n: score for n, score in scores.items() if days[n] >= query.earliest}
@@ -373,8 +410,8 @@ def rank_matches(
     matches = scores.items()
     if limit is not None and len(scores) > limit:
         # Only these can be among the best after rounding to 6 decimals.
-        lowest = sorted(scores.values())[-limit] - 0.000002
-        matches = [match for match in matches if match[1] >= lowest]
+        lowest = nlargest(limit, scores.values())[-1] - 0.000002
+        matches = [(n, score) for n, score in matches if score >= lowest]
     days, documents = index.days, index.documents
     ranked = [(-round(score, 6), -days[n], documents[n].id, n) for n, score in matches]
     ranked.sort()
@@ -389,7 +426,7 @@ def search(index: Index, query: Query) -> list[tuple[Document, float]]:
 
 def find_best_window(terms: list[str | None], wanted: set[str]) -> int:
     """Return the first word of the excerpt with the most different, then the most, wanted terms."""
-    positions = [position for position, term in enumerate(terms) if term in wanted]
+    positions = list(compress(range(len(terms)), map(wanted.__contains__, terms)))
     last_start = max(0, len(terms) - EXCERPT_WORDS)
     best_start, best_quality = 0, (0, 0)
     first = end = 0  # The matches in the window are positions[first:end].
@@ -405,39 +442,49 @@ def find_best_window(terms: list[str | None], wanted: set[str]) -> int:
     return best_start
 
 
-def make_excerpt(text: str, wanted: set[str]) -> str:
-    """Return the best part of the text on one line, with the wanted words in square brackets."""
-    tokens = text.split(" ")
-    terms = list(map(TOKEN_TERMS.__getitem__, tokens))
-    if "" in terms or not TOKEN_TERMS.tuples.isdisjoint(terms):
+def make_excerpt(
+    text: str | list[str], wanted: set[str], terms: list[TokenTerm] | None = None
+) -> str:
+    """Return the best part of the text on one line, with the wanted words in square brackets.
+
+    The text can also be given as its tokens, with the values that TOKEN_TERMS has for them.
+    """
+    tokens = text.split() if isinstance(text, str) else text
+    if terms is None:
+        terms = list(map(TOKEN_TERMS.__getitem__, tokens))
+    separator = " "
+    if TOKEN_TERMS.irregular and not TOKEN_TERMS.irregular.isdisjoint(terms):
         # Some tokens don't hold exactly one word. Cut the text so that each piece does.
+        text = " ".join(tokens)
         ends = [word.end() for word in WORD.finditer(text)]
         if not ends:
             return "(no words)"
         tokens = [text[start:end] for start, end in zip([0, *ends], ends)]
         terms = [to_term(WORD.search(token).group()) for token in tokens]
         separator = ""
-    else:
-        separator = " "
     start = find_best_window(terms, wanted)
     stop = min(start + EXCERPT_WORDS, len(tokens))
     pieces = tokens[start:stop]
     # Leave out the punctuation at either end, the later end first.
-    pieces[-1] = pieces[-1][: WORD.search(pieces[-1]).end()]
-    pieces[0] = pieces[0][WORD.search(pieces[0]).start() :]
+    if not pieces[-1].isalnum():
+        pieces[-1] = pieces[-1][: WORD.search(pieces[-1]).end()]
+    if not pieces[0].isalnum():
+        pieces[0] = pieces[0][WORD.search(pieces[0]).start() :]
     for place, term in enumerate(terms[start:stop]):
         if term in wanted:
-            pieces[place] = WORD.sub(r"[\g<0>]", pieces[place])
+            piece = pieces[place]
+            pieces[place] = f"[{piece}]" if piece.isalnum() else WORD.sub(r"[\g<0>]", piece)
     return ("… " if start > 0 else "") + separator.join(pieces) + (" …" if stop < len(terms) else "")
 
 
-def describe_match(document: Document, wanted: set[str]) -> tuple[str, str]:
+def describe_match(index: Index, number: int, wanted: set[str]) -> tuple[str, str]:
     """Return the lines of the report for a result, without the rank and score."""
+    document = index.documents[number]
     title, author = document.title or "(untitled)", document.author or "(unknown)"
     day = document.date.isoformat() if document.date else "no date"
     return (
         f"{document.id} | {title} | {author} | {day}",
-        f"     {make_excerpt(document.text, wanted)}",
+        f"     {make_excerpt(document.tokens, wanted, index.token_terms[number])}",
     )
 
 
@@ -491,7 +538,7 @@ def work_on_part(
     )
     yield (
         [
-            describe_match(index.documents[number], set(queries[query_number].terms))
+            describe_match(index, number, set(queries[query_number].terms))
             for query_number, number in chosen
         ],
         {
