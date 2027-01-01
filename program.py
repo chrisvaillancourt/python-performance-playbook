@@ -4,7 +4,8 @@ Usage: python program.py data/ (SPEC.md describes the input, the rules and the o
 
 How it is made fast: blocks of events.jsonl are parsed in parallel by forked processes, which send
 back columns of plain values. The simulation runs in one process, because each decision depends on
-all the earlier ones. It avoids computing distances that can't matter.
+all the earlier ones. It avoids computing distances that can't matter, and only notes what it
+decides. Other processes evaluate these notes for the report while it goes on.
 """
 
 import csv
@@ -398,9 +399,9 @@ def parse_stock_change(record: dict[str, Any], warehouses: dict[str, Warehouse])
 def parse_block(
     path: Path, start: int, stop: int, warehouses: dict[str, Warehouse]
 ) -> tuple[Any, ...]:
-    """Parse the lines of events that begin in a part of the file, and return columns of values that marshal can store.
+    """Parse the lines of events that begin in a part of the file.
 
-    These are the columns of the orders, those of the stock changes, a byte for each event that is
+    Return columns of values that marshal can store. These are the columns of the orders, those of the stock changes, a byte for each event that is
     1 for an order, and the number of malformed lines. Everything is sorted by time. Times are text
     in UTC, all in the format of isoformat(), which sorts in the order of time.
     """
@@ -670,7 +671,7 @@ def describe_warehouses(simulation: Simulation, reviews: list[tuple[Any, ...]]) 
 
 
 def count_hours(movements: list[StockChange]) -> dict[str, int]:
-    """Return the units that were moved in each hour, in either direction. The movements are in the order of their time."""
+    """Return the units moved in each hour. The movements are in the order of their time."""
     units: dict[str, int] = {}
     quantities = list(map(abs, map(itemgetter(4), movements)))
     start = 0

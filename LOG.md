@@ -14,3 +14,4 @@ Times are the median of 10 runs of the whole program, `uv run` included. Origina
 - Two other processes instead of three for the evaluation (shares 0.55, 0.9): 0.358 s -> 0.354 s, within noise, but simpler. Kept.
 - Cells of a quarter of a degree for the bounds: 0.361 s -> 0.360 s, no gain. Dropped.
 - Python options -I -S (no site module): 0.361 s -> 0.360 s in turns, and 3 ms for an empty program. Kept in RUN.txt.
+- Final: original 1.549 s, now 0.359 s (median, as started by RUN.txt).
