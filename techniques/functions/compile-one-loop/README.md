@@ -42,27 +42,27 @@ An extension that doesn't declare support for free threading turns the GIL back 
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 1 of 49 timings varies by more than 10%. In some free-threaded rows, an extension turned the GIL back on.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 6 of 49 timings vary by more than 10%. In some free-threaded rows, an extension turned the GIL back on.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| edit distance, two 150-letter words | `plain Python` | 1.76 ms ±1%, baseline | 1.41 ms ±0%, baseline | 1.92 ms ±1%, baseline |
-| edit distance, two 150-letter words | `plain Python, tuned` | 1.02 ms ±1%, 1.73× faster | 627 µs ±1%, 2.25× faster | 1.13 ms ±0%, 1.70× faster |
-| edit distance, two 150-letter words | `rapidfuzz, a package` | 1.82 µs ±1%, 968.79× faster | 1.81 µs ±1%, 778.98× faster | 1.81 µs ±1%, 1061.96× faster |
-| edit distance, two 150-letter words | `mypyc, typed` | 252 µs ±0%, 6.99× faster | 252 µs ±1%, 5.60× faster | 491 µs ±1%, 3.92× faster |
-| edit distance, two 150-letter words | `Cython, unchanged` | 1.07 ms ±1%, 1.64× faster | 1.06 ms ±1%, 1.33× faster | 1.28 ms ±2%, 1.50× faster |
-| edit distance, two 150-letter words | `Cython, typed` | 23.4 µs ±1%, 75.31× faster | 23.3 µs ±1%, 60.65× faster | 23.8 µs ±6%, 80.75× faster |
-| edit distance, two 150-letter words | `Numba` | 20.5 µs ±1%, 86.19× faster | 20.6 µs ±5%, 68.65× faster | not available |
-| edit distance, two 150-letter words | `C with cffi` | 18.9 µs ±1%, 93.45× faster | 18.9 µs ±2%, 74.72× faster | 19.1 µs ±1%, 100.68× faster |
-| largest drop in 10,000 prices | `plain Python` | 157 µs ±1%, baseline | 90.9 µs ±2%, baseline | 198 µs ±0%, baseline |
-| largest drop in 10,000 prices | `mypyc, unchanged` | 24.2 µs ±1%, 6.51× faster | 24.4 µs ±5%, 3.72× faster | 37.9 µs ±1%, 5.22× faster |
-| largest drop in 10,000 prices | `Cython, typed` | 13.1 µs ±1%, 12.05× faster | 13 µs ±1%, 7.01× faster | 13 µs ±1%, 15.19× faster |
-| largest drop in 10,000 prices | `Cython, typed, from a list` | 119 µs ±4%, 1.32× faster | 118 µs ±2%, 1.29× slower | 126 µs ±1%, 1.57× faster |
-| largest drop in 10,000 prices | `NumPy` | 44.5 µs ±2%, 3.54× faster | 45.1 µs ±5%, 2.01× faster | 43 µs ±0%, 4.61× faster |
-| largest drop in 10,000 prices | `Numba` | 6.18 µs ±1%, 25.48× faster | 6.32 µs ±11%, 14.39× faster | not available |
-| 1,000 calls of a tiny function | `plain Python` | 33.6 µs ±0%, baseline | 25 µs ±1%, baseline | 36.3 µs ±1%, baseline |
-| 1,000 calls of a tiny function | `C with cffi` | 96.3 µs ±1%, 2.87× slower | 92.2 µs ±1%, 3.69× slower | 68.7 µs ±1%, 1.89× slower |
-| 1,000 calls of a tiny function | `C with ctypes` | 467 µs ±0%, 13.91× slower | 462 µs ±0%, 18.53× slower | 482 µs ±6%, 13.27× slower |
+| edit distance, two 150-letter words | `plain Python` | 1.76 ms ±1%, baseline | 1.42 ms ±1%, baseline | 1.94 ms ±3%, baseline |
+| edit distance, two 150-letter words | `plain Python, tuned` | 1.02 ms ±0%, 1.72× faster | 638 µs ±4%, 2.23× faster | 1.14 ms ±4%, 1.70× faster |
+| edit distance, two 150-letter words | `rapidfuzz, a package` | 1.86 µs ±3%, 948.41× faster | 1.87 µs ±7%, 760.98× faster | 1.84 µs ±1%, 1058.12× faster |
+| edit distance, two 150-letter words | `mypyc, typed` | 253 µs ±0%, 6.96× faster | 254 µs ±1%, 5.60× faster | 494 µs ±2%, 3.93× faster |
+| edit distance, two 150-letter words | `Cython, unchanged` | 1.07 ms ±1%, 1.65× faster | 1.1 ms ±12%, 1.30× faster | 1.28 ms ±1%, 1.52× faster |
+| edit distance, two 150-letter words | `Cython, typed` | 23.4 µs ±0%, 75.17× faster | 23.6 µs ±3%, 60.43× faster | 23.6 µs ±0%, 82.34× faster |
+| edit distance, two 150-letter words | `Numba` | 20.6 µs ±1%, 85.59× faster | 22.1 µs ±23%, 64.40× faster | not available |
+| edit distance, two 150-letter words | `C with cffi` | 19.3 µs ±1%, 91.48× faster | 19.2 µs ±0%, 74.24× faster | 20.7 µs ±23%, 93.67× faster |
+| largest drop in 10,000 prices | `plain Python` | 166 µs ±2%, baseline | 97.2 µs ±1%, baseline | 207 µs ±1%, baseline |
+| largest drop in 10,000 prices | `mypyc, unchanged` | 27.6 µs ±11%, 6.02× faster | 26.6 µs ±2%, 3.65× faster | 41 µs ±1%, 5.04× faster |
+| largest drop in 10,000 prices | `Cython, typed` | 13.3 µs ±0%, 12.48× faster | 13.3 µs ±1%, 7.32× faster | 13.3 µs ±0%, 15.50× faster |
+| largest drop in 10,000 prices | `Cython, typed, from a list` | 122 µs ±0%, 1.37× faster | 123 µs ±1%, 1.27× slower | 132 µs ±1%, 1.57× faster |
+| largest drop in 10,000 prices | `NumPy` | 45.1 µs ±2%, 3.69× faster | 45.7 µs ±2%, 2.13× faster | 44 µs ±0%, 4.70× faster |
+| largest drop in 10,000 prices | `Numba` | 7.28 µs ±0%, 22.86× faster | 7.3 µs ±1%, 13.31× faster | not available |
+| 1,000 calls of a tiny function | `plain Python` | 33.5 µs ±1%, baseline | 25.5 µs ±10%, baseline | 36.9 µs ±1%, baseline |
+| 1,000 calls of a tiny function | `C with cffi` | 96.3 µs ±1%, 2.87× slower | 96.6 µs ±15%, 3.79× slower | 70.4 µs ±6%, 1.91× slower |
+| 1,000 calls of a tiny function | `C with ctypes` | 466 µs ±0%, 13.89× slower | 463 µs ±1%, 18.16× slower | 477 µs ±0%, 12.92× slower |
 
 Each call works on other data, 20 pairs of words or 20 series of prices in turn. The processor learns the branches of data that comes again and again: in [earlier runs](../../../runs/functions/compile-one-loop.jsonl) with a single pair of words, Numba took only 20.5 µs.
 

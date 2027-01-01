@@ -39,27 +39,27 @@ Each branch that fails costs about 5 ns. The dict costs the same for any number 
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 5 of 51 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 26 of 51 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| six names, always the first | `if / elif` | 24 µs ±1%, baseline | 16 µs ±2%, baseline | 28.4 µs ±29%, baseline |
-| six names, always the first | `TABLE[name]` | 26.4 µs ±1%, 1.10× slower | 20.4 µs ±4%, 1.28× slower | 28.8 µs ±1%, within noise |
-| six names, always the last | `if / elif` | 49.2 µs ±10%, baseline | 24.9 µs ±2%, baseline | 51.7 µs ±0%, baseline |
-| six names, always the last | `TABLE[name]` | 30.2 µs ±3%, 1.63× faster | 23.4 µs ±5%, within noise | 32.1 µs ±1%, 1.61× faster |
-| six names, mixed | `if / elif` | 42.3 µs ±2%, baseline | 28.9 µs ±14%, baseline | 48.5 µs ±1%, baseline |
-| six names, mixed | `match` | 48.2 µs ±1%, 1.14× slower | 30.3 µs ±2%, within noise | 55.1 µs ±0%, 1.13× slower |
-| six names, mixed | `TABLE[name]` | 31.7 µs ±4%, 1.34× faster | 26.7 µs ±18%, within noise | 36.4 µs ±7%, 1.33× faster |
-| six names, mixed | `TABLE.get(name, 0)` | 38.4 µs ±4%, 1.10× faster | 29.9 µs ±4%, within noise | 39.5 µs ±4%, 1.23× faster |
-| six names, cut out of a line | `if / elif` | 72.4 µs ±0%, baseline | 56.3 µs ±1%, baseline | 85.4 µs ±1%, baseline |
-| six names, cut out of a line | `TABLE[name]` | 66.7 µs ±2%, 1.09× faster | 56 µs ±3%, within noise | 77 µs ±2%, 1.11× faster |
-| six names, each with its own code | `if / elif with the code` | 48.2 µs ±0%, baseline | 33.7 µs ±2%, baseline | 54 µs ±1%, baseline |
-| six names, each with its own code | `if / elif with function calls` | 65 µs ±14%, 1.35× slower | 45.5 µs ±1%, 1.35× slower | 67.2 µs ±1%, 1.25× slower |
-| six names, each with its own code | `HANDLERS[name](value)` | 54.4 µs ±0%, 1.13× slower | 52.4 µs ±12%, 1.55× slower | 55.7 µs ±3%, within noise |
-| thirty names | `if / elif` | 124 µs ±1%, baseline | 73.9 µs ±1%, baseline | 128 µs ±1%, baseline |
-| thirty names | `TABLE[name]` | 33.6 µs ±3%, 3.68× faster | 27.3 µs ±3%, 2.71× faster | 38.5 µs ±4%, 3.33× faster |
-| thirty names, each with its own code | `if / elif with the code` | 125 µs ±1%, baseline | 79.5 µs ±1%, baseline | 132 µs ±1%, baseline |
-| thirty names, each with its own code | `HANDLERS[name](value)` | 57.5 µs ±1%, 2.17× faster | 71.9 µs ±1%, 1.11× faster | 61.9 µs ±4%, 2.14× faster |
+| six names, always the first | `if / elif` | 26.5 µs ±22%, baseline | 16.4 µs ±6%, baseline | 25.9 µs ±0%, baseline |
+| six names, always the first | `TABLE[name]` | 26.9 µs ±3%, within noise | 21 µs ±2%, 1.28× slower | 29.7 µs ±4%, 1.15× slower |
+| six names, always the last | `if / elif` | 49.3 µs ±3%, baseline | 25.6 µs ±9%, baseline | 52 µs ±1%, baseline |
+| six names, always the last | `TABLE[name]` | 32.6 µs ±8%, 1.52× faster | 24.8 µs ±11%, within noise | 34.1 µs ±13%, 1.53× faster |
+| six names, mixed | `if / elif` | 51.9 µs ±1%, baseline | 39.5 µs ±13%, baseline | 55.7 µs ±1%, baseline |
+| six names, mixed | `match` | 57.3 µs ±8%, 1.10× slower | 39.9 µs ±1%, within noise | 60.4 µs ±4%, 1.08× slower |
+| six names, mixed | `TABLE[name]` | 32.8 µs ±5%, 1.58× faster | 26.9 µs ±15%, 1.47× faster | 35.7 µs ±17%, 1.56× faster |
+| six names, mixed | `TABLE.get(name, 0)` | 41.4 µs ±10%, 1.25× faster | 32.6 µs ±11%, within noise | 40.9 µs ±5%, 1.36× faster |
+| six names, cut out of a line | `if / elif` | 87.1 µs ±14%, baseline | 71.2 µs ±11%, baseline | 93.3 µs ±1%, baseline |
+| six names, cut out of a line | `TABLE[name]` | 79.5 µs ±17%, within noise | 66 µs ±10%, within noise | 87.1 µs ±28%, within noise |
+| six names, each with its own code | `if / elif with the code` | 57.8 µs ±8%, baseline | 43.9 µs ±9%, baseline | 59.6 µs ±1%, baseline |
+| six names, each with its own code | `if / elif with function calls` | 69.3 µs ±4%, 1.20× slower | 53.8 µs ±11%, within noise | 77.1 µs ±21%, 1.29× slower |
+| six names, each with its own code | `HANDLERS[name](value)` | 55.6 µs ±3%, within noise | 66.2 µs ±24%, 1.51× slower | 60.3 µs ±21%, within noise |
+| thirty names | `if / elif` | 143 µs ±17%, baseline | 86.7 µs ±4%, baseline | 142 µs ±14%, baseline |
+| thirty names | `TABLE[name]` | 40 µs ±23%, 3.58× faster | 33.2 µs ±27%, 2.61× faster | 42.6 µs ±30%, 3.34× faster |
+| thirty names, each with its own code | `if / elif with the code` | 138 µs ±7%, baseline | 98.4 µs ±12%, baseline | 152 µs ±21%, baseline |
+| thirty names, each with its own code | `HANDLERS[name](value)` | 61.8 µs ±12%, 2.24× faster | 90.2 µs ±24%, within noise | 64.6 µs ±9%, 2.36× faster |
 
 Each run picks a branch for 1,000 names. Mixed names are in random order, and the runs take fifty different lists in turn.
 

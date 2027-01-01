@@ -30,19 +30,20 @@ Do this once for data that you go over several times. In a single pass it costs 
 
 ## Results
 
-CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 9 of 27 timings vary by more than 10%.
+CPython 3.15.3 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, Linux x86_64. 2027-01-01, full run, 50 ms timings, 10 processes. 4 of 30 timings vary by more than 10%.
 
 | Case | Variant | default | default + JIT | free-threaded |
 |---|---|---|---|---|
-| read an attribute | `one class` | 77.3 µs ±6%, baseline | 54.6 µs ±19%, baseline | 98.7 µs ±16%, baseline |
-| read an attribute | `two classes` | 138 µs ±2%, 1.78× slower | 93.7 µs ±2%, 1.72× slower | 153 µs ±4%, 1.55× slower |
-| read an attribute | `six classes` | 128 µs ±4%, 1.66× slower | 121 µs ±1%, 2.21× slower | 148 µs ±11%, 1.50× slower |
-| read an attribute | `six classes, grouped before` | 87.7 µs ±25%, within noise | 108 µs ±17%, 1.98× slower | 95.6 µs ±6%, within noise |
-| read an attribute | `six classes, grouped each time` | 241 µs ±2%, 3.11× slower | 247 µs ±9%, 4.52× slower | 285 µs ±2%, 2.88× slower |
-| multiply and add | `int and float mixed` | 176 µs ±7%, baseline | 143 µs ±14%, baseline | 202 µs ±19%, baseline |
-| multiply and add | `converted to float before` | 90.4 µs ±17%, 1.95× faster | 49.9 µs ±4%, 2.87× faster | 156 µs ±2%, 1.30× faster |
-| multiply and add | `converted to float each time` | 210 µs ±1%, 1.19× slower | 203 µs ±17%, 1.42× slower | 283 µs ±2%, 1.40× slower |
-| multiply and add | `all int from the start` | 85.2 µs ±4%, 2.07× faster | 64 µs ±8%, 2.23× faster | 101 µs ±4%, 2.01× faster |
+| read an attribute | `one class` | 76 µs ±1%, baseline | 52.3 µs ±1%, baseline | 90.5 µs ±2%, baseline |
+| read an attribute | `two classes` | 134 µs ±2%, 1.76× slower | 98.1 µs ±15%, 1.88× slower | 150 µs ±8%, 1.65× slower |
+| read an attribute | `six classes` | 134 µs ±22%, 1.77× slower | 121 µs ±1%, 2.31× slower | 141 µs ±1%, 1.56× slower |
+| read an attribute | `six classes, grouped before` | 79.3 µs ±2%, 1.04× slower | 104 µs ±1%, 1.99× slower | 94.7 µs ±2%, 1.05× slower |
+| read an attribute | `six classes, grouped each time` | 243 µs ±4%, 3.20× slower | 272 µs ±22%, 5.21× slower | 277 µs ±1%, 3.06× slower |
+| multiply and add | `int and float mixed` | 172 µs ±1%, baseline | 138 µs ±9%, baseline | 184 µs ±4%, baseline |
+| multiply and add | `converted to float before` | 85.7 µs ±3%, 2.00× faster | 50.3 µs ±8%, 2.74× faster | 155 µs ±1%, 1.19× faster |
+| multiply and add | `converted to float before, constants int` | 108 µs ±1%, 1.59× faster | 68.4 µs ±9%, 2.02× faster | 170 µs ±0%, 1.08× faster |
+| multiply and add | `converted to float each time` | 210 µs ±1%, 1.22× slower | 184 µs ±1%, 1.33× slower | 298 µs ±15%, 1.61× slower |
+| multiply and add | `all int from the start` | 83.7 µs ±1%, 2.05× faster | 62.2 µs ±9%, 2.22× faster | 99.4 µs ±1%, 1.86× faster |
 
 Each run goes over 6,000 objects or numbers.
 
