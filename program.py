@@ -32,17 +32,20 @@ lazy from typing import Any
 EARTH_RADIUS_KM = 6371.0
 TRUCK_KM_PER_HOUR = 60
 MINUTE = timedelta(minutes=1)
+MICROSECOND = timedelta(microseconds=1)
 NO_TIME = timedelta()
 CHANGE_KINDS = ("delivery", "return", "correction")
 ROWS_SHOWN = 10
 BLOCKS = 4  # as many as there are CPUs
 SMALLEST_BLOCK = 200_000  # bytes for which it is worth starting a process
-EVENTS_FOR_PROCESS = 10_000  # for so many events it is worth starting one for the report
-# No place is farther than this from the center of its cell of one degree by one degree: half the
-# diagonal is 78.7 km at the equator. The rest is a margin for rounding.
-CELL_RADIUS_KM = 80.0
+NOTES_FOR_PROCESSES = 10_000  # so much history that it is worth starting some for the report
+# The simulation first estimates distances for cells of half a degree by half a degree. No place is
+# farther than this from the center of its cell: half the diagonal is 39.4 km at the equator. The
+# rest is a margin for rounding.
+CELL_RADIUS_KM = 40.0
 # Costs that differ by more than this also differ, in the same direction, when they are rounded.
 ROUNDING_KM = 0.002
+SLACK_KM = 2 * CELL_RADIUS_KM + ROUNDING_KM
 
 type Place = tuple[float, float]  # latitude and longitude in degrees
 type Event = Order | StockChange
@@ -143,9 +146,10 @@ def rank_warehouses(
 ) -> list[tuple[float, Warehouse]]:
     """Return a lower bound of the distance to each warehouse, the nearest first.
 
-    The bounds hold for all places in the cell of one degree by one degree that begins there.
+    The bounds hold for all places in the cell of half a degree by half a degree that begins
+    there, and the distance is at most 2 * CELL_RADIUS_KM more.
     """
-    center = latitude + 0.5, longitude + 0.5
+    center = latitude + 0.25, longitude + 0.25
     ranking = [
         (distance_km(warehouse.place, center) - CELL_RADIUS_KM, warehouse)
         for warehouse in warehouses.values()
@@ -161,22 +165,26 @@ class Simulation:
         # time when the truck leaves. The properties below make the records from it, so that
         # this can be left to another process.
         self.history: list[StockChange | tuple[Order, Warehouse, datetime, datetime]] = []
-        self.made_shipments: list[Shipment] = []
-        self.history_read = 0  # the length of the history that is in made_shipments
         self.canceled: list[Order] = []
         self.expirations: list[tuple[datetime, str, str]] = []
         self.rankings: dict[Place, list[tuple[float, Warehouse]]] = {}
 
     @property
     def shipments(self) -> list[Shipment]:
-        for note in self.history[self.history_read :]:
+        return self.make_shipments(self.history)
+
+    def make_shipments(self, history: list[Any]) -> list[Shipment]:
+        """Return the shipments in a part of the history."""
+        shipments = []
+        for note in history:
             if type(note) is tuple:
                 order, warehouse, _, departure = note
-                arrival = departure + warehouse.routes[order.place][1]
+                place = order.place
+                route = warehouse.routes.get(place) or warehouse.add_route(place)
+                arrival = departure + route[1]
                 delay = arrival - order.time - order.service.promise
-                self.made_shipments.append(make_shipment((order, warehouse.id, arrival, delay)))
-        self.history_read = len(self.history)
-        return self.made_shipments
+                shipments.append(make_shipment((order, warehouse.id, arrival, delay)))
+        return shipments
 
     @property
     def movements(self) -> list[StockChange | tuple[datetime, str, str, str, int]]:
@@ -213,19 +221,23 @@ class Simulation:
         _, _, _, place, service, lines = order
         _, _, km_per_backlog_minute, units_left = service
         latitude, longitude = place
-        cell = latitude // 1, longitude // 1
-        best = None
-        best_cost = limit = math.inf
+        cell = latitude // 0.5, longitude // 0.5
         ranking = self.rankings.get(cell)
         if ranking is None:
-            ranking = self.rankings[cell] = rank_warehouses(*cell, self.warehouses)
+            ranking = rank_warehouses(cell[0] / 2, cell[1] / 2, self.warehouses)
+            self.rankings[cell] = ranking
+        # Most decisions are clear from the bounds of the costs, without the exact distances.
+        best = None
+        rivals = []  # all that may be the best, with the extra
+        limit = math.inf  # A warehouse that costs more can't be the best.
         for lower_bound, warehouse in ranking:
             if lower_bound > limit:
                 break  # The others are even farther away.
             extra = 0.0
             if warehouse.busy_until > now:
                 extra = (warehouse.busy_until - now) / MINUTE * km_per_backlog_minute
-                if lower_bound + extra > limit:
+                lower_bound += extra
+                if lower_bound > limit:
                     continue
             if candidates is None:
                 stock, reserved = warehouse.stock, warehouse.reserved
@@ -233,19 +245,22 @@ class Simulation:
                     if stock.get(sku, 0) - reserved.get(sku, 0) < quantity + units_left:
                         break
                 else:
-                    route = warehouse.routes.get(place) or warehouse.add_route(place)
-                    cost = route[0] + extra
-                    # Rounding is slow, and matters only if the costs are nearly the same.
-                    if cost < best_cost - ROUNDING_KM or (
-                        cost <= limit
-                        and (round(cost, 3), warehouse.id) < (round(best_cost, 3), best.id)
-                    ):
-                        best, best_cost, limit = warehouse, cost, cost + ROUNDING_KM
+                    rivals.append((lower_bound, extra, warehouse))
+                    if lower_bound + SLACK_KM < limit:
+                        limit = lower_bound + SLACK_KM
             elif warehouse in candidates:
-                route = warehouse.routes.get(place) or warehouse.add_route(place)
-                cost = route[0] + extra
-                if best is None or (round(cost, 3), warehouse.id) < (round(best_cost, 3), best.id):
-                    best, best_cost, limit = warehouse, cost, cost + ROUNDING_KM
+                rivals.append((lower_bound, extra, warehouse))
+                limit = min(limit, lower_bound + SLACK_KM)
+        if len(rivals) > 1:
+            rivals = [rival for rival in rivals if rival[0] <= limit]
+        if len(rivals) == 1:
+            return rivals[0][2]
+        lowest = None
+        for _, extra, warehouse in rivals:
+            route = warehouse.routes.get(place) or warehouse.add_route(place)
+            cost = round(route[0] + extra, 3), warehouse.id
+            if lowest is None or cost < lowest:
+                best, lowest = warehouse, cost
         return best
 
     def ship_from_best(self, order: Order, now: datetime) -> bool:
@@ -544,19 +559,48 @@ def read_warehouses(folder: Path) -> dict[str, Warehouse]:
     return warehouses
 
 
-def describe_orders(simulation: Simulation) -> list[str]:
-    late = [shipment for shipment in simulation.shipments if shipment.delay > NO_TIME]
+def review_shipments(simulation: Simulation, start: int, stop: int) -> tuple[Any, ...]:
+    """Evaluate the shipments in a part of the history.
+
+    Return the minutes from the order to its arrival by warehouse, the number of late orders, and
+    those that are latest as sortable tuples, all in values that marshal can store.
+    """
+    minutes: dict[str, list[float]] = {warehouse_id: [] for warehouse_id in simulation.warehouses}
+    late = []
+    for shipment in simulation.make_shipments(simulation.history[start:stop]):
+        order, warehouse_id, arrival, delay = shipment
+        minutes[warehouse_id].append((arrival - order.time) / MINUTE)
+        if delay > NO_TIME:
+            late.append(shipment)
+    for values in minutes.values():
+        values.sort()  # Sorting all of them together is fast then.
     late.sort(key=lambda shipment: (-shipment.delay, shipment.order.id))
-    waiting = sum(len(warehouse.waiting) for warehouse in simulation.warehouses.values())
-    lines = [
-        f"Orders: {len(simulation.shipments)} shipped, {len(late)} of them late, "
+    latest = [
+        (-(delay // MICROSECOND), order.id, order.customer, warehouse_id, delay // MINUTE)
+        for order, warehouse_id, _, delay in late[:ROWS_SHOWN]
+    ]
+    return minutes, len(late), latest
+
+
+def describe_orders(
+    simulation: Simulation, reviews: list[tuple[Any, ...]] | None = None
+) -> list[str]:
+    """Describe the orders, if possible from reviews that cover the whole history."""
+    if reviews is None:
+        reviews = [review_shipments(simulation, 0, len(simulation.history))]
+    shipped = sum([len(values) for minutes, _, _ in reviews for values in minutes.values()])
+    late = sum([count for _, count, _ in reviews])
+    latest = sorted([row for _, _, rows in reviews for row in rows], key=itemgetter(0, 1))
+    waiting = sum([len(warehouse.waiting) for warehouse in simulation.warehouses.values()])
+    return [
+        f"Orders: {shipped} shipped, {late} of them late, "
         f"{len(simulation.canceled)} canceled, {waiting} still waiting",
         "Late orders",
+        *[
+            f"  {order_id} | {customer} | {warehouse_id} | {minutes} min late"
+            for _, order_id, customer, warehouse_id, minutes in latest[:ROWS_SHOWN]
+        ],
     ]
-    for shipment in late[:ROWS_SHOWN]:
-        order, minutes = shipment.order, shipment.delay // MINUTE
-        lines.append(f"  {order.id} | {order.customer} | {shipment.warehouse} | {minutes} min late")
-    return lines
 
 
 def median(numbers: list[float]) -> float:
@@ -582,26 +626,18 @@ def describe_movements(simulation: Simulation) -> tuple[dict[str, dict[str, int]
 
 
 def describe_warehouses(
-    simulation: Simulation, minutes: dict[str, list[float]], units: dict[str, dict[str, int]]
+    simulation: Simulation, reviews: list[tuple[Any, ...]], units: dict[str, dict[str, int]]
 ) -> list[str]:
     lines = ["Warehouses"]
     for warehouse_id, warehouse in sorted(simulation.warehouses.items()):
         moved_units = units.get(warehouse_id, {})
         kinds = (*CHANGE_KINDS, "shipment")
         moved = ", ".join([f"{kind} {moved_units.get(kind, 0):+}" for kind in kinds])
-        own_minutes = minutes.get(warehouse_id)
-        typical = f"{median(own_minutes):.0f} min" if own_minutes else "-"
-        lines.append(f"  {warehouse_id}: {len(own_minutes or ())} orders, median {typical}")
+        minutes = [value for review in reviews for value in review[0][warehouse_id]]
+        typical = f"{median(minutes):.0f} min" if minutes else "-"
+        lines.append(f"  {warehouse_id}: {len(minutes)} orders, median {typical}")
         lines.append(f"    {moved}, stock at the end {warehouse.stock.total()}")
     return lines
-
-
-def measure_shipments(shipments: list[Shipment]) -> dict[str, list[float]]:
-    """Return the minutes from the order to its arrival, by warehouse."""
-    minutes: dict[str, list[float]] = defaultdict(list)
-    for order, warehouse_id, arrival, _ in shipments:
-        minutes[warehouse_id].append((arrival - order.time) / MINUTE)
-    return minutes
 
 
 def describe_hours(movements: list[StockChange]) -> list[str]:
@@ -619,6 +655,28 @@ def describe_hours(movements: list[StockChange]) -> list[str]:
     return ["Busiest hours", *(f"  {hour:%Y-%m-%d %H:%M}: {n} units" for hour, n in busiest)]
 
 
+def evaluate(simulation: Simulation) -> list[str]:
+    """Return the report without its first line. Its parts are computed at the same time."""
+    length = len(simulation.history)
+    if length > NOTES_FOR_PROCESSES and hasattr(os, "fork"):
+        first, second = length // 3, length * 2 // 3
+        processes = [
+            start_process(describe_movements, simulation),
+            start_process(review_shipments, simulation, first, second),
+            start_process(review_shipments, simulation, second, length),
+        ]
+        own_review = review_shipments(simulation, 0, first)
+        (units, hours), *reviews = [marshal.loads(pipe.readall()) for _, pipe in processes]
+        reviews.append(own_review)
+        for process, _ in processes:
+            os.waitpid(process, 0)
+    else:
+        units, hours = describe_movements(simulation)
+        reviews = [review_shipments(simulation, 0, length)]
+    warehouses = describe_warehouses(simulation, reviews, units)
+    return [*describe_orders(simulation, reviews), *warehouses, *hours]
+
+
 def main() -> None:
     gc.disable()  # There are no cycles worth collecting, and the program ends soon.
     folder = sys.argv[1]
@@ -626,19 +684,7 @@ def main() -> None:
     events, malformed = read_events(f"{folder}/events.jsonl", simulation.warehouses)
     for event in events:
         simulation.handle(event)
-    # The movements and the shipments are evaluated at the same time.
-    if len(events) > EVENTS_FOR_PROCESS and hasattr(os, "fork"):
-        process, pipe = start_process(describe_movements, simulation)
-    else:
-        process = None
-    report = [f"Events: {len(events)}, and {malformed} malformed", *describe_orders(simulation)]
-    minutes = measure_shipments(simulation.shipments)
-    if process:
-        units, hours = marshal.loads(pipe.readall())
-        os.waitpid(process, 0)
-    else:
-        units, hours = describe_movements(simulation)
-    report += describe_warehouses(simulation, minutes, units) + hours
+    report = [f"Events: {len(events)}, and {malformed} malformed", *evaluate(simulation)]
     print("\n".join(report))
     sys.stdout.flush()
     os._exit(0)  # Skip freeing hundreds of thousands of objects one by one.

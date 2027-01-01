@@ -6,3 +6,4 @@ Times are the median of 10 runs of the whole program, `uv run` included. Origina
 - Let the workers also compute the distances to the nearest warehouses, and wait for the workers' end only after reading. 0.44 s -> 0.45 s: merging the distances cost more than it saved. Distances dropped, late wait kept.
 - PYTHON_JIT=1: 0.44 s, no difference. PYTHON_PYMALLOC_HUGEPAGES=1: 0.47 s, no gain. Not used.
 - The simulation only notes its decisions; movements are evaluated in a forked process while the main process evaluates the shipments. 0.44 s -> 0.42 s. Kept.
+- Decide from bounds of the distances by cells of half a degree, and compute exact distances only for close calls and for the shipments, which are now evaluated in three parts by three processes. 0.418 s -> 0.385 s. Kept.
