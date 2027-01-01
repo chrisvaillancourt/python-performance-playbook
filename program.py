@@ -48,6 +48,7 @@ ROWS_PER_TABLE = 10
 EXCERPT_WORDS = 24
 LEAD_WORDS = 4
 PROCESSES = 4
+FIRST_SHARE = 0.85  # Part 0 is smaller than the others, as its process also combines the results.
 
 
 def fold(text: str) -> str:
@@ -278,7 +279,9 @@ def divide_files(folder: str | os.PathLike[str], part: int, parts: int):
         return
     paths = [os.path.join(folder, name) for name in names]
     sizes = [os.path.getsize(path) for path in paths]
-    first, last = sum(sizes) * part // parts, sum(sizes) * (part + 1) // parts
+    unit = sum(sizes) / (parts - 1 + FIRST_SHARE)
+    first = int(unit * (part - 1 + FIRST_SHARE)) if part > 0 else 0
+    last = int(unit * (part + FIRST_SHARE)) if part < parts - 1 else sum(sizes)
     offset = 0
     for path, size in zip(paths, sizes, strict=True):
         start, stop = max(first - offset, 0), min(last - offset, size)
@@ -329,10 +332,11 @@ class Index:
             found = wanted.intersection(frequencies)
             if found:
                 length_part = self.length_part(document)
+                position = 2 * number
                 level_of_one = int(255 / (1 + length_part)) + 1
                 for term in found:
                     frequency = frequencies[term]
-                    lanes[term][2 * number] = (
+                    lanes[term][position] = (
                         level_of_one
                         if frequency == 1
                         else int(255 * frequency / (frequency + length_part)) + 1
@@ -612,7 +616,10 @@ def work_on_part(folder: str, queries: list[Query], part: int):
     results = [
         (
             matches.total,
-            [(-score, -day_number(d), d.id, place) for place, (d, score) in enumerate(matches)],
+            [
+                (-score, -day_number(document), document.id, part, place)
+                for place, (document, score) in enumerate(matches)
+            ],
         )
         for matches in best_matches
     ]
@@ -669,12 +676,10 @@ def count_different_terms(parts: list[dict]) -> int:
 def combine_results(parts: list[tuple]) -> tuple[list[int], list[list[tuple]], dict]:
     """Return the number of matches for each query, the best of them by part, and candidates."""
     match_counts, best = [], [[] for _ in parts]
-    for number, results in enumerate(zip(*[results for results, _ in parts], strict=True)):
-        match_counts.append(sum([count for count, _ in results]))
-        ranked = sorted(
-            [(*match, part) for part, (_, matches) in enumerate(results) for match in matches]
-        )
-        for place, (_, _, _, own_place, part) in enumerate(ranked[:RESULTS_PER_QUERY]):
+    for number, answers in enumerate(zip(*[results for results, _ in parts], strict=True)):
+        match_counts.append(sum([count for count, _ in answers]))
+        ranked = sorted([match for _, matches in answers for match in matches])
+        for place, (_, _, _, part, own_place) in enumerate(ranked[:RESULTS_PER_QUERY]):
             best[part].append((number, place, own_place))
     candidates: dict[str, set[str]] = {}
     for _, tables in parts:
@@ -756,19 +761,23 @@ def main() -> None:
         workers.append(Worker(folder, queries, part, workers))
     own_work = work_on_part(folder, queries, 0)
 
-    def exchange(reply: object) -> list:
-        """Send the reply to all processes, and return what each of them yields next."""
-        if reply is not None:
-            for worker in workers:
-                worker.send(reply)
+    def send_to_workers(reply: object) -> None:
+        for worker in workers:
+            worker.send(reply)
+
+    def continue_all(reply: object) -> list:
+        """Do the own next step, and return what each of the processes yields."""
         return [own_work.send(reply), *[worker.receive() for worker in workers]]
 
-    summaries = exchange(find_repeated_ids(exchange(None)))
+    repeated = find_repeated_ids(continue_all(None))
+    send_to_workers(repeated)
+    summaries = continue_all(repeated)
     summary = combine_summaries(summaries)
-    parts = exchange(summary)
-    match_counts, best, candidates = combine_results(parts)
-    last_parts = exchange((best, candidates))
+    send_to_workers(summary)
     different_terms = count_different_terms(summaries)
+    match_counts, best, candidates = combine_results(continue_all(summary))
+    send_to_workers((best, candidates))
+    last_parts = continue_all((best, candidates))
 
     matches: list[list[tuple[int, str]]] = [[] for _ in queries]
     for described, _ in last_parts:
